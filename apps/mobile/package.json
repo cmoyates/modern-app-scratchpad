@@ -11,11 +11,11 @@
   },
   "dependencies": {
     "@repo/contracts": "workspace:*",
-    "nitro-ui-core": "0.3.0",
-    "nitro-ui-renderer": "0.3.0",
-    "nitro-ui-navigation": "0.3.0",
-    "nitro-ui-glass": "0.3.0",
     "nitro-ui-cli": "0.3.0",
+    "nitro-ui-core": "0.3.0",
+    "nitro-ui-glass": "0.3.0",
+    "nitro-ui-navigation": "0.3.0",
+    "nitro-ui-renderer": "0.3.0",
     "react": "19.3.0"
   },
   "devDependencies": {

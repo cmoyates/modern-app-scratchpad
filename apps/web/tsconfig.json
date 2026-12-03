@@ -8,5 +8,5 @@
     "verbatimModuleSyntax": false,
     "types": ["vite/client", "@cloudflare/workers-types"]
   },
-  "include": ["src", "vite.config.ts", "Website.resource.ts"]
+  "include": ["src", "vite.config.ts", "website.resource.ts"]
 }

@@ -20,6 +20,13 @@
       "skillPath": "skills/turborepo/SKILL.md",
       "source": "vercel/turborepo",
       "sourceType": "github"
+    },
+    "ultracite": {
+      "commit": "f20c7465f610bd6eaa1cc77451ac34ef6ad2d61c",
+      "computedHash": "30a634141d0b85e8d149811e80c98e045d28ddbd132217f38f461c6aaacf2951",
+      "skillPath": "skills/ultracite/SKILL.md",
+      "source": "haydenbleasel/ultracite",
+      "sourceType": "github"
     }
   },
   "version": 2

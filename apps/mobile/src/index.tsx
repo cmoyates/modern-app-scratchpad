@@ -1,4 +1,5 @@
-import { registerApp } from 'nitro-ui-renderer'
-import { App } from './App'
+import { registerApp } from "nitro-ui-renderer";
 
-registerApp(App)
+import { App } from "./app";
+
+registerApp(App);

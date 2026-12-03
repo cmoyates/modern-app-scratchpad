@@ -1,38 +1,43 @@
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect";
 
 // Wire types are plain Structs (not Schema.Class) so they serialize across
 // server-function and SSR boundaries without custom serializers.
+// Schemas carry a `Schema` suffix; the decoded types keep the plain name.
 
-export const NoteSort = Schema.Literals(["newest", "oldest"])
-export type NoteSort = typeof NoteSort.Type
+export const NoteSortSchema = Schema.Literals(["newest", "oldest"]);
+export type NoteSort = typeof NoteSortSchema.Type;
 
-export const Note = Schema.Struct({
+export const NoteSchema = Schema.Struct({
+  createdAt: Schema.String,
   id: Schema.String,
   title: Schema.NonEmptyString,
-  createdAt: Schema.String
-})
-export type Note = typeof Note.Type
+});
+export type Note = typeof NoteSchema.Type;
 
 // Lenient: search params come from user-editable URLs, so invalid values fall
 // back (q dropped, sort defaulted) instead of failing the route.
-export const defaultNoteSort: NoteSort = "newest"
+export const defaultNoteSort: NoteSort = "newest";
 
-export const NoteSearch = Schema.Struct({
-  q: Schema.optional(Schema.String.pipe(Schema.catchDecoding(() => Effect.succeed(Option.none())))),
-  sort: NoteSort.pipe(
+export const NoteSearchSchema = Schema.Struct({
+  q: Schema.optional(
+    Schema.String.pipe(
+      Schema.catchDecoding(() => Effect.succeed(Option.none()))
+    )
+  ),
+  sort: NoteSortSchema.pipe(
     Schema.catchDecoding(() => Effect.succeed(Option.some(defaultNoteSort))),
     Schema.withDecodingDefaultKey(Effect.succeed(defaultNoteSort))
-  )
-})
-export type NoteSearch = typeof NoteSearch.Type
+  ),
+});
+export type NoteSearch = typeof NoteSearchSchema.Type;
 
-export const CreateNoteInput = Schema.Struct({
-  title: Schema.NonEmptyString
-})
-export type CreateNoteInput = typeof CreateNoteInput.Type
+export const CreateNoteInputSchema = Schema.Struct({
+  title: Schema.NonEmptyString,
+});
+export type CreateNoteInput = typeof CreateNoteInputSchema.Type;
 
-export const NoteStats = Schema.Struct({
+export const NoteStatsSchema = Schema.Struct({
+  generatedAt: Schema.String,
   total: Schema.Int,
-  generatedAt: Schema.String
-})
-export type NoteStats = typeof NoteStats.Type
+});
+export type NoteStats = typeof NoteStatsSchema.Type;

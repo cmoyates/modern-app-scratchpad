@@ -1,10 +1,10 @@
-import { createRouter } from "@tanstack/react-router"
-import { routeTree } from "./routeTree.gen"
+import { createRouter } from "@tanstack/react-router";
 
-export function getRouter() {
-  return createRouter({
+import { routeTree } from "./routeTree.gen";
+
+export const getRouter = () =>
+  createRouter({
+    defaultPreload: "intent",
     routeTree,
     scrollRestoration: true,
-    defaultPreload: "intent"
-  })
-}
+  });

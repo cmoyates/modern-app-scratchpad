@@ -1,21 +1,12 @@
-import { createFileRoute } from "@tanstack/react-router"
-import { useState } from "react"
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { useState } from "react";
 
-const draftStorageKey = "scratch-draft"
+const draftStorageKey = "scratch-draft";
+const routeApi = getRouteApi("/scratch");
 
-// SSR mode: off. This page is browser-local state only (localStorage), so the
-// loader and component run on the client and nothing is rendered on the server.
-export const Route = createFileRoute("/scratch")({
-  ssr: false,
-  loader: () => ({ savedDraft: localStorage.getItem(draftStorageKey) ?? "" }),
-  head: () => ({ meta: [{ title: "Scratch · Modern App Scratchpad" }] }),
-  pendingComponent: () => <p>Loading local draft…</p>,
-  component: ScratchPage
-})
-
-function ScratchPage() {
-  const { savedDraft } = Route.useLoaderData()
-  const [draft, setDraft] = useState(savedDraft)
+const ScratchPage = () => {
+  const { savedDraft } = routeApi.useLoaderData();
+  const [draft, setDraft] = useState(savedDraft);
 
   return (
     <main>
@@ -27,10 +18,20 @@ function ScratchPage() {
         cols={60}
         value={draft}
         onChange={(event) => {
-          setDraft(event.target.value)
-          localStorage.setItem(draftStorageKey, event.target.value)
+          setDraft(event.target.value);
+          localStorage.setItem(draftStorageKey, event.target.value);
         }}
       />
     </main>
-  )
-}
+  );
+};
+
+// SSR mode: off. This page is browser-local state only (localStorage), so the
+// loader and component run on the client and nothing is rendered on the server.
+export const Route = createFileRoute("/scratch")({
+  component: ScratchPage,
+  head: () => ({ meta: [{ title: "Scratch · Modern App Scratchpad" }] }),
+  loader: () => ({ savedDraft: localStorage.getItem(draftStorageKey) ?? "" }),
+  pendingComponent: () => <p>Loading local draft…</p>,
+  ssr: false,
+});

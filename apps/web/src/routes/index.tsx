@@ -1,19 +1,17 @@
-import { Await, Link, createFileRoute } from "@tanstack/react-router"
-import { getNoteStats, listNotes } from "../server/notes.functions"
+import {
+  Await,
+  Link,
+  createFileRoute,
+  getRouteApi,
+} from "@tanstack/react-router";
 
-// SSR mode: full (default). Recent notes render in the first HTML chunk; the
-// slow stats promise is left unawaited so it streams in afterwards.
-export const Route = createFileRoute("/")({
-  loader: async () => {
-    const deferredStats = getNoteStats()
-    const recentNotes = await listNotes({ data: { sort: "newest" } })
-    return { recentNotes: recentNotes.slice(0, 3), deferredStats }
-  },
-  component: HomePage
-})
+import { getNoteStats, listNotes } from "../server/notes.functions";
 
-function HomePage() {
-  const { recentNotes, deferredStats } = Route.useLoaderData()
+const routeApi = getRouteApi("/");
+const recentNotesLimit = 3;
+
+const HomePage = () => {
+  const { recentNotes, deferredStats } = routeApi.useLoaderData();
 
   return (
     <main>
@@ -29,17 +27,31 @@ function HomePage() {
       </Await>
 
       <h2>Recent notes</h2>
-      {recentNotes.length === 0
-        ? (
-          <p>
-            None yet. <Link to="/notes">Add one</Link>.
-          </p>
-        )
-        : (
-          <ul>
-            {recentNotes.map((note) => <li key={note.id}>{note.title}</li>)}
-          </ul>
-        )}
+      {recentNotes.length === 0 ? (
+        <p>
+          None yet. <Link to="/notes">Add one</Link>.
+        </p>
+      ) : (
+        <ul>
+          {recentNotes.map((note) => (
+            <li key={note.id}>{note.title}</li>
+          ))}
+        </ul>
+      )}
     </main>
-  )
-}
+  );
+};
+
+// SSR mode: full (default). Recent notes render in the first HTML chunk; the
+// slow stats promise is left unawaited so it streams in afterwards.
+export const Route = createFileRoute("/")({
+  component: HomePage,
+  loader: async () => {
+    const deferredStats = getNoteStats();
+    const recentNotes = await listNotes({ data: { sort: "newest" } });
+    return {
+      deferredStats,
+      recentNotes: recentNotes.slice(0, recentNotesLimit),
+    };
+  },
+});
