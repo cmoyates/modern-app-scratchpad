@@ -16,7 +16,8 @@
       "@effect/sql-d1": "4.2.0",
       "@effect/sql-sqlite-bun": "4.2.0",
       "@cloudflare/workers-types": "^5.20261201.1",
-      "@types/bun": "^1.4.5"
+      "@types/bun": "^1.4.5",
+      "@alchemy.run/cloudflare-runtime": "2.0.0-beta.88"
     }
   },
   "scripts": {

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "build": "vite build"
   },
   "dependencies": {
     "@effect/sql-d1": "catalog:",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "catalog:",
+    "@alchemy.run/cloudflare-runtime": "catalog:",
     "@cloudflare/workers-types": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "^26.6.11",
