@@ -5,7 +5,7 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 ## Layout
 
 - Turborepo + bun workspaces. Use `bun`/`bunx` only.
-- `apps/web`: TanStack Start (React), deployed to Cloudflare Workers via Alchemy.
+- `apps/web`: TanStack Start (React), deployed to Cloudflare Workers via Alchemy. In the browser, React runs on TanStack Redact (`redact()` in `vite.config.ts`, pinned 0.x; SSR keeps React). Renders are synchronous: use `useDeferredValue` for heavy lists, and check a new feature isn't stubbed in `redact({ features })`.
 - `apps/sync`: `Sync` Worker + `SyncHub` Durable Object (real-time notifier, see below). Reached only through the Website's `SYNC` service binding.
 - `apps/mobile`: Nitro UI (native iOS/Android, no Expo). Read `apps/mobile/AGENTS.md` before touching it.
 - `packages/domain`: shared Effect `Schema`s and wire-safe tagged errors. Subpath imports only (`@repo/domain/notes`, `/sync`, `/errors/<name>`); no barrel.
