@@ -1,11 +1,24 @@
 {
   "name": "modern-app-scratchpad",
   "private": true,
-  "workspaces": [
-    "apps/*",
-    "apps/mobile/Modules/*",
-    "packages/*"
-  ],
+  "workspaces": {
+    "packages": [
+      "apps/*",
+      "apps/mobile/Modules/*",
+      "packages/*"
+    ],
+    "catalog": {
+      "@alchemy.run/cloudflare": "2.0.0-beta.88",
+      "alchemy": "2.0.0-beta.88",
+      "effect": "4.2.0",
+      "@effect/platform-bun": "4.2.0",
+      "@effect/platform-node": "4.2.0",
+      "@effect/sql-d1": "4.2.0",
+      "@effect/sql-sqlite-bun": "4.2.0",
+      "@cloudflare/workers-types": "^5.20261201.1",
+      "@types/bun": "^1.4.5"
+    }
+  },
   "scripts": {
     "dev": "alchemy dev",
     "deploy": "alchemy deploy",
@@ -18,11 +31,11 @@
     "test": "turbo run test"
   },
   "dependencies": {
-    "@alchemy.run/cloudflare": "^2.0.0-beta.88",
-    "@effect/platform-bun": "^4.2.0",
-    "@effect/platform-node": "^4.2.0",
-    "alchemy": "^2.0.0-beta.88",
-    "effect": "^4.2.0"
+    "@alchemy.run/cloudflare": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "alchemy": "catalog:",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
