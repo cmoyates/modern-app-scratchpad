@@ -1,37 +1,38 @@
-import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useState } from "react";
+import { RegistryProvider, useAtom } from "@effect/atom-react";
+import { createFileRoute } from "@tanstack/react-router";
 
-const draftStorageKey = "scratch-draft";
-const routeApi = getRouteApi("/scratch");
+import { scratchDraftAtom } from "../lib/scratch-draft-atom";
 
-const ScratchPage = () => {
-  const { savedDraft } = routeApi.useLoaderData();
-  const [draft, setDraft] = useState(savedDraft);
+const ScratchDraft = () => {
+  const [draft, setDraft] = useAtom(scratchDraftAtom);
 
   return (
-    <main>
-      <h1>Scratch</h1>
-      <p>Saved only in this browser.</p>
-      <textarea
-        aria-label="Scratch draft"
-        rows={10}
-        cols={60}
-        value={draft}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          localStorage.setItem(draftStorageKey, event.target.value);
-        }}
-      />
-    </main>
+    <textarea
+      aria-label="Scratch draft"
+      rows={10}
+      cols={60}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+    />
   );
 };
 
-// SSR mode: off. This page is browser-local state only (localStorage), so the
-// loader and component run on the client and nothing is rendered on the server.
+// The registry lives here, not in `__root`: there it would put the atom
+// runtime in the shared entry (+10 kB gzip on every page).
+const ScratchPage = () => (
+  <main>
+    <h1>Scratch</h1>
+    <p>Saved only in this browser.</p>
+    <RegistryProvider>
+      <ScratchDraft />
+    </RegistryProvider>
+  </main>
+);
+
+// SSR mode: off. The draft is browser-local state (an atom over
+// localStorage), so nothing is rendered on the server.
 export const Route = createFileRoute("/scratch")({
   component: ScratchPage,
   head: () => ({ meta: [{ title: "Scratch · Modern App Scratchpad" }] }),
-  loader: () => ({ savedDraft: localStorage.getItem(draftStorageKey) ?? "" }),
-  pendingComponent: () => <p>Loading local draft…</p>,
   ssr: false,
 });
