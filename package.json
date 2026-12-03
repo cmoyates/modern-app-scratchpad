@@ -8,10 +8,12 @@
     "packages/*"
   ],
   "scripts": {
+    "dev": "alchemy dev",
+    "deploy": "alchemy deploy",
+    "destroy": "alchemy destroy",
     "build": "turbo run build",
-    "dev": "turbo run dev",
     "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck"
+    "typecheck": "turbo run typecheck && tsc -p tsconfig.json"
   },
   "devDependencies": {
     "turbo": "^2.11.13",
