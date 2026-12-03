@@ -16,7 +16,12 @@ const hubName = "notes";
 
 export default class Sync extends Cloudflare.Worker<Sync>()(
   "Sync",
-  { main: import.meta.url },
+  {
+    main: import.meta.url,
+    // No public URL (stable or preview): `/notify` must only be reachable
+    // through the Website's service binding.
+    workersDev: false,
+  },
   Effect.gen(function* makeSync() {
     const hubs = yield* SyncHub;
 
