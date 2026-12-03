@@ -57,6 +57,10 @@ const writeFromElsewhere = (note: Note) => {
 
 const tick = () => Bun.sleep(10);
 
+const snapshotControl: { failuresLeft: number; gate?: Promise<unknown> } = {
+  failuresLeft: 0,
+};
+
 mock.module("../server/notes.functions", () => ({
   createNote: ({ data }: { data: { id: string; title: string } }) => {
     if (data.title.length === 0) {
@@ -91,8 +95,17 @@ mock.module("../server/notes.functions", () => ({
       upTo: changes.at(-1)?.seq ?? data.after,
     });
   },
-  getNotesSnapshot: () =>
-    Promise.resolve({ notes: [...server.notes.values()], upTo: latestSeq() }),
+  // Reads state at call time, then waits on `snapshotControl.gate`, so a
+  // test can land writes after the snapshot's `upTo`.
+  getNotesSnapshot: async () => {
+    if (snapshotControl.failuresLeft > 0) {
+      snapshotControl.failuresLeft -= 1;
+      throw new Error("Snapshot unavailable");
+    }
+    const snapshot = { notes: [...server.notes.values()], upTo: latestSeq() };
+    await snapshotControl.gate;
+    return snapshot;
+  },
   updateNote: ({
     data,
   }: {
@@ -113,6 +126,37 @@ mock.module("../server/notes.functions", () => ({
 }));
 
 const { notesCollection } = await import("./notes-collection");
+const { startNotesSyncRun } = await import("./notes-sync");
+
+type SyncRunParams = Parameters<typeof startNotesSyncRun>[0];
+
+// Minimal sync primitives for driving one run directly.
+const makeSyncParams = () => {
+  const outcome: { ready: boolean; failure?: unknown } = { ready: false };
+  const params = {
+    begin: () => {},
+    commit: () => true,
+    fail: (error: unknown) => {
+      outcome.failure = error;
+    },
+    markReady: () => {
+      outcome.ready = true;
+    },
+    reportError: () => {},
+    reportHealthy: () => {},
+    write: () => {},
+  } as unknown as SyncRunParams;
+  return { outcome, params };
+};
+
+const resolvesWithin = async (promise: Promise<unknown>, ms: number) => {
+  const timedOut = Symbol("timed out");
+  const result = await Promise.race([
+    promise,
+    Bun.sleep(ms).then(() => timedOut),
+  ]);
+  return result !== timedOut;
+};
 
 const existingId = "00000000-0000-4000-8000-000000000001";
 const insertedId = "00000000-0000-4000-8000-000000000002";
@@ -215,6 +259,43 @@ describe("notesCollection", () => {
     expect(sockets.size).toBe(1);
     expect(notesCollection.get(elsewhereId)?.title).toBe(
       "Edited while offline"
+    );
+  });
+});
+
+describe("notes sync run", () => {
+  test("a write made before ready is pulled once the snapshot lands", async () => {
+    const { promise: gate, resolve: openGate } = Promise.withResolvers();
+    snapshotControl.gate = gate;
+    const { outcome, params } = makeSyncParams();
+    const run = startNotesSyncRun(params);
+    // Lands after the snapshot read its `upTo`, with no notification.
+    const seq = logChange("00000000-0000-4000-8000-000000000010");
+    const reached = run.waitForSeq(seq);
+    openGate(undefined);
+    snapshotControl.gate = undefined;
+    expect(await resolvesWithin(reached, 500)).toBe(true);
+    expect(outcome.ready).toBe(true);
+    run.stop();
+  });
+
+  test("a failing snapshot is retried before giving up", async () => {
+    snapshotControl.failuresLeft = 1;
+    const { outcome, params } = makeSyncParams();
+    const run = startNotesSyncRun(params);
+    // The first retry waits at most the base delay (500ms).
+    await Bun.sleep(600);
+    expect(outcome.failure).toBeUndefined();
+    expect(outcome.ready).toBe(true);
+    run.stop();
+  });
+
+  test("a stopped run never leaves a write waiting", async () => {
+    const { params } = makeSyncParams();
+    const run = startNotesSyncRun(params);
+    run.stop();
+    expect(await resolvesWithin(run.waitForSeq(latestSeq() + 100), 50)).toBe(
+      true
     );
   });
 });

@@ -9,6 +9,10 @@ const encodeNotification = Schema.encodeEffect(
   Schema.fromJsonString(SyncNotificationSchema)
 );
 
+// Codes a peer can report but `close()` refuses to send.
+const reservedCloseCodes = new Set([1005, 1006, 1015]);
+const normalClosure = 1000;
+
 export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
   "SyncHub",
   Effect.gen(function* makeSyncHub() {
@@ -19,7 +23,13 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
     const notify = Effect.fn("SyncHub.notify")(function* notify(upTo: number) {
       const message = yield* encodeNotification({ upTo });
       for (const socket of yield* state.getWebSockets()) {
-        yield* socket.send(message);
+        // A socket mid-close can throw on send; skip it, keep notifying the
+        // rest.
+        yield* socket
+          .send(message)
+          .pipe(
+            Effect.ignoreCause({ log: "Warn", message: "Sync send failed" })
+          );
       }
     }, Effect.orDie);
 
@@ -29,7 +39,8 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
         code: number,
         reason: string
       ) {
-        yield* socket.close(code, reason);
+        const replyCode = reservedCloseCodes.has(code) ? normalClosure : code;
+        yield* socket.close(replyCode, reason).pipe(Effect.ignoreCause);
       }
     );
 
