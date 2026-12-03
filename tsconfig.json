@@ -2,6 +2,7 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
+    "types": ["node"],
     "jsx": "react-jsx"
   },
   "include": ["alchemy.run.ts"]
