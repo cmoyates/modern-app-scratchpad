@@ -6,6 +6,7 @@ import * as D1Client from "@effect/sql-d1/D1Client";
 import { NotesRepo } from "@repo/db";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
+import { JsonLoggingLive } from "@repo/observability/logging";
 import { flushTelemetry, makeTracingLayer } from "@repo/observability/tracing";
 import { waitUntil } from "cloudflare:workers";
 import {
@@ -104,7 +105,7 @@ const SyncNotifierLive = Layer.effect(
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
   SyncNotifierLive
-).pipe(Layer.provideMerge(TracingLive));
+).pipe(Layer.provideMerge(TracingLive), Layer.merge(JsonLoggingLive));
 
 // Shared with the RPC handler, so both build the live layers once.
 export const notesMemoMap = Layer.makeMemoMapUnsafe();

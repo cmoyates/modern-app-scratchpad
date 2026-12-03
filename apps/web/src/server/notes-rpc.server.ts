@@ -5,7 +5,7 @@ import { NotesRpc, notesRpcPath } from "@repo/contracts/notes-rpc";
 import { NotesRepo } from "@repo/db";
 import type { NotesRepoError } from "@repo/db";
 import { NotesUnavailableError } from "@repo/domain/errors/notes-unavailable-error";
-import { Effect, Layer } from "effect";
+import { Effect, Exit, Layer, Option } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
@@ -23,6 +23,34 @@ const toUnavailable = (error: NotesRepoError) =>
     )
   );
 
+// One outcome line per call, logged inside the call's span so it carries the
+// trace id. Expected failures (`NoteNotFoundError`) are outcomes, not errors.
+interface TaggedError {
+  readonly _tag: string;
+}
+
+const outcomeOf = <A, E extends TaggedError>(exit: Exit.Exit<A, E>) => {
+  if (Exit.isSuccess(exit)) {
+    return { outcome: "success" };
+  }
+
+  return Option.match(Exit.findErrorOption(exit), {
+    onNone: () => ({ outcome: "defect" }),
+    onSome: (error) => ({ "error.type": error._tag, outcome: "failure" }),
+  });
+};
+
+const withOutcomeLog =
+  (procedure: string) =>
+  <A, E extends TaggedError>(handler: Effect.Effect<A, E>) =>
+    handler.pipe(
+      Effect.onExit((exit) =>
+        Effect.logInfo("notes.rpc").pipe(
+          Effect.annotateLogs({ procedure, ...outcomeOf(exit) })
+        )
+      )
+    );
+
 const NotesRpcHandlers = NotesRpc.toLayer(
   Effect.gen(function* makeNotesRpcHandlers() {
     const repo = yield* NotesRepo;
@@ -36,20 +64,29 @@ const NotesRpcHandlers = NotesRpc.toLayer(
       changesSince: (input) =>
         repo
           .changesSince(input)
-          .pipe(Effect.catchTag("NotesRepoError", toUnavailable)),
+          .pipe(
+            Effect.catchTag("NotesRepoError", toUnavailable),
+            withOutcomeLog("changesSince")
+          ),
       create: (input) =>
         notifyAfter(repo.create(input)).pipe(
-          Effect.catchTag("NotesRepoError", toUnavailable)
+          Effect.catchTag("NotesRepoError", toUnavailable),
+          withOutcomeLog("create")
         ),
       remove: (input) =>
         notifyAfter(repo.remove(input)).pipe(
-          Effect.catchTag("NotesRepoError", toUnavailable)
+          Effect.catchTag("NotesRepoError", toUnavailable),
+          withOutcomeLog("remove")
         ),
       snapshot: () =>
-        repo.snapshot.pipe(Effect.catchTag("NotesRepoError", toUnavailable)),
+        repo.snapshot.pipe(
+          Effect.catchTag("NotesRepoError", toUnavailable),
+          withOutcomeLog("snapshot")
+        ),
       update: (input) =>
         notifyAfter(repo.update(input)).pipe(
-          Effect.catchTag("NotesRepoError", toUnavailable)
+          Effect.catchTag("NotesRepoError", toUnavailable),
+          withOutcomeLog("update")
         ),
     });
   })

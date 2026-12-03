@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./logging": "./src/logging.ts",
     "./resources": "./src/observability.resource.ts",
     "./tracing": "./src/tracing.ts"
   },
