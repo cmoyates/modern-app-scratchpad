@@ -12,5 +12,12 @@
   "devDependencies": {
     "turbo": "^2.11.13",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "^2.0.0-beta.88",
+    "@effect/platform-bun": "^4.2.0",
+    "@effect/platform-node": "^4.2.0",
+    "alchemy": "^2.0.0-beta.88",
+    "effect": "^4.2.0"
   }
 }
