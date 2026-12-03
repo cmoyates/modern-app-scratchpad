@@ -24,6 +24,7 @@
     "effect": "^4.2.0"
   },
   "devDependencies": {
+    "fallow": "^3.53.0",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
     "turbo": "^2.11.13",
