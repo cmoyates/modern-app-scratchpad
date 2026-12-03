@@ -9,6 +9,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@effect/atom-react": "catalog:",
     "@effect/sql-d1": "catalog:",
     "@repo/contracts": "workspace:*",
     "@repo/db": "workspace:*",
