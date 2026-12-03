@@ -8,9 +8,34 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 - `apps/web`: TanStack Start (React), deployed to Cloudflare Workers via Alchemy.
 - `apps/sync`: `Sync` Worker + `SyncHub` Durable Object (real-time notifier, see below). Reached only through the Website's `SYNC` service binding.
 - `apps/mobile`: Nitro UI (native iOS/Android, no Expo). Read `apps/mobile/AGENTS.md` before touching it.
-- `packages/contracts`: shared Effect `Schema`s (wire types, validation).
-- `packages/db`: Effect services/layers for data access (written against generic `SqlClient`, using `effect/sql` `SqlSchema` helpers; no ORM), D1 resource + SQL migrations.
-- Tests: `bun run test` (`bun test` per package). `packages/db` tests run the real migrations on SQLite via `@effect/sql-sqlite-bun`.
+- `packages/domain`: shared Effect `Schema`s and wire-safe tagged errors. Subpath imports only (`@repo/domain/notes`, `/sync`, `/errors/<name>`); no barrel.
+- `packages/contracts`: transport contracts built from domain (`@repo/contracts/notes-rpc`: the `NotesRpc` `RpcGroup`).
+- `packages/db`: Effect services/layers for data access (written against generic `SqlClient`, using `effect/sql` `SqlSchema` helpers; no ORM), D1 resource + SQL migrations. `@repo/db/testing`: `NotesRepo` on migrated SQLite for any package's tests.
+- Tests: `bun run test` (`bun test` per package). Tests run the real migrations on SQLite via `@effect/sql-sqlite-bun`.
+- Shared versions (Effect, Alchemy, workers types) are pinned once in the root `workspaces.catalog`; packages use `"catalog:"`.
+- CI (`.github/workflows/check.yml`): `bun run check`, `typecheck`, `test` on PRs and `main`.
+
+### Dependency flow
+
+```
+@repo/domain     schemas, errors                 (effect only)
+@repo/contracts  RPC groups                      → domain
+@repo/db         NotesRepo, migrations, D1       → domain
+apps/*           entry points, handlers, layers  → the above
+```
+
+### Where code goes
+
+| Kind | Location |
+| --- | --- |
+| Wire/domain schemas | `packages/domain/src/{notes,sync}.ts` |
+| Wire-safe errors (one class per file, no `cause`) | `packages/domain/src/errors/` |
+| RPC procedure definitions | `packages/contracts/src/` |
+| SQL access | `packages/db/src/` (service + `static layer`) |
+| Internal errors carrying a `cause` | beside the service that raises them; map to a domain error before the wire |
+| RPC handlers (take services as a layer) | `apps/web/src/server/*-rpc.server.ts` |
+| Live layers (bindings) | `apps/web/src/server/notes.server.ts` |
+| Entry binding handlers to live layers | `apps/web/src/routes/api.*.ts` |
 
 ## Infrastructure (Alchemy v2, Cloudflare)
 
@@ -26,13 +51,15 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object only to notify. Plan and rationale: `docs/plans/realtime-sync.md`.
 
 - **Change log**: triggers on `notes` (migration `0002_sync.sql`) append `{ seq, entity, entity_id }` to `changes`. Never write to `changes` by hand; a new synced table needs its own triggers.
-- **Writes** (`NotesRepo.create/update/remove`) return the `seq` covering them. After each write, `runNoteWrite` (`apps/web/src/server/notes.server.ts`) POSTs `{ upTo }` to the Sync Worker in `waitUntil`, best effort.
+- **Transport**: the sync client calls `NotesRpc` (`@repo/contracts/notes-rpc`) at `POST /api/rpc`. `makeNotesRpcHandler(services)` (`apps/web/src/server/notes-rpc.server.ts`) takes `NotesRepo | SyncNotifier` as a layer; `routes/api.rpc.ts` binds the live ones (`NotesLive`). Route loaders (`listNotes`, `getNoteStats`) stay `createServerFn` so SSR runs them in-process.
+- **Writes** (`NotesRpc.create/update/remove` → `NotesRepo`) return the `seq` covering them. After each write the handler calls `SyncNotifier.notify`, whose live layer POSTs `{ upTo }` to the Sync Worker in `waitUntil`, best effort.
+- **Errors**: `NotesRepoError` (has `cause`) is logged server-side and reaches clients as `NotesUnavailableError`; `NoteNotFoundError` passes through typed.
 - **Reads**: `snapshot` (`upTo` read before the notes) and `changesSince(after)` (one row per changed note, `note: null` = deleted).
 - **Notifier**: `SyncHub` broadcasts `{ upTo }` to its hibernatable sockets and stores nothing. `/api/sync` (web) forwards the upgrade to `/connect` and returns the 101 untouched (don't re-wrap it in a new `Response`).
 - **Client** (`apps/web/src/lib/notes-collection.ts`, `notes-sync.ts`): socket first, then snapshot, then pull on `{ upTo > cursor }`. Mutation handlers ack by awaiting `waitForSeq(seq)`, which pulls directly and never depends on the socket.
 - **TanStack DB gotchas**: while a mutation is persisting, synced writes are held until it settles, so ack on `commit()` acceptance (cursor), never on visibility (deadlock). Never preload inside a mutation handler. `collection.has()` includes optimistic rows; the adapter tracks its own synced ids to pick insert/update/delete.
 - Routes using the collection set `ssr: false`. Keep `WebSocket`/`window` out of module scope.
-- One global hub (`getByName("notes")`) and no auth yet: anyone can open the socket or call the server fns.
+- One global hub (`getByName("notes")`) and no auth yet: anyone can open the socket or call `/api/rpc` and the server fns.
 
 ## Learning more about Effect
 
