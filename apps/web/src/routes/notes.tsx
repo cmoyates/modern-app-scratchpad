@@ -1,42 +1,111 @@
+import type { Note } from "@repo/contracts";
 import { NoteSearchSchema, defaultNoteSort } from "@repo/contracts";
+import { ilike, useLiveQuery } from "@tanstack/react-db";
+import type { Transaction } from "@tanstack/react-db";
 import {
   createFileRoute,
   getRouteApi,
   stripSearchParams,
-  useRouter,
 } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import { Schema } from "effect";
 import { useState } from "react";
 
-import { createNote, listNotes } from "../server/notes.functions";
+import { notesCollection } from "../lib/notes-collection";
 
 const routeApi = getRouteApi("/notes");
 
+// Writes apply optimistically; a rejected one rolls back on its own, so the
+// page only has to say why.
+const useWriteError = () => {
+  const [writeError, setWriteError] = useState<string>();
+  const track = async (transaction: Transaction) => {
+    setWriteError(undefined);
+    try {
+      await transaction.when("settled");
+    } catch (error) {
+      setWriteError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  return { track, writeError };
+};
+
+const NoteItem = ({
+  note,
+  onWrite,
+}: {
+  note: Note;
+  onWrite: (transaction: Transaction) => void;
+}) => (
+  <li>
+    <label>
+      <input
+        checked={note.done}
+        type="checkbox"
+        onChange={() =>
+          onWrite(
+            notesCollection.update(note.id, (draft) => {
+              draft.done = !draft.done;
+            })
+          )
+        }
+      />{" "}
+      {note.done ? <s>{note.title}</s> : note.title}
+    </label>{" "}
+    <small>{note.createdAt}</small>{" "}
+    <button
+      aria-label={`Delete ${note.title}`}
+      type="button"
+      onClick={() => onWrite(notesCollection.delete(note.id))}
+    >
+      Delete
+    </button>
+  </li>
+);
+
 const NotesPage = () => {
-  const notes = routeApi.useLoaderData();
   const search = routeApi.useSearch();
   const navigate = routeApi.useNavigate();
-  const router = useRouter();
-  const createNoteFn = useServerFn(createNote);
   const [title, setTitle] = useState("");
+  const { track, writeError } = useWriteError();
+  const filter = search.q?.trim();
+
+  const { data: notes } = useLiveQuery({
+    query: (q) => {
+      const allNotes = q.from({ note: notesCollection });
+      const matching = filter
+        ? allNotes.where(({ note }) => ilike(note.title, `%${filter}%`))
+        : allNotes;
+      const direction = search.sort === "newest" ? "desc" : "asc";
+      return matching
+        .orderBy(({ note }) => note.createdAt, direction)
+        .orderBy(({ note }) => note.id, direction);
+    },
+  });
+
+  const onWrite = (transaction: Transaction) => {
+    void track(transaction);
+  };
 
   return (
     <main>
       <h1>Notes</h1>
 
       <form
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
           const trimmedTitle = title.trim();
           if (trimmedTitle.length === 0) {
             return;
           }
-          await createNoteFn({
-            data: { id: crypto.randomUUID(), title: trimmedTitle },
-          });
+          onWrite(
+            notesCollection.insert({
+              createdAt: new Date().toISOString(),
+              done: false,
+              id: crypto.randomUUID(),
+              title: trimmedTitle,
+            })
+          );
           setTitle("");
-          await router.invalidate({ sync: true });
         }}
       >
         <input
@@ -80,24 +149,26 @@ const NotesPage = () => {
         </select>
       </form>
 
+      {writeError ? <p role="alert">Change not saved: {writeError}</p> : null}
+
       <ul>
         {notes.map((note) => (
-          <li key={note.id}>
-            {note.title} <small>{note.createdAt}</small>
-          </li>
+          <NoteItem key={note.id} note={note} onWrite={onWrite} />
         ))}
       </ul>
     </main>
   );
 };
 
-// SSR mode: full (default). Search params are validated by the shared Effect
-// schema and drive the loader through loaderDeps.
+// Client-only: TanStack DB has no SSR. The collection syncs in the browser,
+// and search params filter and sort it locally.
 export const Route = createFileRoute("/notes")({
   component: NotesPage,
   head: () => ({ meta: [{ title: "Notes · Modern App Scratchpad" }] }),
-  loader: ({ deps }) => listNotes({ data: deps }),
-  loaderDeps: ({ search }) => search,
+  loader: async () => {
+    await notesCollection.preload();
+  },
   search: { middlewares: [stripSearchParams({ sort: defaultNoteSort })] },
+  ssr: false,
   validateSearch: Schema.toStandardSchemaV1(NoteSearchSchema),
 });
