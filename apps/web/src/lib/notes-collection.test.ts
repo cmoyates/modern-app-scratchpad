@@ -58,6 +58,9 @@ const writeFromElsewhere = (note: Note) => {
 
 const tick = () => Bun.sleep(10);
 
+// A title the fake client throws on synchronously, instead of rejecting.
+const throwingTitle = "throws synchronously";
+
 const snapshotControl: { failuresLeft: number; gate?: Promise<unknown> } = {
   failuresLeft: 0,
 };
@@ -66,6 +69,9 @@ mock.module("./notes-rpc-client", () => ({
   createNote: (data: { id: string; title: string }) => {
     if (data.title.length === 0) {
       return Promise.reject(new Error("Expected a non-empty title"));
+    }
+    if (data.title === throwingTitle) {
+      throw new Error("Client blew up before sending");
     }
     const note: Note = {
       createdAt: "server-time",
@@ -159,6 +165,7 @@ const existingId = "00000000-0000-4000-8000-000000000001";
 const insertedId = "00000000-0000-4000-8000-000000000002";
 const elsewhereId = "00000000-0000-4000-8000-000000000003";
 const rejectedId = "00000000-0000-4000-8000-000000000004";
+const thrownId = "00000000-0000-4000-8000-000000000005";
 
 beforeAll(() => {
   Object.assign(globalThis, {
@@ -232,6 +239,19 @@ describe("notesCollection", () => {
       "non-empty title"
     );
     expect(notesCollection.has(rejectedId)).toBe(false);
+  });
+
+  // TanStack DB turns a handler's synchronous throw into a rollback; this
+  // guards that (a lesson from prior art, where a throw skipped rollback).
+  test("a call that throws synchronously still rolls back", async () => {
+    const transaction = notesCollection.insert({
+      createdAt: "client-time",
+      done: false,
+      id: thrownId,
+      title: throwingTitle,
+    });
+    await expect(transaction.when("settled")).rejects.toThrow("blew up");
+    expect(notesCollection.has(thrownId)).toBe(false);
   });
 
   test("delete removes the row once synced", async () => {
