@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./errors": "./src/errors.ts",
     "./logging": "./src/logging.ts",
     "./resources": "./src/observability.resource.ts",
     "./tracing": "./src/tracing.ts"
@@ -14,7 +15,8 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "posthog-node": "^6.4.2"
   },
   "devDependencies": {
     "@types/bun": "catalog:"

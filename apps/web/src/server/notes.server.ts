@@ -6,6 +6,7 @@ import * as D1Client from "@effect/sql-d1/D1Client";
 import { NotesRepo } from "@repo/db";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
+import { makeErrorReportingLayer } from "@repo/observability/errors";
 import { JsonLoggingLive } from "@repo/observability/logging";
 import { flushTelemetry, makeTracingLayer } from "@repo/observability/tracing";
 import { waitUntil } from "cloudflare:workers";
@@ -62,16 +63,31 @@ const notifySync = Effect.fn("notifySync")(
 );
 
 // Read inside a request, like the D1 binding.
+const postHogSettings = () => ({
+  environment: env.ALCHEMY_STAGE,
+  serviceName: "web",
+  token: Option.fromNullishOr(env.POSTHOG_PROJECT_TOKEN).pipe(
+    Option.map(Redacted.make)
+  ),
+});
+
 const TracingLive = Layer.unwrap(
-  Effect.sync(() =>
-    makeTracingLayer({
-      environment: env.ALCHEMY_STAGE,
-      serviceName: "web",
-      token: Option.fromNullishOr(env.POSTHOG_PROJECT_TOKEN).pipe(
-        Option.map(Redacted.make)
-      ),
-    })
-  )
+  Effect.sync(() => makeTracingLayer(postHogSettings()))
+);
+
+const missingTokenMessage =
+  "POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured";
+
+const ErrorReportingLive = Layer.unwrap(
+  Effect.gen(function* makeErrorReporting() {
+    const settings = postHogSettings();
+
+    if (Option.isNone(settings.token) && import.meta.env.DEV) {
+      yield* Effect.logError(missingTokenMessage);
+    }
+
+    return makeErrorReportingLayer({ ...settings, schedule: waitUntil });
+  })
 );
 
 // Sent after the response, in `waitUntil`: clients that miss it catch up on
@@ -105,7 +121,11 @@ const SyncNotifierLive = Layer.effect(
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
   SyncNotifierLive
-).pipe(Layer.provideMerge(TracingLive), Layer.merge(JsonLoggingLive));
+).pipe(
+  Layer.provideMerge(TracingLive),
+  Layer.merge(JsonLoggingLive),
+  Layer.merge(ErrorReportingLive)
+);
 
 // Shared with the RPC handler, so both build the live layers once.
 export const notesMemoMap = Layer.makeMemoMapUnsafe();
@@ -126,7 +146,8 @@ export const runWithNotes = <A, Err>(
       Effect.gen(function* withNotesRepo() {
         const repo = yield* NotesRepo;
 
-        return yield* program(repo);
+        // Server functions have no RPC boundary to report for them.
+        return yield* program(repo).pipe(Effect.withErrorReporting);
       })
     )
     .finally(flushNotesTelemetryAfterResponse);

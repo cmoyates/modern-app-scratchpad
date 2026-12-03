@@ -7,10 +7,7 @@
 import { Formatter, Logger } from "effect";
 import type { Layer } from "effect";
 
-const traceContextOf = (
-  span: { readonly traceId: string; readonly spanId: string } | undefined
-) =>
-  span === undefined ? {} : { span_id: span.spanId, trace_id: span.traceId };
+import { traceContextOf } from "./trace-context";
 
 export const consoleJsonWithTrace = Logger.make((options) => {
   const record = Logger.formatStructured.log(options);

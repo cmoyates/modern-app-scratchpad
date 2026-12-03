@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { ErrorReporter, Schema } from "effect";
 
 import { taggedErrorClass } from "./tagged-error-class";
 
@@ -7,4 +7,8 @@ import { taggedErrorClass } from "./tagged-error-class";
 export class NotesUnavailableError extends taggedErrorClass<NotesUnavailableError>()(
   "NotesUnavailableError",
   { message: Schema.String }
-) {}
+) {
+  // The server reports the underlying failure, with its cause, where it maps
+  // it to this error; reporting this cause-less copy too would double count.
+  readonly [ErrorReporter.ignore] = true;
+}

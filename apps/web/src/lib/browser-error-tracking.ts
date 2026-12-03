@@ -1,0 +1,61 @@
+// Browser error tracking: uncaught errors, unhandled rejections and route
+// render errors → PostHog `$exception` events. Error tracking only: no
+// pageviews, autocapture, recordings or cookies.
+//
+// posthog-js is imported on first use, so it stays out of the entry chunk.
+// Errors thrown before it loads are only caught by the router hook.
+const postHogProjectToken = import.meta.env.POSTHOG_PROJECT_TOKEN?.trim() ?? "";
+
+const missingTokenMessage =
+  "POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured";
+
+let loadedPostHog: ReturnType<typeof loadPostHog> | undefined;
+
+const loadPostHog = async () => {
+  const { default: posthog } = await import("posthog-js");
+
+  posthog.init(postHogProjectToken, {
+    api_host: "https://us.i.posthog.com",
+    autocapture: false,
+    capture_exceptions: true,
+    capture_pageleave: false,
+    capture_pageview: false,
+    disable_session_recording: true,
+    disable_surveys: true,
+    persistence: "memory",
+  });
+  posthog.register({
+    "deployment.environment.name": import.meta.env.MODE,
+    "service.name": "web-browser",
+  });
+
+  return posthog;
+};
+
+const postHog = () => {
+  if (postHogProjectToken === "" || typeof window === "undefined") {
+    return;
+  }
+
+  loadedPostHog ??= loadPostHog();
+
+  return loadedPostHog;
+};
+
+// Called once the app runs in the browser.
+export const startBrowserErrorTracking = () => {
+  if (postHogProjectToken === "" && import.meta.env.DEV) {
+    // oxlint-disable-next-line no-console -- the required loud dev warning
+    console.error(missingTokenMessage);
+  }
+
+  postHog();
+};
+
+// The router's error boundary catches render errors before `window.onerror`.
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a render can throw any value; PostHog normalizes it
+export const reportBrowserError = async (error: unknown) => {
+  const posthog = await postHog();
+
+  posthog?.captureException(error);
+};

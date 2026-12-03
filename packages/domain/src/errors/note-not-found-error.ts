@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { ErrorReporter, Schema } from "effect";
 
 import { taggedErrorClass } from "./tagged-error-class";
 
@@ -8,6 +8,9 @@ export class NoteNotFoundError extends taggedErrorClass<NoteNotFoundError>()(
   "NoteNotFoundError",
   { id: Schema.String }
 ) {
+  // An expected outcome (a stale client), not a fault: error tracking skips it.
+  readonly [ErrorReporter.ignore] = true;
+
   // Read by the Error machinery, not by our code.
   // fallow-ignore-next-line unused-class-member
   override get message() {

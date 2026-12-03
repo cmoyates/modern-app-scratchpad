@@ -49,12 +49,14 @@ apps/*           entry points, handlers, layers  → the above
 
 ## Observability (PostHog, US)
 
-Skill: `instrument-observability`. Background: `docs/EFFECT_OBSERVABILITY_RESEARCH.md`. `@repo/observability`: `/resources` (deploy) and `/tracing` (runtime).
+Skill: `instrument-observability`. Background: `docs/EFFECT_OBSERVABILITY_RESEARCH.md`. `@repo/observability`: `/resources` (deploy); `/tracing`, `/logging`, `/errors` (runtime).
 
 - Switch: `POSTHOG_PROJECT_TOKEN` in the root `.env` (see `.env.example`). Unset (CI, fresh clones) = no destination, no binding, no export. Write-only project token, not a secret, but keep it out of git so test traffic stays out of PostHog.
 - **Logs**: Cloudflare exports Workers Logs to PostHog via an Alchemy `ObservabilityDestination`; every Worker spreads `workerObservability` into its props (setting `observability` replaces Alchemy's default, so it restates logs).
 - **Traces**: Effect spans → `OtlpTracer` (protobuf) → `https://us.i.posthog.com/i/v1/traces`. Cloudflare can't export traces to PostHog, so Workers Traces stay off. No export timer (Workers forbid cross-request I/O): spans leave only on `flushTelemetry`, run in `waitUntil` by each entry point (`flushNotesTelemetryAfterResponse` in web). A new entry point running `NotesLive` must flush too.
-- Web only so far: the Sync Worker exports logs but no traces; logs carry no trace IDs; no metrics (PostHog Metrics is alpha), no product analytics.
+- **Log lines**: `JsonLoggingLive` prints one JSON line per Effect log with the active `trace_id`/`span_id`. Each RPC call logs `notes.rpc` with `procedure`, `outcome` and `error.type`.
+- **Errors** (PostHog Error Tracking, `$exception`): server via Effect's `ErrorReporter` (`makeErrorReportingLayer`): the RPC server reports every failed call, `runWithNotes` wraps server fns in `Effect.withErrorReporting`, and `toUnavailable` reports the `NotesRepoError` with its cause. Expected or duplicate errors set `[ErrorReporter.ignore] = true` (`NoteNotFoundError`, `NotesUnavailableError`); a new expected domain error should too. Each exception is sent at once in `waitUntil`. Browser: `src/lib/browser-error-tracking.ts` lazy-loads posthog-js (errors only: no pageviews, autocapture, recordings, cookies), plus the router's `defaultOnCatch`. Vite exposes the token to the client (`envPrefix`); keep posthog-js out of the entry chunk.
+- Web only so far: the Sync Worker exports logs but no traces or exceptions; no source maps uploaded (browser stack traces are minified); no metrics (PostHog Metrics is alpha), no product analytics.
 
 ## Real-time sync (notes)
 

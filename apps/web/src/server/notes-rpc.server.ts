@@ -5,15 +5,17 @@ import { NotesRpc, notesRpcPath } from "@repo/contracts/notes-rpc";
 import { NotesRepo } from "@repo/db";
 import type { NotesRepoError } from "@repo/db";
 import { NotesUnavailableError } from "@repo/domain/errors/notes-unavailable-error";
-import { Effect, Exit, Layer, Option } from "effect";
+import { Cause, Effect, ErrorReporter, Exit, Layer, Option } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { SyncNotifier } from "./sync-notifier";
 
-// The cause is logged here and never sent: clients only learn to retry.
+// The cause is logged and reported to error tracking here, and never sent:
+// clients only learn to retry.
 const toUnavailable = (error: NotesRepoError) =>
   Effect.logError("Notes store failed", error.cause).pipe(
+    Effect.andThen(ErrorReporter.report(Cause.fail(error))),
     Effect.andThen(
       Effect.fail(
         new NotesUnavailableError({

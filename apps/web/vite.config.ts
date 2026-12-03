@@ -13,6 +13,10 @@ const alchemyInjectsCloudflare =
   process.env.ALCHEMY_CLOUDFLARE_VITE_INJECTED === "1";
 
 export default defineConfig({
+  // The root `.env` holds the PostHog project token (write-only, safe to ship
+  // to browsers); exposing it here lets browser error tracking read it.
+  envDir: "../..",
+  envPrefix: ["VITE_", "POSTHOG_PROJECT_TOKEN"],
   server: { port: 3000 },
   plugins: [
     alchemyInjectsCloudflare
