@@ -1,0 +1,4 @@
+interface:
+  display_name: "Instrument Observability"
+  short_description: "Build useful logs, metrics, alerts, and traces"
+  default_prompt: "Use $instrument-observability to improve this application’s observability with minimal, tested changes."

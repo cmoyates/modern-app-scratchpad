@@ -1,0 +1,59 @@
+# Apply the principles to this repository
+
+Treat the course's Go service as an example, not an architecture requirement. The questions below are a starting map of this repo (TanStack Start on Cloudflare Workers, Effect v4, D1, the `SyncHub` Durable Object, TanStack DB on the client, Nitro UI on mobile). Re-read `AGENTS.md` and the files named here before relying on them; the code is the source of truth.
+
+## What exists today
+
+Telemetry is sparse. Check again before adding anything, but expect roughly:
+
+- **Workers Logs** are on by default for every Alchemy `Cloudflare.Worker`/`Website` (`observability` omitted → logs + invocation logs enabled). **Workers Traces are off** until a Worker opts in (`observability.traces` or `Cloudflare.Telemetry()`).
+- **Logs**: `Effect.logError("Notes store failed", error.cause)` at the RPC boundary (`apps/web/src/server/notes-rpc.server.ts`), and `Effect.ignore({ log: "Warn" })` on the best-effort sync notify (`notes.server.ts`). The RPC web handler is built with `disableLogger: true`, so there are no per-request access logs from Effect.
+- **Spans**: `Effect.withSpan("NotesRepo.stats" | "NotesRepo.snapshot")` in `packages/db/src/notes-repo.ts` and `Effect.fn("notifySync")`. No tracer layer is provided, so these spans currently go nowhere.
+- **Metrics, alerts, dashboards**: none. **Mobile**: no telemetry.
+
+## Intended direction
+
+Read `docs/EFFECT_OBSERVABILITY_RESEARCH.md` before choosing a backend or adding an exporter. Its plan, in short:
+
+- **Effect's own APIs are the instrumentation layer** (`Effect.fn`, `Effect.log*`, `annotateLogs`, `Metric`). No custom wrapper over them, and no Pino/Winston.
+- **OTLP is the transport, OTel semantic conventions are the naming standard** (`service.name`, `http.route`, `error.type`, ...).
+- **PostHog is a backend for logs and traces** (OTLP); PostHog Metrics is still alpha, so don't assume it's the permanent home for metrics. Product analytics (events, flags, exceptions) goes through a separate Effect service wrapping the PostHog SDK, kept apart from technical telemetry.
+- The destination is configured once, at the composition root, so switching backends is a layer change.
+- Local verification against a throwaway OTLP backend (e.g. `grafana/otel-lgtm`) before any cloud destination.
+
+The research was written without inspecting this repo. Reconcile it with the Workers runtime below instead of copying its Node-shaped examples (long-lived exporters, shutdown flushing, a `src/observability/` tree), and confirm the choice of export path with the user before wiring credentials or a production destination.
+
+## Map the real user journeys
+
+Follow a logical operation through the components that actually exist, and distinguish "accepted" from "visible to the user":
+
+- **Note write**: client mutation (TanStack DB) → `NotesRpc.create/update/remove` at `POST /api/rpc` → `NotesRepo` on D1 → trigger appends to `changes` → handler returns `seq` → `SyncNotifier.notify` POSTs `{ upTo }` to the Sync Worker in `waitUntil` → `SyncHub` broadcasts → other clients pull `changesSince` → TanStack DB `commit()`.
+- **Sync session**: socket connect via `/api/sync` → `/connect` (101 passed through) → snapshot → pulls on `{ upTo > cursor }`; reconnect with `Schedule` backoff in `notes-sync.ts`.
+- **SSR reads**: route loaders (`listNotes`, `getNoteStats`) as `createServerFn`, including the streamed `/` stats.
+
+Candidate questions worth answering:
+
+- Which RPC procedures fail, at what rate, and are they `NotesUnavailableError` (service) or `NoteNotFoundError` (expected)?
+- How long from write commit to other clients' pull (notify → broadcast → pull lag)? Does notify fail silently?
+- How many sockets are connected to the hub, and how often do clients reconnect or fall back to backoff?
+- Where does D1 time go per procedure (span per repo method, not per function)?
+
+## Adapt to the runtime
+
+- **Workers isolates**: no long-lived process, no graceful shutdown hook. Anything sent after the response goes in `waitUntil`, bounded. Do not buffer telemetry in module scope across requests; layers built through the runtime bridges are per invocation.
+- **Two export paths to PostHog (or any OTLP backend); pick one tracing context, not both**:
+  1. *Platform-native*: `Cloudflare.Telemetry()` (from `@alchemy.run/cloudflare`) provides the Effect `Tracer` backed by Workers Traces, so Effect spans and platform spans (fetch, D1, service bindings) land in one waterfall. Forward to an OTLP backend with `Cloudflare.Workers.ObservabilityDestination`. Export happens outside the request; no in-isolate buffering. Requires compatibility date ≥ `2026-07-28` (none is set explicitly today; check what Alchemy resolves).
+  2. *Effect-native OTLP* (the research doc's Option A): `Otlp.layerProtobuf`/`layerJson` from `effect/observability` with `FetchHttpClient.layer` from `effect/http`. Works anywhere, but on Workers each invocation must flush before it ends (bounded, in `waitUntil`), and it sees only Effect spans.
+  Alchemy's guidance favors path 1 on Workers; the research favors path 2 for portability. Present the tradeoff to the user instead of choosing silently.
+- **Credentials**: a PostHog project token (`phc_...`) is a secret binding (`Redacted`), never a literal in source and never a personal API key (`phx_...`).
+- **Durable Object**: hibernatable sockets mean in-memory counters reset on eviction. Derive connection counts from the socket list (`getWebSockets()`), not a field.
+- **Browser**: the sync run is an Effect program; client telemetry has no backend yet. Don't add a client SDK just to log reconnects; start with server-side signals that show the same thing (pull frequency, notify outcomes).
+- **Mobile (Nitro UI)**: read `apps/mobile/AGENTS.md` first. Treat offline/suspended behavior as unknown until inspected; any buffering must be bounded and never block the UI.
+
+## Protect note content
+
+Notes are user-authored free text. Default to operational metadata (procedure, outcome class, `seq`, durations, counts) over note titles/bodies, raw RPC payloads, full URLs, or IP addresses. D1 and SQL errors can embed parameter values: check what `error.cause` actually serializes before logging it. Use synthetic notes for verification. There is no auth yet, so there is no user identity to log; when auth arrives, keep user IDs out of metric attributes.
+
+## Respect the environment
+
+The live deploy is public with no auth, and deploys need the user's OK. A request to improve observability is not permission to deploy, change live Workers Observability settings, enable trace persistence, add log sinks, or generate load against the live URL. Verify locally (`bun run dev`, `bun run test`) and report what was not seen running.
