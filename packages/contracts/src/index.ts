@@ -41,3 +41,10 @@ export const NoteStatsSchema = Schema.Struct({
   total: Schema.Int,
 });
 export type NoteStats = typeof NoteStatsSchema.Type;
+
+// Pushed over the sync WebSocket: "the change log now reaches seq `upTo`".
+// Clients pull the changes themselves; the message carries no data.
+export const SyncNotificationSchema = Schema.Struct({
+  upTo: Schema.Int,
+});
+export type SyncNotification = typeof SyncNotificationSchema.Type;
