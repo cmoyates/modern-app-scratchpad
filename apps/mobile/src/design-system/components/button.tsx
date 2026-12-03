@@ -1,4 +1,4 @@
-import { space } from "@repo/design-tokens/tokens";
+import { controlHeight, space } from "@repo/design-tokens/tokens";
 import type { LiquidGlassViewProps } from "nitro-ui-glass";
 import { isLiquidGlassSupported, LiquidGlassView } from "nitro-ui-glass";
 import { TapGestureRecognizer, Text } from "nitro-ui-renderer";
@@ -31,11 +31,13 @@ export const Button = ({ children, onPress, layout }: ButtonProps) => {
         background: isLiquidGlassSupported
           ? undefined
           : theme.color["surface-hover"],
-        cornerRadius: theme.radius.pill,
+        // A pill. Glass views draw nothing past half their height, so not radius.pill.
+        cornerRadius: controlHeight / 2,
       }}
       layout={{
+        height: controlHeight,
+        justifyContent: "center",
         paddingHorizontal: space[5],
-        paddingVertical: space[3],
         ...layout,
       }}
       gestureRecognizers={gestures}

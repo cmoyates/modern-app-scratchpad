@@ -1,4 +1,11 @@
-import { colorScales, duration, fontSize, radius, space } from "./tokens";
+import {
+  colorScales,
+  controlHeight,
+  duration,
+  fontSize,
+  radius,
+  space,
+} from "./tokens";
 import { colorVariables, radiusVariables } from "./variables";
 
 const stepPattern = /(?<name>[a-z]+)(?<step>\d+)$/u;
@@ -42,6 +49,7 @@ export const tokensCss = () => {
         `${ms}ms`,
       ])
     ),
+    `  --control-height: ${controlHeight}px;`,
     "",
     "  /* Semantic variables */",
     ...lines(

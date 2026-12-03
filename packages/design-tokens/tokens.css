@@ -63,6 +63,7 @@
   --duration-base: 200ms;
   --duration-fast: 150ms;
   --duration-slow: 300ms;
+  --control-height: 44px;
 
   /* Semantic variables */
   --accent: var(--blue-9);

@@ -44,6 +44,9 @@ export const fontSize = {
   xs: 12,
 } as const;
 
+// Height of a tappable control: Apple's minimum tap target.
+export const controlHeight = 44;
+
 export const duration = {
   base: 200,
   fast: 150,

@@ -25,7 +25,8 @@ description: How this repo's design system is structured (shared @repo/design-to
   - Surfaces: `background` (page), `surface` (cards, panels), `surface-hover` (hovered or pressed surface, and the glass fallback on mobile).
   - Lines: `border` (dividers, card edges), `border-strong` (focus rings, emphasized edges), `input` (form control edges).
   - Intent: `accent` + `accent-foreground` (primary call to action), `destructive` (delete, errors).
-  - Radius: `control` (buttons, inputs), `surface` (cards, popovers), `pill` (chips, glass buttons).
+  - Radius: `control` (buttons, inputs), `surface` (cards, popovers), `pill` (chips; web only, see Rules).
+  - Size: `controlHeight` (44, the minimum tap target) for buttons and inputs; web `var(--control-height)`.
 - Web reads variables as CSS custom properties: `var(--secondary-foreground)`, `var(--space-4)`, `var(--radius-control)`. ui-sdk's `--ui-*` variables are mapped onto ours in `theme.css`; restyle ui-sdk there.
 - Mobile reads colors and radii from `useTheme()` (`src/design-system/use-theme.ts`), which follows the system color scheme, and spacing and type from `@repo/design-tokens/tokens`:
 
@@ -50,6 +51,8 @@ const theme = useTheme();
 - Not a new variable for a one-off; reuse the nearest semantic one. Add a variable only when a second place needs the same decision, in `variables.ts`, then `bun run generate` in `packages/design-tokens`.
 - Not `tokens.css` edited by hand; it's generated, and a test fails if it drifts.
 - Not `className` or `layout` that changes color, padding, radius or type on a primitive; add a prop or variant.
+- Not `theme.radius.pill` (9999) on mobile; Nitro's glass view doesn't cap the radius and draws nothing. Give the element a fixed height (`controlHeight`) and use half of it, as `Button` does.
+- Not a screen without a background on mobile once it holds content; set `theme.color.background` on the screen's root `View` (the starter screens still use the system default).
 - Exceptions:
   - Image and asset dimensions (the mobile logo's `width: 176, height: 80`).
   - The web page `max-width: 48rem` in `apps/web/src/styles.css`.
