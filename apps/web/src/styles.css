@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light dark;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+nav {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+nav a[data-status="active"] {
+  font-weight: 700;
+}
+
+form {
+  display: flex;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
