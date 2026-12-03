@@ -25,6 +25,10 @@ interface SeqWaiter {
 
 const baseRetryDelayMs = 500;
 const maxRetryDelayMs = 30_000;
+// A socket open this long counts as stable and resets the reconnect backoff.
+const stableConnectionMs = 5000;
+// Before ready, a failing snapshot is retried this many times in total.
+const maxSnapshotAttempts = 4;
 
 // Exponential backoff with jitter, so reconnecting tabs spread out.
 const retryDelay = (attempt: number) =>
@@ -77,6 +81,8 @@ export const startNotesSyncRun = ({
   let socket: WebSocket | undefined;
   let reconnectAttempt = 0;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  let stableConnectionTimer: ReturnType<typeof setTimeout> | undefined;
+  let snapshotRetryTimer: ReturnType<typeof setTimeout> | undefined;
   let pullRetryAttempt = 0;
   let pullRetryTimer: ReturnType<typeof setTimeout> | undefined;
   let pullInFlight: Promise<void> | undefined;
@@ -145,8 +151,10 @@ export const startNotesSyncRun = ({
   };
 
   const runPulls = async () => {
+    let succeeded = false;
     try {
       await pullUntilCaughtUp();
+      succeeded = true;
       pullRetryAttempt = 0;
       if (isReady) {
         reportHealthy();
@@ -161,6 +169,12 @@ export const startNotesSyncRun = ({
       schedulePullRetry();
     } finally {
       pullInFlight = undefined;
+      // A request made after the last `pullAgain` check, while this run was
+      // settling, joined a promise that no longer pulls. Serve it now. (After
+      // a failure, the scheduled retry serves it.)
+      if (succeeded && pullAgain && !isStopped) {
+        void pull();
+      }
     }
   };
 
@@ -194,13 +208,18 @@ export const startNotesSyncRun = ({
     socket = openedSocket;
     openedSocket.addEventListener("message", onNotification);
     openedSocket.addEventListener("open", () => {
-      reconnectAttempt = 0;
+      // Reset the backoff only once the connection proves stable, so a
+      // server that accepts and drops at once still sees growing delays.
+      stableConnectionTimer = setTimeout(() => {
+        reconnectAttempt = 0;
+      }, stableConnectionMs);
       // Notifications sent while disconnected are lost: catch up now.
       if (isReady) {
         void pull();
       }
     });
     openedSocket.addEventListener("close", () => {
+      clearTimeout(stableConnectionTimer);
       if (isStopped || socket !== openedSocket) {
         return;
       }
@@ -209,7 +228,24 @@ export const startNotesSyncRun = ({
     });
   };
 
-  const loadSnapshot = async () => {
+  const stop = () => {
+    isStopped = true;
+    abortController.abort();
+    clearTimeout(reconnectTimer);
+    clearTimeout(stableConnectionTimer);
+    clearTimeout(pullRetryTimer);
+    clearTimeout(snapshotRetryTimer);
+    socket?.close();
+    socket = undefined;
+    // The writes behind these waiters are committed on the server; the next
+    // run's snapshot includes them.
+    for (const waiter of waiters) {
+      waiter.resolve();
+    }
+    waiters = [];
+  };
+
+  const loadSnapshot = async (attempt = 0): Promise<void> => {
     try {
       const { notes, upTo } = await getNotesSnapshot({ signal });
       if (isStopped) {
@@ -226,13 +262,25 @@ export const startNotesSyncRun = ({
       advanceCursor(upTo);
       isReady = true;
       markReady();
-      if (latestNotified > cursor) {
+      // Catch up on notifications that arrived meanwhile, and on writes made
+      // before ready whose seq the snapshot didn't reach.
+      if (latestNotified > cursor || waiters.length > 0) {
         void pull();
       }
     } catch (error) {
-      if (!isStopped) {
-        fail(error);
+      if (isStopped) {
+        return;
       }
+      if (attempt + 1 < maxSnapshotAttempts) {
+        snapshotRetryTimer = setTimeout(() => {
+          void loadSnapshot(attempt + 1);
+        }, retryDelay(attempt));
+        return;
+      }
+      // Give up: the collection shows the error until reloaded, and this
+      // run releases its socket and waiters.
+      fail(error);
+      stop();
     }
   };
 
@@ -242,30 +290,17 @@ export const startNotesSyncRun = ({
   void loadSnapshot();
 
   const waitForSeq = (seq: number) => {
-    if (seq <= cursor) {
+    // A stopped run has nothing left to wait for (see `stop`).
+    if (isStopped || seq <= cursor) {
       return Promise.resolve();
     }
     const { promise: reached, resolve } = Promise.withResolvers<undefined>();
     waiters.push({ resolve: () => resolve(undefined), seq });
+    // Before ready, the snapshot's completion pulls for it.
     if (isReady) {
       void pull();
     }
     return reached;
-  };
-
-  const stop = () => {
-    isStopped = true;
-    abortController.abort();
-    clearTimeout(reconnectTimer);
-    clearTimeout(pullRetryTimer);
-    socket?.close();
-    socket = undefined;
-    // The writes behind these waiters are committed on the server; the next
-    // run's snapshot includes them.
-    for (const waiter of waiters) {
-      waiter.resolve();
-    }
-    waiters = [];
   };
 
   return { stop, waitForSeq };
