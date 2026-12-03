@@ -41,7 +41,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
-        "@repo/contracts": "workspace:*",
+        "@repo/domain": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -55,8 +55,8 @@
       "version": "0.0.0",
       "dependencies": {
         "@effect/sql-d1": "catalog:",
-        "@repo/contracts": "workspace:*",
         "@repo/db": "workspace:*",
+        "@repo/domain": "workspace:*",
         "@repo/sync": "workspace:*",
         "@tanstack/db": "1.0.0-rc.1.7",
         "@tanstack/react-db": "1.0.0-rc.1.7",
@@ -78,24 +78,24 @@
         "vite": "^8.4.1",
       },
     },
-    "packages/contracts": {
-      "name": "@repo/contracts",
-      "version": "0.0.0",
-      "dependencies": {
-        "effect": "catalog:",
-      },
-    },
     "packages/db": {
       "name": "@repo/db",
       "version": "0.0.0",
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
-        "@repo/contracts": "workspace:*",
+        "@repo/domain": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/sql-sqlite-bun": "catalog:",
         "@types/bun": "catalog:",
+      },
+    },
+    "packages/domain": {
+      "name": "@repo/domain",
+      "version": "0.0.0",
+      "dependencies": {
+        "effect": "catalog:",
       },
     },
   },
@@ -429,9 +429,9 @@
 
     "@redis/time-series": ["@redis/time-series@6.4.0", "", { "peerDependencies": { "@redis/client": "^6.4.0" } }, "sha512-5QpeIlX/r0h0//JfJ8h4/Il9i0SGHhnOkdcocOhFDp0pb8VgVCEkxeCkUx8IR3g3rlq+uiPIf4NCueveHS9Vbw=="],
 
-    "@repo/contracts": ["@repo/contracts@workspace:packages/contracts"],
-
     "@repo/db": ["@repo/db@workspace:packages/db"],
+
+    "@repo/domain": ["@repo/domain@workspace:packages/domain"],
 
     "@repo/mobile": ["@repo/mobile@workspace:apps/mobile"],
 

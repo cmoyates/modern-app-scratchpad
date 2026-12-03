@@ -3,7 +3,7 @@
 // every client the change log reached `upTo`. Clients pull changes from D1
 // through the Website.
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { SyncNotificationSchema } from "@repo/contracts";
+import { SyncNotificationSchema } from "@repo/domain/sync";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as ServerRequest from "effect/http/HttpServerRequest";

@@ -1,7 +1,7 @@
 // Notes as a TanStack DB collection: local queries, optimistic writes, and
 // live updates from every other client. Client-only (routes using it set
 // `ssr: false`); creating it is inert until a subscriber starts the sync.
-import type { Note } from "@repo/contracts";
+import type { Note } from "@repo/domain/notes";
 import { createCollection } from "@tanstack/react-db";
 
 import { createNote, deleteNote, updateNote } from "../server/notes.functions";

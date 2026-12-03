@@ -3,7 +3,8 @@
 // rejected write, and pulls driven by notifications from other clients.
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 
-import type { Note, NoteChange } from "@repo/contracts";
+import type { Note } from "@repo/domain/notes";
+import type { NoteChange } from "@repo/domain/sync";
 
 interface ServerState {
   notes: Map<string, Note>;

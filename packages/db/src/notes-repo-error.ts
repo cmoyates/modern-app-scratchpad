@@ -1,9 +1,8 @@
+import { taggedErrorClass } from "@repo/domain/errors";
 import { Schema } from "effect";
 
-// unicorn/throw-new-error mistakes `Schema.TaggedError<…>()(…)` (a class
-// factory, not an error) for an error constructor; the alias avoids that.
-export const taggedErrorClass = Schema.TaggedError;
-
+// Internal: carries the underlying cause, so it is mapped to a wire-safe
+// domain error before reaching a client.
 export class NotesRepoError extends taggedErrorClass<NotesRepoError>()(
   "NotesRepoError",
   { cause: Schema.Defect() }

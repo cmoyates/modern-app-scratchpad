@@ -1,10 +1,12 @@
 {
-  "name": "@repo/contracts",
+  "name": "@repo/domain",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    "./errors": "./src/errors.ts",
+    "./notes": "./src/notes.ts",
+    "./sync": "./src/sync.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

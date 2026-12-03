@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
-    "@repo/contracts": "workspace:*",
+    "@repo/domain": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

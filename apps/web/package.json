@@ -9,8 +9,8 @@
   },
   "dependencies": {
     "@effect/sql-d1": "catalog:",
-    "@repo/contracts": "workspace:*",
     "@repo/db": "workspace:*",
+    "@repo/domain": "workspace:*",
     "@repo/sync": "workspace:*",
     "@tanstack/db": "1.0.0-rc.1.7",
     "@tanstack/react-db": "1.0.0-rc.1.7",
