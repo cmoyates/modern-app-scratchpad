@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ScratchRouteImport } from './routes/scratch'
+import { Route as ApiRpcRouteImport } from './routes/api.rpc'
 import { Route as ApiSyncRouteImport } from './routes/api.sync'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const ScratchRoute = ScratchRouteImport.update({
   path: '/scratch',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRpcRoute = ApiRpcRouteImport.update({
+  id: '/api/rpc',
+  path: '/api/rpc',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiSyncRoute = ApiSyncRouteImport.update({
   id: '/api/sync',
   path: '/api/sync',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
 }
 export interface FileRoutesById {
@@ -52,20 +60,22 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/notes' | '/scratch' | '/api/sync'
+  fullPaths: '/' | '/notes' | '/scratch' | '/api/rpc' | '/api/sync'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/notes' | '/scratch' | '/api/sync'
-  id: '__root__' | '/' | '/notes' | '/scratch' | '/api/sync'
+  to: '/' | '/notes' | '/scratch' | '/api/rpc' | '/api/sync'
+  id: '__root__' | '/' | '/notes' | '/scratch' | '/api/rpc' | '/api/sync'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   NotesRoute: typeof NotesRoute
   ScratchRoute: typeof ScratchRoute
+  ApiRpcRoute: typeof ApiRpcRoute
   ApiSyncRoute: typeof ApiSyncRoute
 }
 
@@ -92,6 +102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ScratchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/rpc': {
+      id: '/api/rpc'
+      path: '/api/rpc'
+      fullPath: '/api/rpc'
+      preLoaderRoute: typeof ApiRpcRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/sync': {
       id: '/api/sync'
       path: '/api/sync'
@@ -106,6 +123,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   NotesRoute: NotesRoute,
   ScratchRoute: ScratchRoute,
+  ApiRpcRoute: ApiRpcRoute,
   ApiSyncRoute: ApiSyncRoute,
 }
 export const routeTree = rootRouteImport

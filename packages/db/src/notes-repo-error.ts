@@ -1,4 +1,4 @@
-import { taggedErrorClass } from "@repo/domain/errors";
+import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { Schema } from "effect";
 
 // Internal: carries the underlying cause, so it is mapped to a wire-safe

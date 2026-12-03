@@ -1,30 +1,9 @@
-import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 
-import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
 
 import { NotesRepo } from "./notes-repo";
-
-const migrationsDir = path.join(import.meta.dir, "../migrations");
-
-// A fresh database file with every migration applied, triggers included.
-// bun:sqlite's `exec` runs whole files, as D1's migration runner does.
-const makeMigratedDatabase = () => {
-  const filename = path.join(
-    mkdtempSync(path.join(tmpdir(), "notes-repo-")),
-    "db"
-  );
-  const database = new Database(filename);
-  for (const file of readdirSync(migrationsDir).toSorted()) {
-    database.exec(readFileSync(path.join(migrationsDir, file), "utf-8"));
-  }
-  database.close();
-  return filename;
-};
+import { makeTestNotesRepo } from "./testing";
 
 const runWithRepo = <A, E>(
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, E>
@@ -33,15 +12,7 @@ const runWithRepo = <A, E>(
     Effect.gen(function* withNotesRepo() {
       const repo = yield* NotesRepo;
       return yield* program(repo);
-    }).pipe(
-      Effect.provide(
-        NotesRepo.layer.pipe(
-          Layer.provide(
-            SqliteClient.layer({ filename: makeMigratedDatabase() })
-          )
-        )
-      )
-    )
+    }).pipe(Effect.provide(makeTestNotesRepo()))
   );
 
 const firstId = "00000000-0000-4000-8000-000000000001";

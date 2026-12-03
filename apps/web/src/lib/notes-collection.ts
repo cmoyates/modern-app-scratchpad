@@ -4,7 +4,7 @@
 import type { Note } from "@repo/domain/notes";
 import { createCollection } from "@tanstack/react-db";
 
-import { createNote, deleteNote, updateNote } from "../server/notes.functions";
+import { createNote, deleteNote, updateNote } from "./notes-rpc-client";
 import type { NotesSyncRun } from "./notes-sync";
 import { startNotesSyncRun } from "./notes-sync";
 
@@ -27,21 +27,17 @@ export const notesCollection = createCollection({
   // optimistic row is replaced by the server's without a gap. A rejected
   // server call rolls the optimistic change back.
   onDelete: ({ transaction }) =>
-    waitForAll(
-      transaction.mutations.map(({ key }) => deleteNote({ data: { id: key } }))
-    ),
+    waitForAll(transaction.mutations.map(({ key }) => deleteNote({ id: key }))),
   onInsert: ({ transaction }) =>
     waitForAll(
       transaction.mutations.map(({ modified }) =>
-        createNote({ data: { id: modified.id, title: modified.title } })
+        createNote({ id: modified.id, title: modified.title })
       )
     ),
   onUpdate: ({ transaction }) =>
     waitForAll(
       transaction.mutations.map(({ changes, key }) =>
-        updateNote({
-          data: { done: changes.done, id: key, title: changes.title },
-        })
+        updateNote({ done: changes.done, id: key, title: changes.title })
       )
     ),
   sync: {

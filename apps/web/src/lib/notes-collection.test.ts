@@ -62,8 +62,8 @@ const snapshotControl: { failuresLeft: number; gate?: Promise<unknown> } = {
   failuresLeft: 0,
 };
 
-mock.module("../server/notes.functions", () => ({
-  createNote: ({ data }: { data: { id: string; title: string } }) => {
+mock.module("./notes-rpc-client", () => ({
+  createNote: (data: { id: string; title: string }) => {
     if (data.title.length === 0) {
       return Promise.reject(new Error("Expected a non-empty title"));
     }
@@ -77,11 +77,11 @@ mock.module("../server/notes.functions", () => ({
     // Deliberately no notification: the ack must not depend on the socket.
     return Promise.resolve({ note, seq: logChange(note.id) });
   },
-  deleteNote: ({ data }: { data: { id: string } }) => {
+  deleteNote: (data: { id: string }) => {
     server.notes.delete(data.id);
     return Promise.resolve({ seq: logChange(data.id) });
   },
-  getChangesSince: ({ data }: { data: { after: number } }) => {
+  getChangesSince: (data: { after: number }) => {
     const latest = new Map<string, number>();
     for (const entry of server.log) {
       if (entry.seq > data.after) {
@@ -107,11 +107,7 @@ mock.module("../server/notes.functions", () => ({
     await snapshotControl.gate;
     return snapshot;
   },
-  updateNote: ({
-    data,
-  }: {
-    data: { id: string; title?: string; done?: boolean };
-  }) => {
+  updateNote: (data: { id: string; title?: string; done?: boolean }) => {
     const current = server.notes.get(data.id);
     if (!current) {
       return Promise.reject(new Error(`Note ${data.id} not found`));
