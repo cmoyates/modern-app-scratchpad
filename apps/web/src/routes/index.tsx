@@ -49,6 +49,7 @@ export const Route = createFileRoute("/")({
   loader: async () => {
     const deferredStats = getNoteStats();
     const recentNotes = await listNotes({ data: { sort: "newest" } });
+
     return {
       deferredStats,
       recentNotes: recentNotes.slice(0, recentNotesLimit),

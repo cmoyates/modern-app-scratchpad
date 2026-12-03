@@ -11,6 +11,7 @@ const runWithRepo = <A, E>(
   Effect.runPromise(
     Effect.gen(function* withNotesRepo() {
       const repo = yield* NotesRepo;
+
       return yield* program(repo);
     }).pipe(Effect.provide(makeTestNotesRepo()))
   );
@@ -23,6 +24,7 @@ describe("NotesRepo", () => {
     const result = await runWithRepo((repo) =>
       repo.create({ id: firstId, title: "First" })
     );
+
     expect(result.note).toMatchObject({
       done: false,
       id: firstId,
@@ -35,9 +37,11 @@ describe("NotesRepo", () => {
     const result = await runWithRepo((repo) =>
       Effect.gen(function* updateFlow() {
         yield* repo.create({ id: firstId, title: "First" });
+
         return yield* repo.update({ done: true, id: firstId });
       })
     );
+
     expect(result.note).toMatchObject({ done: true, title: "First" });
     expect(result.seq).toBe(2);
   });
@@ -51,6 +55,7 @@ describe("NotesRepo", () => {
         )
       )
     );
+
     expect(tag).toBe("NoteNotFoundError");
   });
 
@@ -60,9 +65,11 @@ describe("NotesRepo", () => {
         yield* repo.create({ id: firstId, title: "First" });
         const first = yield* repo.remove({ id: firstId });
         const second = yield* repo.remove({ id: firstId });
+
         return [first, second] as const;
       })
     );
+
     expect(removed.seq).toBe(2);
     expect(removedAgain.seq).toBe(2);
   });
@@ -72,9 +79,11 @@ describe("NotesRepo", () => {
       Effect.gen(function* snapshotFlow() {
         yield* repo.create({ id: firstId, title: "First" });
         yield* repo.create({ id: secondId, title: "Second" });
+
         return yield* repo.snapshot;
       })
     );
+
     expect(snapshot.upTo).toBe(2);
     expect(snapshot.notes.map((note) => note.id).toSorted()).toEqual([
       firstId,
@@ -92,9 +101,11 @@ describe("NotesRepo", () => {
         yield* repo.remove({ id: secondId });
         const afterStart = yield* repo.changesSince({ after: 0 });
         const afterAll = yield* repo.changesSince({ after: 4 });
+
         return { afterAll, afterStart };
       })
     );
+
     expect(result.afterStart.upTo).toBe(4);
     expect(result.afterStart.changes).toEqual([
       {

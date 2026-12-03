@@ -18,6 +18,7 @@ import homeIcon from "./assets/icons/home.svg";
 import logo from "./assets/logo.svg";
 
 const Tab = createBottomTabNavigator();
+
 // Android and iOS before 26 have no glass, so buttons get a plain background there.
 const buttonBackground = isLiquidGlassSupported
   ? undefined
@@ -25,6 +26,7 @@ const buttonBackground = isLiquidGlassSupported
 
 const HomeScreen = () => {
   const colorScheme = useColorScheme();
+
   return (
     <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
       <Image
@@ -43,13 +45,16 @@ const HomeScreen = () => {
 
 const ExploreScreen = () => {
   const colorScheme = useColorScheme();
+
   const openDocs = useMemo(() => {
     const gesture = new TapGestureRecognizer();
     gesture.onTap = () => {
       Linking.openURL("https://nitro-ui.com").catch(console.error);
     };
+
     return [gesture];
   }, []);
+
   return (
     <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
       <Text color={0x66_66_66_ff}>Add screens in src/app.tsx.</Text>

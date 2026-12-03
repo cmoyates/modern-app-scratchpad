@@ -22,6 +22,7 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
     // hibernation.
     const notify = Effect.fn("SyncHub.notify")(function* notify(upTo: number) {
       const message = yield* encodeNotification({ upTo });
+
       for (const socket of yield* state.getWebSockets()) {
         // A socket mid-close can throw on send; skip it, keep notifying the
         // rest.
@@ -47,6 +48,7 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
     return Effect.sync(() => ({
       fetch: Effect.gen(function* acceptSocket() {
         const [response] = yield* Cloudflare.upgrade();
+
         return response;
       }),
       notify,

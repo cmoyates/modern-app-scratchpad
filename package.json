@@ -40,6 +40,8 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@interfere/landmines": "^0.1.1",
+    "@shadcn/lint": "^0.2.5",
     "@types/node": "^26.6.11",
     "fallow": "^3.53.0",
     "oxfmt": "^0.80.0",

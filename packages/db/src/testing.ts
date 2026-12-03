@@ -17,12 +17,15 @@ const migrationsDir = path.join(import.meta.dir, "../migrations");
 const makeDatabaseFile = (migrate: boolean) => {
   const filename = path.join(mkdtempSync(path.join(tmpdir(), "notes-")), "db");
   const database = new Database(filename);
+
   if (migrate) {
     for (const file of readdirSync(migrationsDir).toSorted()) {
       database.exec(readFileSync(path.join(migrationsDir, file), "utf-8"));
     }
   }
+
   database.close();
+
   return filename;
 };
 

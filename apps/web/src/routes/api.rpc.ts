@@ -9,6 +9,7 @@ let notesRpc: ReturnType<typeof makeNotesRpcHandler> | undefined;
 
 const getNotesRpc = () => {
   notesRpc ??= makeNotesRpcHandler(NotesLive, { memoMap: notesMemoMap });
+
   return notesRpc;
 };
 

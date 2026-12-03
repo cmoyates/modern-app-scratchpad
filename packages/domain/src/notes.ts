@@ -5,6 +5,7 @@ import { Effect, Option, Schema } from "effect";
 // Schemas carry a `Schema` suffix; the decoded types keep the plain name.
 
 export const NoteSortSchema = Schema.Literals(["newest", "oldest"]);
+
 export type NoteSort = typeof NoteSortSchema.Type;
 
 // Clients generate note ids (`crypto.randomUUID()`), so an optimistic insert
@@ -18,6 +19,7 @@ export const NoteSchema = Schema.Struct({
   id: NoteIdSchema,
   title: Schema.NonEmptyString,
 });
+
 export type Note = typeof NoteSchema.Type;
 
 // Lenient: search params come from user-editable URLs, so invalid values fall
@@ -35,12 +37,14 @@ export const NoteSearchSchema = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed(defaultNoteSort))
   ),
 });
+
 export type NoteSearch = typeof NoteSearchSchema.Type;
 
 export const CreateNoteInputSchema = Schema.Struct({
   id: NewNoteIdSchema,
   title: Schema.NonEmptyString,
 });
+
 export type CreateNoteInput = typeof CreateNoteInputSchema.Type;
 
 export const UpdateNoteInputSchema = Schema.Struct({
@@ -48,15 +52,18 @@ export const UpdateNoteInputSchema = Schema.Struct({
   id: NoteIdSchema,
   title: Schema.optional(Schema.NonEmptyString),
 });
+
 export type UpdateNoteInput = typeof UpdateNoteInputSchema.Type;
 
 export const DeleteNoteInputSchema = Schema.Struct({
   id: NoteIdSchema,
 });
+
 export type DeleteNoteInput = typeof DeleteNoteInputSchema.Type;
 
 export const NoteStatsSchema = Schema.Struct({
   generatedAt: Schema.String,
   total: Schema.Int,
 });
+
 export type NoteStats = typeof NoteStatsSchema.Type;

@@ -13,6 +13,7 @@ export const Route = createFileRoute("/api/sync")({
         if (request.headers.get("Upgrade") !== "websocket") {
           return new Response("Expected a WebSocket upgrade", { status: 426 });
         }
+
         return env.SYNC.fetch(new Request(syncConnectUrl, request));
       },
     },

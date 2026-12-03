@@ -82,6 +82,7 @@ export class NotesRepo extends Context.Service<
     NotesRepo,
     Effect.gen(function* makeNotesRepo() {
       const sql = yield* SqlClient.SqlClient;
+
       const noteColumns = sql.literal(
         "id, title, done, created_at AS createdAt"
       );
@@ -91,8 +92,10 @@ export class NotesRepo extends Context.Service<
         Result: NoteRowSchema,
         execute: (search) => {
           const query = search.q?.trim();
+
           const direction =
             search.sort === "newest" ? sql.literal("DESC") : sql.literal("ASC");
+
           return sql`
             SELECT ${noteColumns} FROM notes
             ${query ? sql`WHERE title LIKE ${`%${query}%`}` : sql.literal("")}
@@ -179,6 +182,7 @@ export class NotesRepo extends Context.Service<
         yield* Effect.sleep("1500 millis");
         const { total } = yield* countNotes();
         const now = yield* DateTime.now;
+
         return NoteStatsSchema.make({
           generatedAt: DateTime.formatIso(now),
           total,
@@ -193,6 +197,7 @@ export class NotesRepo extends Context.Service<
       ) {
         const note = yield* insertNote(input);
         const { seq } = yield* latestSeqFor(note.id);
+
         return { note, seq };
       }, Effect.mapError(toNotesRepoError));
 
@@ -202,12 +207,15 @@ export class NotesRepo extends Context.Service<
         const updated = yield* updateNote(input).pipe(
           Effect.mapError(toNotesRepoError)
         );
+
         if (Option.isNone(updated)) {
           return yield* new NoteNotFoundError({ id: input.id });
         }
+
         const { seq } = yield* latestSeqFor(input.id).pipe(
           Effect.mapError(toNotesRepoError)
         );
+
         return { note: updated.value, seq };
       });
 
@@ -216,6 +224,7 @@ export class NotesRepo extends Context.Service<
         id,
       }: DeleteNoteInput) {
         yield* deleteNote(id);
+
         return yield* latestSeqFor(id);
       }, Effect.mapError(toNotesRepoError));
 
@@ -225,6 +234,7 @@ export class NotesRepo extends Context.Service<
       const snapshot = Effect.gen(function* snapshot() {
         const { seq: upTo } = yield* latestSeq();
         const notes = yield* findNotes({ sort: "newest" });
+
         return { notes, upTo };
       }).pipe(
         Effect.mapError(toNotesRepoError),
@@ -235,6 +245,7 @@ export class NotesRepo extends Context.Service<
         function* changesSince(input: ChangesSinceInput) {
           const changes = yield* findChanges(input);
           const upTo = changes.at(-1)?.seq ?? input.after;
+
           return { changes, upTo };
         },
         Effect.mapError(toNotesRepoError)

@@ -19,14 +19,17 @@ const routeApi = getRouteApi("/notes");
 // page only has to say why.
 const useWriteError = () => {
   const [writeError, setWriteError] = useState<string>();
+
   const track = async (transaction: Transaction) => {
     setWriteError(undefined);
+
     try {
       await transaction.when("settled");
     } catch (error) {
       setWriteError(error instanceof Error ? error.message : String(error));
     }
   };
+
   return { track, writeError };
 };
 
@@ -72,10 +75,13 @@ const NotesPage = () => {
   const { data: notes } = useLiveQuery({
     query: (q) => {
       const allNotes = q.from({ note: notesCollection });
+
       const matching = filter
         ? allNotes.where(({ note }) => ilike(note.title, `%${filter}%`))
         : allNotes;
+
       const direction = search.sort === "newest" ? "desc" : "asc";
+
       return matching
         .orderBy(({ note }) => note.createdAt, direction)
         .orderBy(({ note }) => note.id, direction);
@@ -94,9 +100,11 @@ const NotesPage = () => {
         onSubmit={(event) => {
           event.preventDefault();
           const trimmedTitle = title.trim();
+
           if (trimmedTitle.length === 0) {
             return;
           }
+
           onWrite(
             notesCollection.insert({
               createdAt: new Date().toISOString(),
@@ -171,6 +179,7 @@ export const Route = createFileRoute("/notes")({
   loader: async () => {
     const { notesCollection: collection } =
       await import("../lib/notes-collection");
+
     await collection.preload();
   },
   search: { middlewares: [stripSearchParams({ sort: defaultNoteSort })] },

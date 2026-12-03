@@ -45,8 +45,10 @@ export const notesCollection = createCollection({
     sync: (params) => {
       const run = startNotesSyncRun(params);
       activeSyncRun = run;
+
       return () => {
         run.stop();
+
         if (activeSyncRun === run) {
           activeSyncRun = undefined;
         }

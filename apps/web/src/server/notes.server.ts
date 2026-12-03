@@ -30,6 +30,7 @@ class SyncNotifyError extends taggedErrorClass<SyncNotifyError>()(
 const notifySync = Effect.fn("notifySync")(
   function* notifySync(upTo: number) {
     const body = yield* encodeNotification({ upTo });
+
     const response = yield* Effect.tryPromise({
       catch: (cause) => new SyncNotifyError({ cause }),
       try: () =>
@@ -39,6 +40,7 @@ const notifySync = Effect.fn("notifySync")(
           method: "POST",
         }),
     });
+
     if (!response.ok) {
       return yield* new SyncNotifyError({
         cause: `Sync notify answered ${response.status}`,
@@ -67,10 +69,11 @@ const notesRuntime = ManagedRuntime.make(NotesLive, { memoMap: notesMemoMap });
 
 export const runWithNotes = <A, Err>(
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, Err>
-): Promise<A> =>
+) =>
   notesRuntime.runPromise(
     Effect.gen(function* withNotesRepo() {
       const repo = yield* NotesRepo;
+
       return yield* program(repo);
     })
   );

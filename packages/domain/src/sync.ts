@@ -11,11 +11,13 @@ export const NoteWriteResultSchema = Schema.Struct({
   note: NoteSchema,
   seq: SeqSchema,
 });
+
 export type NoteWriteResult = typeof NoteWriteResultSchema.Type;
 
 export const NoteDeleteResultSchema = Schema.Struct({
   seq: SeqSchema,
 });
+
 export type NoteDeleteResult = typeof NoteDeleteResultSchema.Type;
 
 // Every note as of change-log position `upTo`.
@@ -23,11 +25,13 @@ export const NotesSnapshotSchema = Schema.Struct({
   notes: Schema.Array(NoteSchema),
   upTo: SeqSchema,
 });
+
 export type NotesSnapshot = typeof NotesSnapshotSchema.Type;
 
 export const ChangesSinceInputSchema = Schema.Struct({
   after: SeqSchema,
 });
+
 export type ChangesSinceInput = typeof ChangesSinceInputSchema.Type;
 
 // The current state of a note changed after the cursor; `note: null` means it
@@ -37,6 +41,7 @@ export const NoteChangeSchema = Schema.Struct({
   note: Schema.NullOr(NoteSchema),
   seq: SeqSchema,
 });
+
 export type NoteChange = typeof NoteChangeSchema.Type;
 
 // Changes after the requested cursor, at most one per note, in seq order.
@@ -45,6 +50,7 @@ export const NoteChangesSchema = Schema.Struct({
   changes: Schema.Array(NoteChangeSchema),
   upTo: SeqSchema,
 });
+
 export type NoteChanges = typeof NoteChangesSchema.Type;
 
 // Pushed over the sync WebSocket: "the change log now reaches seq `upTo`".
@@ -52,4 +58,5 @@ export type NoteChanges = typeof NoteChangesSchema.Type;
 export const SyncNotificationSchema = Schema.Struct({
   upTo: SeqSchema,
 });
+
 export type SyncNotification = typeof SyncNotificationSchema.Type;

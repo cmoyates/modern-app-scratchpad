@@ -28,12 +28,15 @@ afterEach(async () => {
 // A typed client whose requests go straight to the web handler.
 const makeHarness = (options?: { readonly migrate?: boolean }) => {
   const notified: number[] = [];
+
   const RecordingNotifier = Layer.succeed(SyncNotifier, {
     notify: (upTo) => Effect.sync(() => notified.push(upTo)),
   });
+
   const { dispose, handler } = makeNotesRpcHandler(
     Layer.mergeAll(makeTestNotesRepo(options), RecordingNotifier)
   );
+
   disposers.push(dispose);
 
   const fetchFromHandler: typeof fetch = Object.assign(
@@ -41,6 +44,7 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
       handler(new Request(input, init)),
     { preconnect: fetch.preconnect }
   );
+
   const ClientTransport = RpcClient.layerProtocolHttp({
     url: `https://web.test${notesRpcPath}`,
   }).pipe(Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]));
@@ -64,6 +68,7 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
 describe("NotesRpc handler", () => {
   test("writes answer with their seq and notify sync clients", async () => {
     const { notified, run } = makeHarness();
+
     const [created, updated, snapshot] = await run((client) =>
       Effect.all([
         client.create({ id: noteId, title: "First" }),
@@ -71,6 +76,7 @@ describe("NotesRpc handler", () => {
         client.snapshot(),
       ])
     );
+
     expect(created.seq).toBe(1);
     expect(updated.note).toMatchObject({ done: true, title: "First" });
     expect(snapshot.upTo).toBe(2);
@@ -80,9 +86,11 @@ describe("NotesRpc handler", () => {
 
   test("a missing note fails with NoteNotFoundError", async () => {
     const { notified, run } = makeHarness();
+
     const failure = await run((client) =>
       client.update({ id: noteId, title: "Nope" }).pipe(Effect.flip)
     );
+
     expect(failure).toMatchObject({ _tag: "NoteNotFoundError", id: noteId });
     expect(notified).toEqual([]);
   });

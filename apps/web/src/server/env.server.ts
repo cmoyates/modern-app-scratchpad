@@ -5,7 +5,9 @@ import * as cloudflare from "cloudflare:workers";
 
 import type { WebsiteEnv } from "../../website.resource";
 
+// SAFETY: the target is never read; every access goes through `get`.
 export const env = new Proxy({} as WebsiteEnv, {
   get: (_target, property) =>
+    // SAFETY: an unknown key reads undefined, as on any env object.
     cloudflare.env[property as keyof typeof cloudflare.env],
 });

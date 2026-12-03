@@ -24,7 +24,17 @@ import {
 import { getChangesSince, getNotesSnapshot } from "./notes-rpc-client";
 import { NotesSyncRequestError } from "./notes-sync-request-error";
 
-export type NotesSyncParams = Parameters<SyncConfig<Note, string>["sync"]>[0];
+// Only the callbacks the run uses, so tests can supply just these.
+export type NotesSyncParams = Pick<
+  Parameters<SyncConfig<Note, string>["sync"]>[0],
+  | "begin"
+  | "commit"
+  | "fail"
+  | "markReady"
+  | "reportError"
+  | "reportHealthy"
+  | "write"
+>;
 
 type SyncSocketEvent =
   | { readonly _tag: "Open" }
@@ -73,9 +83,7 @@ const socketListeners = (queue: Queue.Queue<SyncSocketEvent, Cause.Done>) => ({
 // A socket as a stream of events. Every listener is removed and the socket
 // closed when the stream ends or is interrupted, so a stopped run leaks
 // nothing.
-export const socketEvents = (
-  openSocket: () => SyncWebSocket
-): Stream.Stream<SyncSocketEvent> =>
+export const socketEvents = (openSocket: () => SyncWebSocket) =>
   Stream.callback<SyncSocketEvent>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
@@ -84,6 +92,7 @@ export const socketEvents = (
         socket.addEventListener("open", listeners.open);
         socket.addEventListener("message", listeners.message);
         socket.addEventListener("close", listeners.close);
+
         return { listeners, socket };
       }),
       ({ listeners, socket }) =>
@@ -99,6 +108,7 @@ export const socketEvents = (
 const syncSocketUrl = () => {
   const url = new URL("/api/sync", window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+
   return url;
 };
 
@@ -117,8 +127,10 @@ const liveNotesSyncBackend = NotesSyncBackend.of({
 
 const baseRetryDelay = Duration.millis(500);
 const maxRetryDelayMs = 30_000;
+
 // A socket open this long counts as stable and resets the reconnect backoff.
 const stableConnectionMs = 5000;
+
 // Before ready, a failing snapshot is tried this many times in total.
 const maxSnapshotAttempts = 4;
 
@@ -150,12 +162,15 @@ const decodeNotification = Schema.decodeUnknownOption(
 // the batch correct regardless, because `write()` must see each key once.
 const latestChangePerNote = (changes: readonly NoteChange[]) => {
   const latest = new Map<string, NoteChange>();
+
   for (const change of changes) {
     const current = latest.get(change.id);
+
     if (!current || change.seq > current.seq) {
       latest.set(change.id, change);
     }
   }
+
   return latest.values();
 };
 
@@ -203,6 +218,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
     cursor = Math.max(cursor, upTo);
     const reached = waiters.filter((waiter) => waiter.seq <= cursor);
     waiters = waiters.filter((waiter) => waiter.seq > cursor);
+
     for (const waiter of reached) {
       waiter.reached.openUnsafe();
     }
@@ -213,8 +229,10 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
       if (syncedIds.delete(change.id)) {
         write({ key: change.id, type: "delete" });
       }
+
       return;
     }
+
     write({
       type: syncedIds.has(change.id) ? "update" : "insert",
       value: change.note,
@@ -231,11 +249,14 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
     Effect.sync(() => {
       if (changes.length > 0) {
         begin();
+
         for (const change of latestChangePerNote(changes)) {
           writeChange(change);
         }
+
         commit();
       }
+
       advanceCursor(upTo);
     });
 
@@ -244,14 +265,17 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
   const applySnapshot = ({ notes, upTo }: NotesSnapshot) =>
     Effect.sync(() => {
       begin({ snapshot: true });
+
       for (const note of notes) {
         write({ type: "insert", value: note });
         syncedIds.add(note.id);
       }
+
       commit();
       advanceCursor(upTo);
       isReady = true;
       markReady();
+
       // Catch up on notifications that arrived meanwhile, and on writes made
       // before ready whose seq the snapshot didn't reach.
       if (latestWanted > cursor) {
@@ -266,13 +290,18 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
         if (isReady) {
           requestPull();
         }
+
         return;
       }
+
       const notification = decodeNotification(event.data);
+
       if (Option.isNone(notification)) {
         return;
       }
+
       latestWanted = Math.max(latestWanted, notification.value.upTo);
+
       // Before the snapshot lands, the notification is only remembered.
       if (isReady && latestWanted > cursor) {
         requestPull();
@@ -289,10 +318,12 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
           if (event._tag === "Open") {
             openedAt = yield* Clock.currentTimeMillis;
           }
+
           yield* onSocketEvent(event);
         })
       )
     );
+
     return openedAt;
   });
 
@@ -301,12 +332,15 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
   // accepts and drops at once still sees growing delays.
   const socketLoop = Effect.gen(function* socketLoop() {
     let sleepBeforeReconnect = yield* makeBackoffSleep;
+
     while (true) {
       const openedAt = yield* runConnection;
       const closedAt = yield* Clock.currentTimeMillis;
+
       if (openedAt !== undefined && closedAt - openedAt >= stableConnectionMs) {
         sleepBeforeReconnect = yield* makeBackoffSleep;
       }
+
       yield* sleepBeforeReconnect;
     }
   });
@@ -315,18 +349,23 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
   // but a new request (say, a write waiting for its ack) cuts the wait short.
   const pullLoop = Effect.gen(function* pullLoop() {
     const { changesSince } = yield* NotesSyncBackend;
+
     const pullOnce = Effect.suspend(() => changesSince(cursor)).pipe(
       Effect.flatMap(applyChanges)
     );
+
     let sleepBeforeRetry = yield* makeBackoffSleep;
+
     while (true) {
       yield* Queue.take(pullRequests);
       const pulled = yield* Effect.exit(pullOnce);
+
       if (Exit.isSuccess(pulled)) {
         sleepBeforeRetry = yield* makeBackoffSleep;
         yield* Effect.sync(reportHealthy);
         continue;
       }
+
       yield* Effect.sync(() => reportError(Cause.squash(pulled.cause)));
       yield* Effect.raceFirst(sleepBeforeRetry, Queue.take(pullRequests));
       requestPull();
@@ -335,6 +374,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
 
   const loadSnapshot = Effect.gen(function* loadSnapshot() {
     const { snapshot } = yield* NotesSyncBackend;
+
     return yield* snapshot.pipe(
       Effect.retry(
         backoff.pipe(Schedule.upTo({ times: maxSnapshotAttempts - 1 }))
@@ -349,12 +389,15 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
     // the socket exists before the snapshot request goes out.
     yield* Effect.forkScoped(socketLoop, { startImmediately: true });
     const snapshot = yield* Effect.result(loadSnapshot);
+
     if (snapshot._tag === "Failure") {
       // Give up: the collection shows the error until reloaded, and ending
       // the run releases its socket and waiters.
       yield* Effect.sync(() => fail(snapshot.failure));
+
       return;
     }
+
     yield* applySnapshot(snapshot.success);
     yield* pullLoop;
   }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(markStopped)));
@@ -366,13 +409,16 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
       if (isStopped || seq <= cursor) {
         return Effect.void;
       }
+
       const reached = Latch.makeUnsafe();
       waiters.push({ reached, seq });
       latestWanted = Math.max(latestWanted, seq);
+
       // Before ready, the snapshot's completion pulls for it.
       if (isReady) {
         requestPull();
       }
+
       return Effect.raceFirst(reached.await, stopped.await);
     });
 
@@ -392,16 +438,18 @@ export interface NotesSyncRun {
 export const startNotesSyncRun = (
   params: NotesSyncParams,
   backend: NotesSyncBackend["Service"] = liveNotesSyncBackend
-): NotesSyncRun => {
+) => {
   const sync = Effect.runSync(makeNotesSync(params));
+
   const fiber = Effect.runFork(
     sync.run.pipe(Effect.provideService(NotesSyncBackend, backend))
   );
+
   return {
     stop: () => {
       sync.markStopped();
       fiber.interruptUnsafe();
     },
     waitForSeq: (seq) => Effect.runPromise(sync.waitForSeq(seq)),
-  };
+  } satisfies NotesSyncRun;
 };

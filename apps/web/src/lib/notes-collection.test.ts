@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import type { Note } from "@repo/domain/notes";
 import type { NoteChange } from "@repo/domain/sync";
 
+import type { NotesSyncParams } from "./notes-sync";
+
 interface ServerState {
   notes: Map<string, Note>;
   log: { seq: number; id: string }[];
@@ -18,6 +20,7 @@ const latestSeq = () => server.log.at(-1)?.seq ?? 0;
 const logChange = (id: string) => {
   const seq = latestSeq() + 1;
   server.log.push({ id, seq });
+
   return seq;
 };
 
@@ -61,42 +64,53 @@ const tick = () => Bun.sleep(10);
 // A title the fake client throws on synchronously, instead of rejecting.
 const throwingTitle = "throws synchronously";
 
-const snapshotControl: { failuresLeft: number; gate?: Promise<unknown> } = {
-  failuresLeft: 0,
-};
+interface SnapshotControl {
+  failuresLeft: number;
+  gate?: Promise<unknown>;
+}
+
+const snapshotControl: SnapshotControl = { failuresLeft: 0 };
 
 mock.module("./notes-rpc-client", () => ({
   createNote: (data: { id: string; title: string }) => {
     if (data.title.length === 0) {
       return Promise.reject(new Error("Expected a non-empty title"));
     }
+
     if (data.title === throwingTitle) {
       throw new Error("Client blew up before sending");
     }
+
     const note: Note = {
       createdAt: "server-time",
       done: false,
       id: data.id,
       title: data.title,
     };
+
     server.notes.set(note.id, note);
+
     // Deliberately no notification: the ack must not depend on the socket.
     return Promise.resolve({ note, seq: logChange(note.id) });
   },
   deleteNote: (data: { id: string }) => {
     server.notes.delete(data.id);
+
     return Promise.resolve({ seq: logChange(data.id) });
   },
   getChangesSince: (data: { after: number }) => {
     const latest = new Map<string, number>();
+
     for (const entry of server.log) {
       if (entry.seq > data.after) {
         latest.set(entry.id, entry.seq);
       }
     }
+
     const changes: NoteChange[] = [...latest]
       .map(([id, seq]) => ({ id, note: server.notes.get(id) ?? null, seq }))
       .toSorted((left, right) => left.seq - right.seq);
+
     return Promise.resolve({
       changes,
       upTo: changes.at(-1)?.seq ?? data.after,
@@ -109,21 +123,27 @@ mock.module("./notes-rpc-client", () => ({
       snapshotControl.failuresLeft -= 1;
       throw new Error("Snapshot unavailable");
     }
+
     const snapshot = { notes: [...server.notes.values()], upTo: latestSeq() };
     await snapshotControl.gate;
+
     return snapshot;
   },
   updateNote: (data: { id: string; title?: string; done?: boolean }) => {
     const current = server.notes.get(data.id);
+
     if (!current) {
       return Promise.reject(new Error(`Note ${data.id} not found`));
     }
+
     const note = {
       ...current,
       done: data.done ?? current.done,
       title: data.title ?? current.title,
     };
+
     server.notes.set(note.id, note);
+
     return Promise.resolve({ note, seq: logChange(note.id) });
   },
 }));
@@ -131,15 +151,19 @@ mock.module("./notes-rpc-client", () => ({
 const { notesCollection } = await import("./notes-collection");
 const { startNotesSyncRun } = await import("./notes-sync");
 
-type SyncRunParams = Parameters<typeof startNotesSyncRun>[0];
+interface SyncRunOutcome {
+  ready: boolean;
+  failure?: unknown;
+}
 
 // Minimal sync primitives for driving one run directly.
 const makeSyncParams = () => {
-  const outcome: { ready: boolean; failure?: unknown } = { ready: false };
-  const params = {
+  const outcome: SyncRunOutcome = { ready: false };
+
+  const params: NotesSyncParams = {
     begin: () => {},
     commit: () => true,
-    fail: (error: unknown) => {
+    fail: (error) => {
       outcome.failure = error;
     },
     markReady: () => {
@@ -148,16 +172,19 @@ const makeSyncParams = () => {
     reportError: () => {},
     reportHealthy: () => {},
     write: () => {},
-  } as unknown as SyncRunParams;
+  };
+
   return { outcome, params };
 };
 
 const resolvesWithin = async (promise: Promise<unknown>, ms: number) => {
   const timedOut = Symbol("timed out");
+
   const result = await Promise.race([
     promise,
     Bun.sleep(ms).then(() => timedOut),
   ]);
+
   return result !== timedOut;
 };
 
@@ -168,6 +195,7 @@ const rejectedId = "00000000-0000-4000-8000-000000000004";
 const thrownId = "00000000-0000-4000-8000-000000000005";
 
 beforeAll(() => {
+  // oxlint-disable-next-line landmines-testing/no-test-doubles -- Bun has no server-side WebSocket to dial; this fake is the socket boundary.
   Object.assign(globalThis, {
     WebSocket: FakeWebSocket,
     window: { location: { href: "http://localhost:1337/notes" } },
@@ -200,6 +228,7 @@ describe("notesCollection", () => {
       id: insertedId,
       title: "Inserted",
     });
+
     expect(notesCollection.get(insertedId)?.createdAt).toBe("client-time");
     await transaction.when("settled");
     // The synced row (server's createdAt) replaced the optimistic one.
@@ -221,6 +250,7 @@ describe("notesCollection", () => {
     const transaction = notesCollection.update(insertedId, (draft) => {
       draft.done = true;
     });
+
     expect(notesCollection.get(insertedId)?.done).toBe(true);
     await transaction.when("settled");
     expect(server.notes.get(insertedId)?.done).toBe(true);
@@ -234,6 +264,7 @@ describe("notesCollection", () => {
       id: rejectedId,
       title: "",
     });
+
     expect(notesCollection.has(rejectedId)).toBe(true);
     await expect(transaction.when("settled")).rejects.toThrow(
       "non-empty title"
@@ -250,6 +281,7 @@ describe("notesCollection", () => {
       id: thrownId,
       title: throwingTitle,
     });
+
     await expect(transaction.when("settled")).rejects.toThrow("blew up");
     expect(notesCollection.has(thrownId)).toBe(false);
   });
@@ -272,6 +304,7 @@ describe("notesCollection", () => {
       title: "Edited while offline",
     });
     // Reconnect backoff is at most 500ms on the first attempt.
+    // oxlint-disable-next-line landmines-testing/no-fixed-sleep -- end-to-end over real backoff timers; TestClock coverage is in notes-sync.test.ts.
     await Bun.sleep(600);
     expect(sockets.size).toBe(1);
     expect(notesCollection.get(elsewhereId)?.title).toBe(
@@ -301,6 +334,7 @@ describe("notes sync run", () => {
     const { outcome, params } = makeSyncParams();
     const run = startNotesSyncRun(params);
     // The first retry waits at most the base delay (500ms).
+    // oxlint-disable-next-line landmines-testing/no-fixed-sleep -- end-to-end over real backoff timers; TestClock coverage is in notes-sync.test.ts.
     await Bun.sleep(600);
     expect(outcome.failure).toBeUndefined();
     expect(outcome.ready).toBe(true);

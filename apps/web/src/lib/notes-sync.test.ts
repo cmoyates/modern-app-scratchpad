@@ -34,13 +34,15 @@ class FakeSocket implements SyncWebSocket {
 
   get listenerCount() {
     let count = 0;
+
     for (const forType of this.listeners.values()) {
       count += forType.size;
     }
+
     return count;
   }
 
-  emit(type: string, data?: unknown) {
+  emit(type: string, data?: string) {
     for (const listener of this.listeners.get(type) ?? []) {
       listener(new MessageEvent(type, { data }));
     }
@@ -62,12 +64,13 @@ class FakeSocket implements SyncWebSocket {
   }
 }
 
-const note = (id: string): Note => ({
-  createdAt: "server-time",
-  done: false,
-  id,
-  title: id,
-});
+const note = (id: string) =>
+  ({
+    createdAt: "server-time",
+    done: false,
+    id,
+    title: id,
+  }) satisfies Note;
 
 interface FakeServer {
   sockets: FakeSocket[];
@@ -80,15 +83,19 @@ interface FakeServer {
   latestSeq: number;
 }
 
-const makeServer = (): FakeServer => ({
-  failPulls: false,
-  latestSeq: 1,
-  pullGate: Latch.makeUnsafe(true),
-  pulls: [],
-  snapshotCalls: 0,
-  snapshotFailures: 0,
-  sockets: [],
-});
+const makeServer = () => {
+  const server: FakeServer = {
+    failPulls: false,
+    latestSeq: 1,
+    pullGate: Latch.makeUnsafe(true),
+    pulls: [],
+    snapshotCalls: 0,
+    snapshotFailures: 0,
+    sockets: [],
+  };
+
+  return server;
+};
 
 const requestError = () =>
   new NotesSyncRequestError({ cause: new Error("unavailable") });
@@ -99,9 +106,11 @@ const backendFor = (server: FakeServer) =>
       Effect.gen(function* changesSince() {
         server.pulls.push(after);
         yield* server.pullGate.await;
+
         if (server.failPulls) {
           return yield* requestError();
         }
+
         const changes: NoteChanges = {
           changes:
             server.latestSeq > after
@@ -109,48 +118,60 @@ const backendFor = (server: FakeServer) =>
               : [],
           upTo: server.latestSeq,
         };
+
         return changes;
       }),
     connect: socketEvents(() => {
       const socket = new FakeSocket();
       server.sockets.push(socket);
+
       return socket;
     }),
     snapshot: Effect.suspend(() => {
       server.snapshotCalls += 1;
+
       if (server.snapshotFailures > 0) {
         server.snapshotFailures -= 1;
+
         return Effect.fail(requestError());
       }
+
       const snapshot: NotesSnapshot = { notes: [], upTo: server.latestSeq };
+
       return Effect.succeed(snapshot);
     }),
   });
 
+interface SyncOutcome {
+  ready: boolean;
+  failure?: unknown;
+  errors: unknown[];
+  commits: number;
+}
+
 const makeParams = () => {
-  const outcome: {
-    ready: boolean;
-    failure?: unknown;
-    errors: unknown[];
-    commits: number;
-  } = { commits: 0, errors: [], ready: false };
-  const params = {
+  const outcome: SyncOutcome = { commits: 0, errors: [], ready: false };
+
+  const params: NotesSyncParams = {
     begin: () => {},
     commit: () => {
       outcome.commits += 1;
+
+      return true;
     },
-    fail: (error: unknown) => {
+    fail: (error) => {
       outcome.failure = error;
     },
     markReady: () => {
       outcome.ready = true;
     },
-    reportError: (error: unknown) => {
+    reportError: (error) => {
       outcome.errors.push(error);
     },
     reportHealthy: () => {},
     write: () => {},
-  } as unknown as NotesSyncParams;
+  };
+
   return { outcome, params };
 };
 
@@ -172,10 +193,13 @@ const startRun = (server: FakeServer) =>
   Effect.gen(function* startSyncRun() {
     const { outcome, params } = makeParams();
     const sync = yield* makeNotesSync(params);
+
     const fiber = yield* Effect.forkChild(
       sync.run.pipe(Effect.provideService(NotesSyncBackend, backendFor(server)))
     );
+
     yield* settle;
+
     return { fiber, outcome, sync };
   });
 
@@ -184,9 +208,11 @@ const runTest = <A, E>(effect: Effect.Effect<A, E>) =>
 
 const lastSocket = (server: FakeServer) => {
   const socket = server.sockets.at(-1);
+
   if (!socket) {
     throw new Error("Expected a socket");
   }
+
   return socket;
 };
 

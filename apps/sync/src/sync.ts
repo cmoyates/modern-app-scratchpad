@@ -38,7 +38,9 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
           const { upTo } = yield* ServerRequest.schemaBodyJson(
             SyncNotificationSchema
           );
+
           yield* hub.notify(upTo);
+
           return HttpServerResponse.empty({ status: 204 });
         }
 
