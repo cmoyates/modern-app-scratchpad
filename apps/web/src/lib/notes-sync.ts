@@ -1,8 +1,9 @@
 // One sync run of the notes collection: snapshot, then cursor-based pulls
 // triggered by WebSocket notifications. Browser-only; created by the
 // collection's `sync()` when the first subscriber attaches.
-import type { Note, NoteChange, NoteChanges } from "@repo/contracts";
-import { SyncNotificationSchema } from "@repo/contracts";
+import type { Note } from "@repo/domain/notes";
+import type { NoteChange, NoteChanges } from "@repo/domain/sync";
+import { SyncNotificationSchema } from "@repo/domain/sync";
 import type { SyncConfig } from "@tanstack/db";
 import { Option, Schema } from "effect";
 

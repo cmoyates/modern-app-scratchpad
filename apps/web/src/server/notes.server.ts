@@ -1,8 +1,8 @@
 // Server-only: `.server.ts` suffix opts this file into Start's import protection,
 // so it can never end up in the client bundle.
 import * as D1Client from "@effect/sql-d1/D1Client";
-import { SyncNotificationSchema } from "@repo/contracts";
 import { NotesRepo } from "@repo/db";
+import { SyncNotificationSchema } from "@repo/domain/sync";
 import { waitUntil } from "cloudflare:workers";
 import { Effect, Layer, ManagedRuntime, Schema } from "effect";
 

@@ -1,5 +1,5 @@
-import type { Note } from "@repo/contracts";
-import { NoteSearchSchema, defaultNoteSort } from "@repo/contracts";
+import type { Note } from "@repo/domain/notes";
+import { defaultNoteSort, NoteSearchSchema } from "@repo/domain/notes";
 import { ilike, useLiveQuery } from "@tanstack/react-db";
 import type { Transaction } from "@tanstack/react-db";
 import {

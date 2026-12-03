@@ -7,7 +7,7 @@ import path from "node:path";
 import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import { Effect, Layer } from "effect";
 
-import { NotesRepo } from "./index";
+import { NotesRepo } from "./notes-repo";
 
 const migrationsDir = path.join(import.meta.dir, "../migrations");
 

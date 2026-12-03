@@ -2,7 +2,7 @@
 // moved. It stores nothing: a lost notification is caught up by the next one,
 // or by the client's pull on reconnect.
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { SyncNotificationSchema } from "@repo/contracts";
+import { SyncNotificationSchema } from "@repo/domain/sync";
 import { Effect, Schema } from "effect";
 
 const encodeNotification = Schema.encodeEffect(

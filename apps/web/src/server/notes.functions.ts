@@ -1,12 +1,12 @@
 // Typed RPC boundary. Safe to import anywhere: the client build replaces each
 // handler with a network stub, so `notes.server.ts` never reaches the browser.
 import {
-  ChangesSinceInputSchema,
   CreateNoteInputSchema,
   DeleteNoteInputSchema,
   NoteSearchSchema,
   UpdateNoteInputSchema,
-} from "@repo/contracts";
+} from "@repo/domain/notes";
+import { ChangesSinceInputSchema } from "@repo/domain/sync";
 import { createServerFn } from "@tanstack/react-start";
 import { Schema } from "effect";
 
