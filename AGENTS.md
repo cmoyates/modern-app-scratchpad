@@ -234,6 +234,7 @@ Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run
 
 - Root `oxlint.config.mts`: `anti-slop` (bundled in ultracite) + `@interfere/landmines`, everywhere. `landmines-style/no-comments` is off: keep short "why" comments. A type assertion needs a `// SAFETY:` comment just above it. Prefer inference + `satisfies`/typed variables over annotated return types.
 - `apps/web/oxlint.config.ts` adds `@shadcn/lint` (Tailwind/CSS rules; not for Nitro UI's native style props) and `outtrue`.
+- `apps/mobile/oxlint.config.ts` adds `outtrue`: primitives in `apps/mobile/src/components/ui` (e.g. `Button` = glass view + tap gesture). Only that folder imports `nitro-ui-glass`; add a new wrapped library to `wrapped-libraries` there.
 - Silence a rule only with `// oxlint-disable-next-line <rule> -- <reason>`.
 
 ## Fallow checks

@@ -1,28 +1,16 @@
 import { Linking, Platform } from "nitro-ui-core";
-import { isLiquidGlassSupported, LiquidGlassView } from "nitro-ui-glass";
 import {
   createBottomTabNavigator,
   NavigationContainer,
 } from "nitro-ui-navigation";
-import {
-  Image,
-  TapGestureRecognizer,
-  Text,
-  useColorScheme,
-  View,
-} from "nitro-ui-renderer";
-import { useMemo } from "react";
+import { Image, Text, useColorScheme, View } from "nitro-ui-renderer";
 
 import exploreIcon from "./assets/icons/explore.svg";
 import homeIcon from "./assets/icons/home.svg";
 import logo from "./assets/logo.svg";
+import { Button } from "./components/ui/button";
 
 const Tab = createBottomTabNavigator();
-
-// Android and iOS before 26 have no glass, so buttons get a plain background there.
-const buttonBackground = isLiquidGlassSupported
-  ? undefined
-  : "rgba(120, 120, 128, 0.16)";
 
 const HomeScreen = () => {
   const colorScheme = useColorScheme();
@@ -43,34 +31,18 @@ const HomeScreen = () => {
   );
 };
 
-const ExploreScreen = () => {
-  const colorScheme = useColorScheme();
-
-  const openDocs = useMemo(() => {
-    const gesture = new TapGestureRecognizer();
-    gesture.onTap = () => {
-      Linking.openURL("https://nitro-ui.com").catch(console.error);
-    };
-
-    return [gesture];
-  }, []);
-
-  return (
-    <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
-      <Text color={0x66_66_66_ff}>Add screens in src/app.tsx.</Text>
-      <LiquidGlassView
-        interactive
-        style={{ cornerRadius: 22, background: buttonBackground }}
-        layout={{ marginTop: 16, paddingVertical: 12, paddingHorizontal: 20 }}
-        gestureRecognizers={openDocs}
-      >
-        <Text color={colorScheme === "dark" ? "white" : "black"}>
-          Read the docs
-        </Text>
-      </LiquidGlassView>
-    </View>
-  );
+const openDocs = () => {
+  Linking.openURL("https://nitro-ui.com").catch(console.error);
 };
+
+const ExploreScreen = () => (
+  <View layout={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+    <Text color={0x66_66_66_ff}>Add screens in src/app.tsx.</Text>
+    <Button onPress={openDocs} layout={{ marginTop: 16 }}>
+      Read the docs
+    </Button>
+  </View>
+);
 
 export const App = () => (
   <NavigationContainer>

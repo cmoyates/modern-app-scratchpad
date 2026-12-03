@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@types/react": "19.3.0",
+    "outtrue": "0.6.0",
     "typescript": "7.0.2"
   }
 }
