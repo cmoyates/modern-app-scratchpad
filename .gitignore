@@ -1,0 +1,7 @@
+node_modules
+dist
+.turbo
+.env*
+!.env.example
+.claude/settings.local.json
+.DS_Store
