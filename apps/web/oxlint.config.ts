@@ -14,11 +14,20 @@ export default defineConfig({
   // Re-declared so dependency analyzers see the plugin packages as used.
   jsPlugins: [...root.jsPlugins, ...shadcn.jsPlugins],
   rules: {
+    "design-system/index-in-sync": [
+      "error",
+      { index: "src/design-system/INDEX.md" },
+    ],
+    "design-system/no-boolean-variants": "error",
+    "design-system/one-way-imports": [
+      "error",
+      { layers: ["src/design-system", "src/components", "src/routes"] },
+    ],
     // ui-sdk is the library our primitives wrap; routes import the wrappers.
     "design-system/wrapped-libraries": [
       "error",
       { libraries: ["@ui-sdk/react"] },
     ],
   },
-  settings: { "design-system": { primitives: "src/components/ui" } },
+  settings: { "design-system": { primitives: "src/design-system/components" } },
 });

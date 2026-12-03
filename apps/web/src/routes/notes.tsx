@@ -10,7 +10,7 @@ import {
 import { Schema } from "effect";
 import { useState } from "react";
 
-import { Button } from "../components/ui/button";
+import { Button } from "../design-system/components/button";
 import { notesCollection } from "../lib/notes-collection";
 
 const routeApi = getRouteApi("/notes");

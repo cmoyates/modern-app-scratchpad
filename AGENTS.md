@@ -10,6 +10,7 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 - `apps/mobile`: Nitro UI (native iOS/Android, no Expo). Read `apps/mobile/AGENTS.md` before touching it.
 - `packages/domain`: shared Effect `Schema`s and wire-safe tagged errors. Subpath imports only (`@repo/domain/notes`, `/sync`, `/errors/<name>`); no barrel.
 - `packages/contracts`: transport contracts built from domain (`@repo/contracts/notes-rpc`: the `NotesRpc` `RpcGroup`).
+- `packages/design-tokens`: Radix-based raw tokens + semantic variables for both apps. Edit `src/*.ts`, then `bun run generate` rewrites `tokens.css` (a test fails if it's stale). Subpaths: `/tokens`, `/variables`, `/theme` (resolved values for mobile), `/tokens.css` (web).
 - `packages/db`: Effect services/layers for data access (written against generic `SqlClient`, using `effect/sql` `SqlSchema` helpers; no ORM), D1 resource + SQL migrations. `@repo/db/testing`: `NotesRepo` on migrated SQLite for any package's tests.
 - Tests: `bun run test` (`bun test` per package). Tests run the real migrations on SQLite via `@effect/sql-sqlite-bun`.
 - Shared versions (Effect, Alchemy, workers types) are pinned once in the root `workspaces.catalog`; packages use `"catalog:"`.
@@ -72,6 +73,30 @@ Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object
 - One `AtomRpc.Service` per RPC group (reuse `NotesRpc`), defined route-locally.
 - SSR-critical streamed reads (`/` stats via `<Await>`) stay on server functions until Atom's `Hydration` path is proven to keep streaming.
 
+## Design system
+
+Code is the source of truth. Both apps share `@repo/design-tokens`; each has its own primitives.
+
+- Web primitives: `apps/web/src/design-system/components` (wrap `@ui-sdk/react`). Index: `apps/web/src/design-system/INDEX.md`.
+- Mobile primitives: `apps/mobile/src/design-system/components` (wrap Nitro UI views). Index: `apps/mobile/src/design-system/INDEX.md`.
+- Composites (product-specific, built from primitives): `src/components/<surface>` in each app.
+- Read the app's `INDEX.md` before building or choosing a component, and the `design-system` skill before building any UI.
+
+Rules:
+
+- Imports go one way: routes/screens → `src/components` → `src/design-system`. A primitive never imports a composite.
+- Not `@ui-sdk/react` or `nitro-ui-glass` in a screen; use the primitive (add one first if missing).
+- `className` (web) or `layout` (mobile) on a primitive is placement only: margin, size, position, flex/grid placement. A new look is a typed prop or variant in the component file.
+- Not a hex/rgb color; use a semantic variable (web `var(--secondary-foreground)`, mobile `useTheme().color["secondary-foreground"]`).
+- Not a raw length; use the spacing scale (web `var(--space-4)`, mobile `space[4]`, 4px steps).
+- A new or changed component, token or rule updates its `INDEX.md` line and the `design-system` skill in the same change.
+- Exceptions: image/asset dimensions (e.g. the mobile logo), the web page `max-width`.
+
+Looking at the result:
+
+- After a visual change, look at it running: web with `agent-browser` at 390 and 1280 wide; mobile with argent on the iOS simulator (and Android when the change is platform-specific).
+- Report what was verified and what was never seen running as two separate things. If it wasn't looked at, the word is "unverified".
+
 ## ui-sdk (web UI components)
 
 `@ui-sdk/react` + `@ui-sdk/core` in `apps/web` (betas, pinned exactly). Styles: `apps/web/src/styles.css` imports `@ui-sdk/core/layer.css` then `web.css` at the top (all in `@layer ui-sdk`, so app styles win).
@@ -79,7 +104,7 @@ Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object
 - Before using ui-sdk, follow the `ui-sdk` skill (`.agents/skills/ui-sdk`) if installed, and read `node_modules/@ui-sdk/react/docs/llms.txt` (from `apps/web`).
 - To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading (it's huge; don't read it whole), and read `rendering.md` next to it.
 - Redact stubs `portal` (renders in place). ui-sdk popups use the top layer and only portal when given a `container` prop (or the browser lacks top layer): don't pass `container` without enabling `portal`.
-- Design-system primitives live in `apps/web/src/components/ui` (thin wrappers over `@ui-sdk/react`). Routes import those, never `@ui-sdk/react` directly. `outtrue` lint rules (`design-system/*`, in `apps/web/oxlint.config.ts`) enforce it: a raw `<button>` where a `Button` primitive exists, a direct ui-sdk import, a `className` restyling a primitive. Need a new control → add its wrapper there first.
+- ui-sdk's `--ui-*` variables are mapped onto the shared tokens in `apps/web/src/design-system/theme.css`; restyle ui-sdk there, not per component.
 - Web only. `apps/mobile` (Nitro UI) has no DOM, so ui-sdk components can't render there; only DOM-free `@ui-sdk/core` helpers (`/number`, `/date`, `/color`, `/text-match`) are portable.
 
 ## Learning more about Effect
@@ -234,7 +259,8 @@ Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run
 
 - Root `oxlint.config.mts`: `anti-slop` (bundled in ultracite) + `@interfere/landmines`, everywhere. `landmines-style/no-comments` is off: keep short "why" comments. A type assertion needs a `// SAFETY:` comment just above it. Prefer inference + `satisfies`/typed variables over annotated return types.
 - `apps/web/oxlint.config.ts` adds `@shadcn/lint` (Tailwind/CSS rules; not for Nitro UI's native style props) and `outtrue`.
-- `apps/mobile/oxlint.config.ts` adds `outtrue`: primitives in `apps/mobile/src/components/ui` (e.g. `Button` = glass view + tap gesture). Only that folder imports `nitro-ui-glass`; add a new wrapped library to `wrapped-libraries` there.
+- `apps/mobile/oxlint.config.ts` adds `outtrue`. Only `src/design-system/components` imports `nitro-ui-glass`; add a new wrapped library to `wrapped-libraries` there.
+- Both apps' outtrue configs also run `index-in-sync` (against `src/design-system/INDEX.md`), `one-way-imports` and `no-boolean-variants`.
 - Silence a rule only with `// oxlint-disable-next-line <rule> -- <reason>`.
 
 ## Fallow checks

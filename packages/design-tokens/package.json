@@ -1,0 +1,23 @@
+{
+  "name": "@repo/design-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./theme": "./src/theme.ts",
+    "./tokens": "./src/tokens.ts",
+    "./tokens.css": "./tokens.css",
+    "./variables": "./src/variables.ts"
+  },
+  "scripts": {
+    "generate": "bun scripts/generate.ts",
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@radix-ui/colors": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:"
+  }
+}

@@ -11,11 +11,20 @@ export default defineConfig({
   ignorePatterns: root.ignorePatterns,
   jsPlugins: root.jsPlugins,
   rules: {
-    // Screens use our primitives; only src/components/ui touches the glass views.
+    "design-system/index-in-sync": [
+      "error",
+      { index: "src/design-system/INDEX.md" },
+    ],
+    "design-system/no-boolean-variants": "error",
+    "design-system/one-way-imports": [
+      "error",
+      { layers: ["src/design-system", "src/components"] },
+    ],
+    // Screens use our primitives; only src/design-system/components touches the glass views.
     "design-system/wrapped-libraries": [
       "error",
       { libraries: ["nitro-ui-glass"] },
     ],
   },
-  settings: { "design-system": { primitives: "src/components/ui" } },
+  settings: { "design-system": { primitives: "src/design-system/components" } },
 });

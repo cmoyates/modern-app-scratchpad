@@ -1,0 +1,19 @@
+@import "@repo/design-tokens/tokens.css";
+
+/* ui-sdk's web.css reads these. Point them at our semantic variables so
+   its components follow the shared tokens. */
+:root {
+  --ui-background: var(--background);
+  --ui-foreground: var(--primary-foreground);
+  --ui-muted: var(--surface);
+  --ui-muted-foreground: var(--secondary-foreground);
+  --ui-border: var(--border);
+  --ui-input: var(--input);
+  --ui-primary: var(--primary-foreground);
+  --ui-primary-foreground: var(--background);
+  --ui-destructive: var(--destructive);
+  --ui-ring-border: var(--border-strong);
+  --ui-radius: var(--radius-control);
+  --ui-spacing: var(--space-1);
+  --ui-font-size: var(--font-size-sm);
+}
