@@ -6,7 +6,7 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 
 - Turborepo + bun workspaces. Use `bun`/`bunx` only.
 - `apps/web`: TanStack Start (React), deployed to Cloudflare Workers.
-- `apps/mobile`: Nitro UI (pending scaffold).
+- `apps/mobile`: Nitro UI (native iOS/Android, no Expo). Read `apps/mobile/AGENTS.md` before touching it.
 - `packages/contracts`: shared Effect `Schema`s (wire types, validation).
 - `packages/db`: Effect services/layers for data access.
 
