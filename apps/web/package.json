@@ -4,13 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "bun test"
   },
   "dependencies": {
     "@effect/sql-d1": "4.2.0",
     "@repo/contracts": "workspace:*",
     "@repo/db": "workspace:*",
     "@repo/sync": "workspace:*",
+    "@tanstack/db": "1.0.0-rc.1.7",
+    "@tanstack/react-db": "1.0.0-rc.1.7",
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-start": "^1.170.0",
     "effect": "^4.2.0",
