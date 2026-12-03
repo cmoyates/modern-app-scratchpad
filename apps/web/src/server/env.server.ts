@@ -5,8 +5,13 @@ import * as cloudflare from "cloudflare:workers";
 
 import type { WebsiteEnv } from "../../website.resource";
 
+// Alchemy binds its runtime variables to every Worker, outside `InferEnv`.
+interface AlchemyRuntimeEnv {
+  readonly ALCHEMY_STAGE?: string;
+}
+
 // SAFETY: the target is never read; every access goes through `get`.
-export const env = new Proxy({} as WebsiteEnv, {
+export const env = new Proxy({} as WebsiteEnv & AlchemyRuntimeEnv, {
   get: (_target, property) =>
     // SAFETY: an unknown key reads undefined, as on any env object.
     cloudflare.env[property as keyof typeof cloudflare.env],

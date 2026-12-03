@@ -3,7 +3,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { makeNotesRpcHandler } from "../server/notes-rpc.server";
-import { NotesLive, notesMemoMap } from "../server/notes.server";
+import {
+  NotesLive,
+  flushNotesTelemetryAfterResponse,
+  notesMemoMap,
+} from "../server/notes.server";
 
 let notesRpc: ReturnType<typeof makeNotesRpcHandler> | undefined;
 
@@ -16,7 +20,13 @@ const getNotesRpc = () => {
 export const Route = createFileRoute("/api/rpc")({
   server: {
     handlers: {
-      POST: ({ request }) => getNotesRpc().handler(request),
+      POST: async ({ request }) => {
+        try {
+          return await getNotesRpc().handler(request);
+        } finally {
+          flushNotesTelemetryAfterResponse();
+        }
+      },
     },
   },
 });

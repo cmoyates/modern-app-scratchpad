@@ -1,12 +1,22 @@
 // Server-only: `.server.ts` suffix opts this file into Start's import protection,
 // so it can never end up in the client bundle. Picks the live services: D1 for
-// `NotesRepo`, the Sync Worker's service binding for `SyncNotifier`.
+// `NotesRepo`, the Sync Worker's service binding for `SyncNotifier`, and the
+// PostHog tracer (a no-op without `POSTHOG_PROJECT_TOKEN`).
 import * as D1Client from "@effect/sql-d1/D1Client";
 import { NotesRepo } from "@repo/db";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
+import { flushTelemetry, makeTracingLayer } from "@repo/observability/tracing";
 import { waitUntil } from "cloudflare:workers";
-import { Effect, Layer, ManagedRuntime, Schema } from "effect";
+import {
+  Effect,
+  Layer,
+  ManagedRuntime,
+  Option,
+  Redacted,
+  Schema,
+} from "effect";
+import { OtlpExporter } from "effect/observability";
 
 import { env } from "./env.server";
 import { SyncNotifier } from "./sync-notifier";
@@ -50,30 +60,72 @@ const notifySync = Effect.fn("notifySync")(
   Effect.ignore({ log: "Warn", message: "Sync notify failed" })
 );
 
+// Read inside a request, like the D1 binding.
+const TracingLive = Layer.unwrap(
+  Effect.sync(() =>
+    makeTracingLayer({
+      environment: env.ALCHEMY_STAGE,
+      serviceName: "web",
+      token: Option.fromNullishOr(env.POSTHOG_PROJECT_TOKEN).pipe(
+        Option.map(Redacted.make)
+      ),
+    })
+  )
+);
+
 // Sent after the response, in `waitUntil`: clients that miss it catch up on
-// their next notification or reconnect.
-const SyncNotifierLive = Layer.succeed(SyncNotifier, {
-  notify: (upTo) =>
-    Effect.sync(() => waitUntil(Effect.runPromise(notifySync(upTo)))),
-});
+// their next notification or reconnect. Runs in the caller's context, so its
+// span is a child of the write's, then flushes: the request's own flush may
+// already have run.
+const SyncNotifierLive = Layer.effect(
+  SyncNotifier,
+  Effect.gen(function* makeSyncNotifier() {
+    const flusher = yield* OtlpExporter.Flusher;
+
+    const flush = flushTelemetry.pipe(
+      Effect.provideService(OtlpExporter.Flusher, flusher)
+    );
+
+    return {
+      notify: (upTo: number) =>
+        Effect.gen(function* scheduleNotify() {
+          const context = yield* Effect.context<never>();
+
+          waitUntil(
+            Effect.runPromiseWith(context)(
+              notifySync(upTo).pipe(Effect.ensuring(flush))
+            )
+          );
+        }),
+    };
+  })
+);
 
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
   SyncNotifierLive
-);
+).pipe(Layer.provideMerge(TracingLive));
 
 // Shared with the RPC handler, so both build the live layers once.
 export const notesMemoMap = Layer.makeMemoMapUnsafe();
 
 const notesRuntime = ManagedRuntime.make(NotesLive, { memoMap: notesMemoMap });
 
+// Exports this request's spans after the response. Every entry point that runs
+// `NotesLive` calls it once its work is done.
+export const flushNotesTelemetryAfterResponse = () => {
+  waitUntil(notesRuntime.runPromise(flushTelemetry));
+};
+
 export const runWithNotes = <A, Err>(
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, Err>
 ) =>
-  notesRuntime.runPromise(
-    Effect.gen(function* withNotesRepo() {
-      const repo = yield* NotesRepo;
+  notesRuntime
+    .runPromise(
+      Effect.gen(function* withNotesRepo() {
+        const repo = yield* NotesRepo;
 
-      return yield* program(repo);
-    })
-  );
+        return yield* program(repo);
+      })
+    )
+    .finally(flushNotesTelemetryAfterResponse);

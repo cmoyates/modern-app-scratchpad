@@ -6,9 +6,9 @@ Treat the course's Go service as an example, not an architecture requirement. Th
 
 Telemetry is sparse. Check again before adding anything, but expect roughly:
 
-- **Workers Logs** are on by default for every Alchemy `Cloudflare.Worker`/`Website` (`observability` omitted → logs + invocation logs enabled). **Workers Traces are off** until a Worker opts in (`observability.traces` or `Cloudflare.Telemetry()`).
+- **Workers Logs** are on for both Workers via `workerObservability` (`@repo/observability/resources`), exported to PostHog when the token is set. **Workers Traces are off.**
 - **Logs**: `Effect.logError("Notes store failed", error.cause)` at the RPC boundary (`apps/web/src/server/notes-rpc.server.ts`), and `Effect.ignore({ log: "Warn" })` on the best-effort sync notify (`notes.server.ts`). The RPC web handler is built with `disableLogger: true`, so there are no per-request access logs from Effect.
-- **Spans**: `Effect.withSpan("NotesRepo.stats" | "NotesRepo.snapshot")` in `packages/db/src/notes-repo.ts` and `Effect.fn("notifySync")`. No tracer layer is provided, so these spans currently go nowhere.
+- **Spans**: `Effect.withSpan("NotesRepo.stats" | "NotesRepo.snapshot")` in `packages/db/src/notes-repo.ts` and `Effect.fn("notifySync")`. In the web Worker, `NotesLive` provides the PostHog tracer, so these spans and the RPC server's own spans export. The Sync Worker has no tracer yet.
 - **Metrics, alerts, dashboards**: none. **Mobile**: no telemetry.
 
 ## Intended direction
@@ -41,11 +41,9 @@ Candidate questions worth answering:
 ## Adapt to the runtime
 
 - **Workers isolates**: no long-lived process, no graceful shutdown hook. Anything sent after the response goes in `waitUntil`, bounded. Do not buffer telemetry in module scope across requests; layers built through the runtime bridges are per invocation.
-- **Two export paths to PostHog (or any OTLP backend); pick one tracing context, not both**:
-  1. *Platform-native*: `Cloudflare.Telemetry()` (from `@alchemy.run/cloudflare`) provides the Effect `Tracer` backed by Workers Traces, so Effect spans and platform spans (fetch, D1, service bindings) land in one waterfall. Forward to an OTLP backend with `Cloudflare.Workers.ObservabilityDestination`. Export happens outside the request; no in-isolate buffering. Requires compatibility date ≥ `2026-07-28` (none is set explicitly today; check what Alchemy resolves).
-  2. *Effect-native OTLP* (the research doc's Option A): `Otlp.layerProtobuf`/`layerJson` from `effect/observability` with `FetchHttpClient.layer` from `effect/http`. Works anywhere, but on Workers each invocation must flush before it ends (bounded, in `waitUntil`), and it sees only Effect spans.
-  Alchemy's guidance favors path 1 on Workers; the research favors path 2 for portability. Present the tradeoff to the user instead of choosing silently.
-- **Credentials**: a PostHog project token (`phc_...`) is a secret binding (`Redacted`), never a literal in source and never a personal API key (`phx_...`).
+- **What's wired (see `AGENTS.md` → Observability)**: logs go Cloudflare → PostHog through an Alchemy `ObservabilityDestination` (`@repo/observability/resources`); traces go Effect `OtlpTracer` (protobuf) → PostHog `/i/v1/traces` (`@repo/observability/tracing`). Cloudflare's docs say PostHog doesn't accept Workers Traces, so `Cloudflare.Telemetry()` + a traces destination is not the path; one tracing context only.
+- **Flush, don't time**: the tracer has no export timer. Spans export only on `flushTelemetry`, run in `waitUntil` by every entry point, because a Worker can't do I/O on behalf of a finished request. A new entry point or a new `waitUntil` task that creates spans must flush.
+- **Credentials**: `POSTHOG_PROJECT_TOKEN` (`phc_...`) in the root `.env`; blank or unset disables export. Never a personal API key (`phx_...`). PostHog answers 200 even for a bad token, so check ingestion in PostHog itself.
 - **Durable Object**: hibernatable sockets mean in-memory counters reset on eviction. Derive connection counts from the socket list (`getWebSockets()`), not a field.
 - **Browser**: the sync run is an Effect program; client telemetry has no backend yet. Don't add a client SDK just to log reconnects; start with server-side signals that show the same thing (pull frequency, notify outcomes).
 - **Mobile (Nitro UI)**: read `apps/mobile/AGENTS.md` first. Treat offline/suspended behavior as unknown until inspected; any buffering must be bounded and never block the UI.

@@ -12,16 +12,16 @@ My overarching recommendation would be to **use Effect as your instrumentation l
 
 ## **1. The Effect observability ecosystem**
 
-| Capability                | Effect offering                       | Purpose                                       |
-| ------------------------- | ------------------------------------- | --------------------------------------------- |
-| Logging                   | `Effect.log`, `Logger`                | Structured application logs                   |
-| Tracing                   | `Effect.withSpan`, `Tracer`           | Execution timing and relationships            |
-| Metrics                   | `Metric`                              | Counters, gauges, histograms                  |
-| Context                   | Fibers, `Context`, scoped annotations | Propagating contextual information            |
-| Native telemetry export   | `effect/observability`                | Lightweight OTLP exporters in Effect 4        |
-| OpenTelemetry integration | `@effect/opentelemetry`               | Interoperability with the OTel SDK            |
-| Development tooling       | Effect DevTools                       | Local runtime inspection                      |
-| Lifecycle management      | `Layer`, `Scope`                      | Initialization, cleanup and exporter shutdown |
+| Capability | Effect offering | Purpose |
+| --- | --- | --- |
+| Logging | `Effect.log`, `Logger` | Structured application logs |
+| Tracing | `Effect.withSpan`, `Tracer` | Execution timing and relationships |
+| Metrics | `Metric` | Counters, gauges, histograms |
+| Context | Fibers, `Context`, scoped annotations | Propagating contextual information |
+| Native telemetry export | `effect/observability` | Lightweight OTLP exporters in Effect 4 |
+| OpenTelemetry integration | `@effect/opentelemetry` | Interoperability with the OTel SDK |
+| Development tooling | Effect DevTools | Local runtime inspection |
+| Lifecycle management | `Layer`, `Scope` | Initialization, cleanup and exporter shutdown |
 
 A particularly important distinction is that you can instrument your application using Effect's own APIs and configure the actual telemetry destination at the application's composition root.
 
@@ -176,16 +176,16 @@ GitHub+1
 
 ### **Which should you choose?**
 
-| Consideration                    | Native OTLP                      | OTel SDK integration    |
-| -------------------------------- | -------------------------------- | ----------------------- |
-| Effect-native instrumentation    | Yes                              | Yes                     |
-| Dependency footprint             | Smaller                          | Larger                  |
-| Third-party auto-instrumentation | Limited                          | Strong                  |
-| Logs, traces and metrics         | Yes                              | Yes                     |
-| Vendor independence              | Yes                              | Yes                     |
-| Standard OTel SDK ecosystem      | Partial                          | Strong                  |
-| API maturity                     | Native exporters marked unstable | Established integration |
-| Best fit                         | Effect-first projects            | Mixed-library projects  |
+| Consideration | Native OTLP | OTel SDK integration |
+| --- | --- | --- |
+| Effect-native instrumentation | Yes | Yes |
+| Dependency footprint | Smaller | Larger |
+| Third-party auto-instrumentation | Limited | Strong |
+| Logs, traces and metrics | Yes | Yes |
+| Vendor independence | Yes | Yes |
+| Standard OTel SDK ecosystem | Partial | Strong |
+| API maturity | Native exporters marked unstable | Established integration |
+| Best fit | Effect-first projects | Mixed-library projects |
 
 I would avoid installing both tracing implementations independently. Ideally, there should be one authoritative tracing context for the application, with multiple destinations handled at the exporter or collector level.
 
@@ -528,15 +528,15 @@ infra/
     └── otel-collector.yaml
 ```
 
-| Module                | Responsibility                                        |
-| --------------------- | ----------------------------------------------------- |
-| `ObservabilityLive`   | Configure and compose telemetry layers                |
+| Module | Responsibility |
+| --- | --- |
+| `ObservabilityLive` | Configure and compose telemetry layers |
 | `ObservabilityConfig` | Endpoints, sampling, export intervals and environment |
-| `RequestContext`      | Request, trace and permitted identity correlation     |
-| `Metrics`             | Shared application metric definitions                 |
-| `Analytics`           | Typed product analytics service contract              |
-| `AnalyticsPostHog`    | PostHog SDK implementation and lifecycle              |
-| `AnalyticsTest`       | In-memory analytics implementation for testing        |
+| `RequestContext` | Request, trace and permitted identity correlation |
+| `Metrics` | Shared application metric definitions |
+| `Analytics` | Typed product analytics service contract |
+| `AnalyticsPostHog` | PostHog SDK implementation and lifecycle |
+| `AnalyticsTest` | In-memory analytics implementation for testing |
 
 The important thing is that I **wouldn't create a custom abstraction over Effect's logging, tracing or metrics APIs.** Those are already your abstractions.
 
@@ -548,18 +548,18 @@ That gives you interchangeable implementations for production, development and a
 
 These are the things I would explicitly require before considering the observability implementation complete.
 
-| Concern               | Recommended approach                                        |
-| --------------------- | ----------------------------------------------------------- |
-| Graceful shutdown     | Flush telemetry and PostHog events when scopes close        |
-| Serverless execution  | Explicitly flush before execution is suspended              |
-| Network outages       | Bounded queues, retries and exporter timeouts               |
-| Sampling              | Configurable parent-based trace sampling                    |
-| Sensitive information | Attribute allowlists and centralized redaction              |
-| Error handling        | Distinguish expected typed failures from unexpected defects |
-| Environment isolation | Separate development and production telemetry               |
-| Performance           | Batch exports off the critical request path                 |
-| Cost                  | Control log volume, span volume and metric cardinality      |
-| Testing               | Verify emitted telemetry, not merely exporter configuration |
+| Concern | Recommended approach |
+| --- | --- |
+| Graceful shutdown | Flush telemetry and PostHog events when scopes close |
+| Serverless execution | Explicitly flush before execution is suspended |
+| Network outages | Bounded queues, retries and exporter timeouts |
+| Sampling | Configurable parent-based trace sampling |
+| Sensitive information | Attribute allowlists and centralized redaction |
+| Error handling | Distinguish expected typed failures from unexpected defects |
+| Environment isolation | Separate development and production telemetry |
+| Performance | Batch exports off the critical request path |
+| Cost | Control log volume, span volume and metric cardinality |
+| Testing | Verify emitted telemetry, not merely exporter configuration |
 
 The Collector becomes particularly useful when you want persistent queues, centralized filtering, routing to multiple providers and better resilience to vendor outages.&#x20;
 
@@ -643,18 +643,18 @@ PostHog MCP, diagnostic scripts and agent instructions.
 
 ## **12. Useful reference material**
 
-| Resource                                                                                                                    | Why it's worth reading            |
-| --------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| [Effect 4 observability API](https://effect.website/docs/v4/api/effect/observability/Otlp?utm_source=chatgpt.com)           | Native OTLP implementation        |
-| [Effect OpenTelemetry package](https://github.com/Effect-TS/effect/tree/main/packages/opentelemetry?utm_source=chatgpt.com) | Conventional SDK integration      |
-| [Effect LLM documentation](https://github.com/Effect-TS/effect/blob/main/LLMS.md?utm_source=chatgpt.com)                    | First-party coding agent guidance |
-| [OTel semantic conventions](https://opentelemetry.io/docs/specs/semconv/?utm_source=chatgpt.com)                            | Instrumentation naming standards  |
-| [OTel Collector resilience](https://opentelemetry.io/docs/collector/resiliency/?utm_source=chatgpt.com)                     | Production reliability            |
-| [PostHog Logs](https://posthog.com/docs/logs?utm_source=chatgpt.com)                                                        | Structured logging                |
-| [PostHog distributed tracing](https://posthog.com/docs/distributed-tracing?utm_source=chatgpt.com)                          | Trace ingestion                   |
-| [PostHog Metrics](https://posthog.com/docs/metrics/installation/other?utm_source=chatgpt.com)                               | OTLP metrics ingestion            |
-| [Grafana LGTM](https://github.com/grafana/docker-otel-lgtm?utm_source=chatgpt.com)                                          | Local observability stack         |
-| [Effect Patterns](https://github.com/PaulJPhilp/EffectPatterns?utm_source=chatgpt.com)                                      | Community implementation patterns |
+| Resource | Why it's worth reading |
+| --- | --- |
+| [Effect 4 observability API](https://effect.website/docs/v4/api/effect/observability/Otlp?utm_source=chatgpt.com) | Native OTLP implementation |
+| [Effect OpenTelemetry package](https://github.com/Effect-TS/effect/tree/main/packages/opentelemetry?utm_source=chatgpt.com) | Conventional SDK integration |
+| [Effect LLM documentation](https://github.com/Effect-TS/effect/blob/main/LLMS.md?utm_source=chatgpt.com) | First-party coding agent guidance |
+| [OTel semantic conventions](https://opentelemetry.io/docs/specs/semconv/?utm_source=chatgpt.com) | Instrumentation naming standards |
+| [OTel Collector resilience](https://opentelemetry.io/docs/collector/resiliency/?utm_source=chatgpt.com) | Production reliability |
+| [PostHog Logs](https://posthog.com/docs/logs?utm_source=chatgpt.com) | Structured logging |
+| [PostHog distributed tracing](https://posthog.com/docs/distributed-tracing?utm_source=chatgpt.com) | Trace ingestion |
+| [PostHog Metrics](https://posthog.com/docs/metrics/installation/other?utm_source=chatgpt.com) | OTLP metrics ingestion |
+| [Grafana LGTM](https://github.com/grafana/docker-otel-lgtm?utm_source=chatgpt.com) | Local observability stack |
+| [Effect Patterns](https://github.com/PaulJPhilp/EffectPatterns?utm_source=chatgpt.com) | Community implementation patterns |
 
 I also confirmed that PostHog's current metrics endpoint is `https://us.i.posthog.com/i/v1/metrics`, matching the same base URL as logs and traces.&#x20;
 

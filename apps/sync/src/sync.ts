@@ -4,6 +4,7 @@
 // through the Website.
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { SyncNotificationSchema } from "@repo/domain/sync";
+import { workerObservability } from "@repo/observability/resources";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as ServerRequest from "effect/http/HttpServerRequest";
@@ -16,12 +17,16 @@ const hubName = "notes";
 
 export default class Sync extends Cloudflare.Worker<Sync>()(
   "Sync",
-  {
-    main: import.meta.url,
-    // No public URL (stable or preview): `/notify` must only be reachable
-    // through the Website's service binding.
-    workersDev: false,
-  },
+  Effect.gen(function* makeSyncProps() {
+    return {
+      main: import.meta.url,
+      // Logs to PostHog when `POSTHOG_PROJECT_TOKEN` is set at deploy.
+      observability: yield* workerObservability,
+      // No public URL (stable or preview): `/notify` must only be reachable
+      // through the Website's service binding.
+      workersDev: false,
+    };
+  }),
   Effect.gen(function* makeSync() {
     const hubs = yield* SyncHub;
 

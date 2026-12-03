@@ -47,6 +47,15 @@ apps/*           entry points, handlers, layers  → the above
 - Alchemy docs index: https://alchemy.run/llms.txt. Skill: `alchemy-domain` (for `@alchemy.run/domain` modeling).
 - Exception to `*.resource.ts`: a Worker carries its runtime code, so `apps/sync/src/sync.ts` is both the resource and the entry (`main: import.meta.url`).
 
+## Observability (PostHog, US)
+
+Skill: `instrument-observability`. Background: `docs/EFFECT_OBSERVABILITY_RESEARCH.md`. `@repo/observability`: `/resources` (deploy) and `/tracing` (runtime).
+
+- Switch: `POSTHOG_PROJECT_TOKEN` in the root `.env` (see `.env.example`). Unset (CI, fresh clones) = no destination, no binding, no export. Write-only project token, not a secret, but keep it out of git so test traffic stays out of PostHog.
+- **Logs**: Cloudflare exports Workers Logs to PostHog via an Alchemy `ObservabilityDestination`; every Worker spreads `workerObservability` into its props (setting `observability` replaces Alchemy's default, so it restates logs).
+- **Traces**: Effect spans → `OtlpTracer` (protobuf) → `https://us.i.posthog.com/i/v1/traces`. Cloudflare can't export traces to PostHog, so Workers Traces stay off. No export timer (Workers forbid cross-request I/O): spans leave only on `flushTelemetry`, run in `waitUntil` by each entry point (`flushNotesTelemetryAfterResponse` in web). A new entry point running `NotesLive` must flush too.
+- Web only so far: the Sync Worker exports logs but no traces; logs carry no trace IDs; no metrics (PostHog Metrics is alpha), no product analytics.
+
 ## Real-time sync (notes)
 
 Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object only to notify. Plan and rationale: `docs/plans/realtime-sync.md`.
