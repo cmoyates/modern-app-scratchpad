@@ -10,6 +10,7 @@ import {
 import { Schema } from "effect";
 import { useState } from "react";
 
+import { Button } from "../components/ui/button";
 import { notesCollection } from "../lib/notes-collection";
 
 const routeApi = getRouteApi("/notes");
@@ -52,13 +53,12 @@ const NoteItem = ({
       {note.done ? <s>{note.title}</s> : note.title}
     </label>{" "}
     <small>{note.createdAt}</small>{" "}
-    <button
+    <Button
       aria-label={`Delete ${note.title}`}
-      type="button"
       onClick={() => onWrite(notesCollection.delete(note.id))}
     >
       Delete
-    </button>
+    </Button>
   </li>
 );
 
@@ -114,7 +114,7 @@ const NotesPage = () => {
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
-        <button type="submit">Add</button>
+        <Button type="submit">Add</Button>
       </form>
 
       <form onSubmit={(event) => event.preventDefault()}>

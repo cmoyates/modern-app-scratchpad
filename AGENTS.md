@@ -72,6 +72,16 @@ Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object
 - One `AtomRpc.Service` per RPC group (reuse `NotesRpc`), defined route-locally.
 - SSR-critical streamed reads (`/` stats via `<Await>`) stay on server functions until Atom's `Hydration` path is proven to keep streaming.
 
+## ui-sdk (web UI components)
+
+`@ui-sdk/react` + `@ui-sdk/core` in `apps/web` (betas, pinned exactly). Styles: `apps/web/src/styles.css` imports `@ui-sdk/core/layer.css` then `web.css` at the top (all in `@layer ui-sdk`, so app styles win).
+
+- Before using ui-sdk, follow the `ui-sdk` skill (`.agents/skills/ui-sdk`) if installed, and read `node_modules/@ui-sdk/react/docs/llms.txt` (from `apps/web`).
+- To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading (it's huge; don't read it whole), and read `rendering.md` next to it.
+- Redact stubs `portal` (renders in place). ui-sdk popups use the top layer and only portal when given a `container` prop (or the browser lacks top layer): don't pass `container` without enabling `portal`.
+- Design-system primitives live in `apps/web/src/components/ui` (thin wrappers over `@ui-sdk/react`). Routes import those, never `@ui-sdk/react` directly. `outtrue` lint rules (`design-system/*`, in `apps/web/oxlint.config.ts`) enforce it: a raw `<button>` where a `Button` primitive exists, a direct ui-sdk import, a `className` restyling a primitive. Need a new control → add its wrapper there first.
+- Web only. `apps/mobile` (Nitro UI) has no DOM, so ui-sdk components can't render there; only DOM-free `@ui-sdk/core` helpers (`/number`, `/date`, `/color`, `/text-match`) are portable.
+
 ## Learning more about Effect
 
 This repository uses the Effect Typescript library.

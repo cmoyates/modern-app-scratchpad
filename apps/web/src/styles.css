@@ -1,3 +1,6 @@
+@import "@ui-sdk/core/layer.css";
+@import "@ui-sdk/core/web.css";
+
 :root {
   color-scheme: light dark;
   font-family: ui-sans-serif, system-ui, sans-serif;
