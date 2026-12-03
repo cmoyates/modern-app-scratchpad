@@ -32,7 +32,9 @@ const NotesPage = () => {
           if (trimmedTitle.length === 0) {
             return;
           }
-          await createNoteFn({ data: { title: trimmedTitle } });
+          await createNoteFn({
+            data: { id: crypto.randomUUID(), title: trimmedTitle },
+          });
           setTitle("");
           await router.invalidate({ sync: true });
         }}
