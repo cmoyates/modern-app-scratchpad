@@ -56,7 +56,7 @@ Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object
 - **Errors**: `NotesRepoError` (has `cause`) is logged server-side and reaches clients as `NotesUnavailableError`; `NoteNotFoundError` passes through typed.
 - **Reads**: `snapshot` (`upTo` read before the notes) and `changesSince(after)` (one row per changed note, `note: null` = deleted).
 - **Notifier**: `SyncHub` broadcasts `{ upTo }` to its hibernatable sockets and stores nothing. `/api/sync` (web) forwards the upgrade to `/connect` and returns the 101 untouched (don't re-wrap it in a new `Response`).
-- **Client** (`apps/web/src/lib/notes-collection.ts`, `notes-sync.ts`): socket first, then snapshot, then pull on `{ upTo > cursor }`. Mutation handlers ack by awaiting `waitForSeq(seq)`, which pulls directly and never depends on the socket.
+- **Client** (`apps/web/src/lib/notes-collection.ts`, `notes-sync.ts`; calls go through `notes-rpc-client.ts`): socket first, then snapshot, then pull on `{ upTo > cursor }`. Mutation handlers ack by awaiting `waitForSeq(seq)`, which pulls directly and never depends on the socket.
 - **TanStack DB gotchas**: while a mutation is persisting, synced writes are held until it settles, so ack on `commit()` acceptance (cursor), never on visibility (deadlock). Never preload inside a mutation handler. `collection.has()` includes optimistic rows; the adapter tracks its own synced ids to pick insert/update/delete.
 - Routes using the collection set `ssr: false`. Keep `WebSocket`/`window` out of module scope.
 - One global hub (`getByName("notes")`) and no auth yet: anyone can open the socket or call `/api/rpc` and the server fns.
