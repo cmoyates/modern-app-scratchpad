@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./errors": "./src/errors.ts",
+    "./errors/*": "./src/errors/*.ts",
     "./notes": "./src/notes.ts",
     "./sync": "./src/sync.ts"
   },

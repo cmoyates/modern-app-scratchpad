@@ -55,6 +55,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@effect/sql-d1": "catalog:",
+        "@repo/contracts": "workspace:*",
         "@repo/db": "workspace:*",
         "@repo/domain": "workspace:*",
         "@repo/sync": "workspace:*",
@@ -69,6 +70,7 @@
       "devDependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@cloudflare/workers-types": "catalog:",
+        "@types/bun": "catalog:",
         "@types/node": "^26.6.11",
         "@types/react": "^19.3.3",
         "@types/react-dom": "^19.3.0",
@@ -76,6 +78,14 @@
         "alchemy": "catalog:",
         "typescript": "^7.0.2",
         "vite": "^8.4.1",
+      },
+    },
+    "packages/contracts": {
+      "name": "@repo/contracts",
+      "version": "0.0.0",
+      "dependencies": {
+        "@repo/domain": "workspace:*",
+        "effect": "catalog:",
       },
     },
     "packages/db": {
@@ -428,6 +438,8 @@
     "@redis/search": ["@redis/search@6.4.0", "", { "peerDependencies": { "@redis/client": "^6.4.0" } }, "sha512-B4L2OD5BMwbOYewQ9KGJfukLUkRQz1gc91TEOxz76KLeJsLbHB0XXa7sKMNoB3JURPWvhuY0PE04fHQVYZPZKg=="],
 
     "@redis/time-series": ["@redis/time-series@6.4.0", "", { "peerDependencies": { "@redis/client": "^6.4.0" } }, "sha512-5QpeIlX/r0h0//JfJ8h4/Il9i0SGHhnOkdcocOhFDp0pb8VgVCEkxeCkUx8IR3g3rlq+uiPIf4NCueveHS9Vbw=="],
+
+    "@repo/contracts": ["@repo/contracts@workspace:packages/contracts"],
 
     "@repo/db": ["@repo/db@workspace:packages/db"],
 

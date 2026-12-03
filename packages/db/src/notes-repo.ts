@@ -1,4 +1,4 @@
-import { NoteNotFoundError } from "@repo/domain/errors";
+import { NoteNotFoundError } from "@repo/domain/errors/note-not-found-error";
 import type {
   CreateNoteInput,
   DeleteNoteInput,

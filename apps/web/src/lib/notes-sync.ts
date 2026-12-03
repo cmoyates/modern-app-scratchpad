@@ -7,7 +7,7 @@ import { SyncNotificationSchema } from "@repo/domain/sync";
 import type { SyncConfig } from "@tanstack/db";
 import { Option, Schema } from "effect";
 
-import { getChangesSince, getNotesSnapshot } from "../server/notes.functions";
+import { getChangesSince, getNotesSnapshot } from "./notes-rpc-client";
 
 type NotesSyncParams = Parameters<SyncConfig<Note, string>["sync"]>[0];
 
@@ -141,7 +141,7 @@ export const startNotesSyncRun = ({
   // Pulls until no new request came in meanwhile.
   const pullUntilCaughtUp = async (): Promise<void> => {
     pullAgain = false;
-    const changes = await getChangesSince({ data: { after: cursor }, signal });
+    const changes = await getChangesSince({ after: cursor }, signal);
     if (isStopped) {
       return;
     }
@@ -248,7 +248,7 @@ export const startNotesSyncRun = ({
 
   const loadSnapshot = async (attempt = 0): Promise<void> => {
     try {
-      const { notes, upTo } = await getNotesSnapshot({ signal });
+      const { notes, upTo } = await getNotesSnapshot(signal);
       if (isStopped) {
         return;
       }
