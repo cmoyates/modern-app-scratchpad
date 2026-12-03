@@ -1,4 +1,4 @@
-import type { HealthStatus } from "@repo/contracts";
+import type { NoteSort } from "@repo/contracts";
 
-// Placeholder until a mobile framework is chosen.
-export const initialHealth: HealthStatus = { status: "ok" };
+// Placeholder until the Nitro UI app is scaffolded here.
+export const defaultNoteSort: NoteSort = "newest";
