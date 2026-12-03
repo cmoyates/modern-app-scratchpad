@@ -1,6 +1,6 @@
 # Plan: Linear-style real-time sync (TanStack DB + Durable Object + D1)
 
-Status: approved, not started. Written 2026-12-03 for handoff to a fresh session.
+Status: implemented on branch `realtime-sync` (steps 1-8, browser-verified locally). Not deployed. Written 2026-12-03 for handoff to a fresh session.
 
 ## Goal
 

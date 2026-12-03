@@ -6,9 +6,11 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 
 - Turborepo + bun workspaces. Use `bun`/`bunx` only.
 - `apps/web`: TanStack Start (React), deployed to Cloudflare Workers via Alchemy.
+- `apps/sync`: `Sync` Worker + `SyncHub` Durable Object (real-time notifier, see below). Reached only through the Website's `SYNC` service binding.
 - `apps/mobile`: Nitro UI (native iOS/Android, no Expo). Read `apps/mobile/AGENTS.md` before touching it.
 - `packages/contracts`: shared Effect `Schema`s (wire types, validation).
-- `packages/db`: Effect services/layers for data access (written against generic `SqlClient`), D1 resource + SQL migrations.
+- `packages/db`: Effect services/layers for data access (written against generic `SqlClient`, using `effect/sql` `SqlSchema` helpers; no ORM), D1 resource + SQL migrations.
+- Tests: `bun run test` (`bun test` per package). `packages/db` tests run the real migrations on SQLite via `@effect/sql-sqlite-bun`.
 
 ## Infrastructure (Alchemy v2, Cloudflare)
 
@@ -17,6 +19,20 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 - Web reads bindings via `apps/web/src/server/env.server.ts` (typed from the Website resource).
 - New D1 migrations: add `packages/db/migrations/NNNN_name.sql`; history is forward-only, never edit an applied file.
 - Alchemy docs index: https://alchemy.run/llms.txt. Skill: `alchemy-domain` (for `@alchemy.run/domain` modeling).
+- Exception to `*.resource.ts`: a Worker carries its runtime code, so `apps/sync/src/sync.ts` is both the resource and the entry (`main: import.meta.url`).
+
+## Real-time sync (notes)
+
+Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object only to notify. Plan and rationale: `docs/plans/realtime-sync.md`.
+
+- **Change log**: triggers on `notes` (migration `0002_sync.sql`) append `{ seq, entity, entity_id }` to `changes`. Never write to `changes` by hand; a new synced table needs its own triggers.
+- **Writes** (`NotesRepo.create/update/remove`) return the `seq` covering them. After each write, `runNoteWrite` (`apps/web/src/server/notes.server.ts`) POSTs `{ upTo }` to the Sync Worker in `waitUntil`, best effort.
+- **Reads**: `snapshot` (`upTo` read before the notes) and `changesSince(after)` (one row per changed note, `note: null` = deleted).
+- **Notifier**: `SyncHub` broadcasts `{ upTo }` to its hibernatable sockets and stores nothing. `/api/sync` (web) forwards the upgrade to `/connect` and returns the 101 untouched (don't re-wrap it in a new `Response`).
+- **Client** (`apps/web/src/lib/notes-collection.ts`, `notes-sync.ts`): socket first, then snapshot, then pull on `{ upTo > cursor }`. Mutation handlers ack by awaiting `waitForSeq(seq)`, which pulls directly and never depends on the socket.
+- **TanStack DB gotchas**: while a mutation is persisting, synced writes are held until it settles, so ack on `commit()` acceptance (cursor), never on visibility (deadlock). Never preload inside a mutation handler. `collection.has()` includes optimistic rows; the adapter tracks its own synced ids to pick insert/update/delete.
+- Routes using the collection set `ssr: false`. Keep `WebSocket`/`window` out of module scope.
+- One global hub (`getByName("notes")`) and no auth yet: anyone can open the socket or call the server fns.
 
 ## Learning more about Effect
 
