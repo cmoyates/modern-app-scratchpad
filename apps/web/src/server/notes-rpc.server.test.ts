@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { NotesRpc, notesRpcPath } from "@repo/contracts/notes-rpc";
 import { makeTestNotesRepo } from "@repo/db/testing";
-import { Effect, Layer } from "effect";
+import { Effect, ErrorReporter, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import type { RpcClientError, RpcGroup } from "effect/rpc";
@@ -28,13 +28,25 @@ afterEach(async () => {
 // A typed client whose requests go straight to the web handler.
 const makeHarness = (options?: { readonly migrate?: boolean }) => {
   const notified: number[] = [];
+  // What error tracking would receive: each reported error's message.
+  const reported: string[] = [];
+
+  const RecordingReporter = ErrorReporter.layer([
+    ErrorReporter.make(({ error }) =>
+      reported.push(`${error.name}: ${error.message}`)
+    ),
+  ]);
 
   const RecordingNotifier = Layer.succeed(SyncNotifier, {
     notify: (upTo) => Effect.sync(() => notified.push(upTo)),
   });
 
   const { dispose, handler } = makeNotesRpcHandler(
-    Layer.mergeAll(makeTestNotesRepo(options), RecordingNotifier)
+    Layer.mergeAll(
+      makeTestNotesRepo(options),
+      RecordingNotifier,
+      RecordingReporter
+    )
   );
 
   disposers.push(dispose);
@@ -62,7 +74,7 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
       )
     );
 
-  return { notified, run };
+  return { notified, reported, run };
 };
 
 describe("NotesRpc handler", () => {
@@ -84,8 +96,8 @@ describe("NotesRpc handler", () => {
     expect(notified).toEqual([1, 2]);
   });
 
-  test("a missing note fails with NoteNotFoundError", async () => {
-    const { notified, run } = makeHarness();
+  test("a missing note fails with NoteNotFoundError, not reported as an error", async () => {
+    const { notified, reported, run } = makeHarness();
 
     const failure = await run((client) =>
       client.update({ id: noteId, title: "Nope" }).pipe(Effect.flip)
@@ -93,12 +105,14 @@ describe("NotesRpc handler", () => {
 
     expect(failure).toMatchObject({ _tag: "NoteNotFoundError", id: noteId });
     expect(notified).toEqual([]);
+    expect(reported).toEqual([]);
   });
 
-  test("a store failure reaches clients as NotesUnavailableError, without its cause", async () => {
-    const { run } = makeHarness({ migrate: false });
+  test("a store failure reaches clients as NotesUnavailableError, without its cause, and is reported once", async () => {
+    const { reported, run } = makeHarness({ migrate: false });
     const failure = await run((client) => client.snapshot().pipe(Effect.flip));
     expect(failure).toMatchObject({ _tag: "NotesUnavailableError" });
     expect(failure).not.toHaveProperty("cause");
+    expect(reported).toEqual(["NotesRepoError: Notes store failed"]);
   });
 });

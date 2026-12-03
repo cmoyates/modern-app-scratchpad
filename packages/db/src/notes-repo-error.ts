@@ -6,7 +6,11 @@ import { Schema } from "effect";
 export class NotesRepoError extends taggedErrorClass<NotesRepoError>()(
   "NotesRepoError",
   { cause: Schema.Defect() }
-) {}
+) {
+  // The issue title in error tracking; the details are in `cause`.
+  // fallow-ignore-next-line unused-class-member
+  override readonly message = "Notes store failed";
+}
 
 export const toNotesRepoError = (cause: unknown) =>
   new NotesRepoError({ cause });
