@@ -165,8 +165,13 @@ const NotesPage = () => {
 export const Route = createFileRoute("/notes")({
   component: NotesPage,
   head: () => ({ meta: [{ title: "Notes · Modern App Scratchpad" }] }),
+  // Lazy import keeps TanStack DB and the RPC client out of the shared entry
+  // (route options ship with it; only the component is split). The router's
+  // `defaultPreload: "intent"` fetches this chunk on link hover.
   loader: async () => {
-    await notesCollection.preload();
+    const { notesCollection: collection } =
+      await import("../lib/notes-collection");
+    await collection.preload();
   },
   search: { middlewares: [stripSearchParams({ sort: defaultNoteSort })] },
   ssr: false,
