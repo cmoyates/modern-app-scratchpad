@@ -31,6 +31,8 @@
 
   /* `h-control`, `size-control`: the 44px minimum tap target. */
   --spacing-control: var(--control-height);
+  /* `text-control`: text in a field on touch screens (no iOS zoom). */
+  --text-control: var(--control-font-size);
 
   --text-xs: var(--font-size-xs);
   --text-sm: var(--font-size-sm);

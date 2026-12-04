@@ -2,11 +2,11 @@
 
 Primitives are shadcn/ui components (style `base-nova`, on Base UI), added by the shadcn CLI into `src/design-system/components` (`components.json`: `aliases.ui`). Import them by relative path. They style with Tailwind v4 utilities; `src/design-system/theme.css` maps shadcn's color names (`bg-primary`, `text-muted-foreground`, ...) onto the shared tokens in `@repo/design-tokens`.
 
-Not here yet? Check the catalog at https://ui.shadcn.com/docs/components (Base UI tab), then `bunx shadcn@latest add <name>` from `apps/web`, make it pass `bun run check`, and add its line here. Below `lg` (phones, tablets) controls are tap-sized: `h-control lg:h-8`; follow that in new ones.
+Not here yet? Check the catalog at https://ui.shadcn.com/docs/components (Base UI tab), then `bunx shadcn@latest add <name>` from `apps/web`, make it pass `bun run check`, and add its line here. On touch screens controls are tap-sized and fields use 16px text: `h-8 pointer-coarse:h-control`, `text-sm pointer-coarse:text-control`; follow that in new ones.
 
 ## Actions
 
-- Button: runs an action. Variants `default` (filled), `outline`, `secondary`, `ghost`, `destructive`, `link`; sizes `xs`, `sm`, `default`, `lg`, `icon*` (44px `default` below `lg`, 32px from `lg` up). For navigation, use the router's `Link`. `src/design-system/components/button.tsx`
+- Button: runs an action. Variants `default` (filled), `outline`, `secondary`, `ghost`, `destructive`, `link`; sizes `xs`, `sm`, `default`, `lg`, `icon*` (`default` 32px, 44px on touch screens). For navigation, use the router's `Link`. `src/design-system/components/button.tsx`
 
 ## Forms
 

@@ -47,6 +47,10 @@ export const fontSize = {
 // Height of a tappable control: Apple's minimum tap target.
 export const controlHeight = 44;
 
+// Text size in a text field on touch screens: iOS Safari zooms the page into
+// a focused field whose text is smaller. Web only; native fields don't zoom.
+export const controlFontSize = 16;
+
 export const duration = {
   base: 200,
   fast: 150,

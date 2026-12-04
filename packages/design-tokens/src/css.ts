@@ -1,5 +1,6 @@
 import {
   colorScales,
+  controlFontSize,
   controlHeight,
   duration,
   fontSize,
@@ -50,6 +51,7 @@ export const tokensCss = () => {
       ])
     ),
     `  --control-height: ${controlHeight}px;`,
+    `  --control-font-size: ${controlFontSize}px;`,
     "",
     "  /* Semantic variables */",
     ...lines(
