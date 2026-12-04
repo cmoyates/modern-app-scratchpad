@@ -3,15 +3,33 @@
 // client build replaces each handler with a network stub. The sync client
 // uses the `NotesRpc` contract instead (`/api/rpc`).
 import { NoteSearchSchema } from "@repo/domain/notes";
+import { annotateWideEvent } from "@repo/observability/wide-event";
 import { createServerFn } from "@tanstack/react-start";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { runWithNotes } from "./notes.server";
 
 export const listNotes = createServerFn({ method: "GET" })
   .validator(Schema.toStandardSchemaV1(NoteSearchSchema))
-  .handler(({ data }) => runWithNotes((repo) => repo.list(data)));
+  .handler(({ data }) =>
+    runWithNotes("listNotes", (repo) =>
+      repo.list(data).pipe(
+        // The search text is user content: only whether there was one.
+        Effect.tap((notes) =>
+          annotateWideEvent({
+            "notes.count": notes.length,
+            "search.has_query": data.q !== undefined && data.q !== "",
+            "search.sort": data.sort,
+          })
+        )
+      )
+    )
+  );
 
 export const getNoteStats = createServerFn({ method: "GET" }).handler(() =>
-  runWithNotes((repo) => repo.stats)
+  runWithNotes("getNoteStats", (repo) =>
+    repo.stats.pipe(
+      Effect.tap(({ total }) => annotateWideEvent({ "notes.total": total }))
+    )
+  )
 );

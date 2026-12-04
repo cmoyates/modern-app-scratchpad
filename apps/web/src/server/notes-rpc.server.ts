@@ -5,52 +5,45 @@ import { NotesRpc, notesRpcPath } from "@repo/contracts/notes-rpc";
 import { NotesRepo } from "@repo/db";
 import type { NotesRepoError } from "@repo/db";
 import { NotesUnavailableError } from "@repo/domain/errors/notes-unavailable-error";
-import { Cause, Effect, ErrorReporter, Exit, Layer, Option } from "effect";
+import {
+  annotateWideEvent,
+  withWideEvent,
+} from "@repo/observability/wide-event";
+import type { WideEventFields } from "@repo/observability/wide-event";
+import { Cause, Effect, ErrorReporter, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { SyncNotifier } from "./sync-notifier";
 
-// The cause is logged and reported to error tracking here, and never sent:
-// clients only learn to retry.
+// The cause goes on the call's wide event and to error tracking, and is never
+// sent: clients only learn to retry.
 const toUnavailable = (error: NotesRepoError) =>
-  Effect.logError("Notes store failed", error.cause).pipe(
-    Effect.andThen(ErrorReporter.report(Cause.fail(error))),
-    Effect.andThen(
-      Effect.fail(
-        new NotesUnavailableError({
-          message: "Notes are unavailable, try again",
-        })
-      )
-    )
-  );
+  Effect.gen(function* reportStoreFailure() {
+    const [cause] = Cause.prettyErrors(Cause.fail(error.cause));
 
-// One outcome line per call, logged inside the call's span so it carries the
-// trace id. Expected failures (`NoteNotFoundError`) are outcomes, not errors.
-interface TaggedError {
-  readonly _tag: string;
-}
+    yield* annotateWideEvent({
+      "error.cause.message": cause?.message,
+      "error.cause.type": cause?.name,
+    });
+    yield* ErrorReporter.report(Cause.fail(error));
 
-const outcomeOf = <A, E extends TaggedError>(exit: Exit.Exit<A, E>) => {
-  if (Exit.isSuccess(exit)) {
-    return { outcome: "success" };
-  }
-
-  return Option.match(Exit.findErrorOption(exit), {
-    onNone: () => ({ outcome: "defect" }),
-    onSome: (error) => ({ "error.type": error._tag, outcome: "failure" }),
+    return yield* new NotesUnavailableError({
+      message: "Notes are unavailable, try again",
+    });
   });
-};
 
-const withOutcomeLog =
-  (procedure: string) =>
-  <A, E extends TaggedError>(handler: Effect.Effect<A, E>) =>
+// One wide event per call (`notes.rpc`), emitted inside the call's span so it
+// carries the trace id. A stale id (`NoteNotFoundError`) is an outcome, not an
+// error. Note content (titles) stays out: ids, flags and counts only.
+const asRpcCall =
+  (method: string, fields?: WideEventFields) =>
+  <A, E, R>(handler: Effect.Effect<A, E, R>) =>
     handler.pipe(
-      Effect.onExit((exit) =>
-        Effect.logInfo("notes.rpc").pipe(
-          Effect.annotateLogs({ procedure, ...outcomeOf(exit) })
-        )
-      )
+      withWideEvent("notes.rpc", {
+        expectedErrors: ["NoteNotFoundError"],
+        fields: { "rpc.method": method, ...fields },
+      })
     );
 
 const NotesRpcHandlers = NotesRpc.toLayer(
@@ -60,35 +53,58 @@ const NotesRpcHandlers = NotesRpc.toLayer(
 
     const notifyAfter = <A extends { readonly seq: number }, E>(
       write: Effect.Effect<A, E>
-    ) => write.pipe(Effect.tap(({ seq }) => notifier.notify(seq)));
+    ) =>
+      write.pipe(
+        Effect.tap(({ seq }) =>
+          annotateWideEvent({ "sync.seq": seq }).pipe(
+            Effect.andThen(notifier.notify(seq))
+          )
+        )
+      );
 
     return NotesRpc.of({
       changesSince: (input) =>
-        repo
-          .changesSince(input)
-          .pipe(
-            Effect.catchTag("NotesRepoError", toUnavailable),
-            withOutcomeLog("changesSince")
+        repo.changesSince(input).pipe(
+          Effect.tap(({ changes, upTo }) =>
+            annotateWideEvent({
+              "sync.changes": changes.length,
+              "sync.deletes": changes.filter(({ note }) => note === null)
+                .length,
+              "sync.up_to": upTo,
+            })
           ),
+          Effect.catchTag("NotesRepoError", toUnavailable),
+          asRpcCall("changesSince", { "sync.after": input.after })
+        ),
       create: (input) =>
         notifyAfter(repo.create(input)).pipe(
           Effect.catchTag("NotesRepoError", toUnavailable),
-          withOutcomeLog("create")
+          asRpcCall("create", { "note.id": input.id })
         ),
       remove: (input) =>
         notifyAfter(repo.remove(input)).pipe(
           Effect.catchTag("NotesRepoError", toUnavailable),
-          withOutcomeLog("remove")
+          asRpcCall("remove", { "note.id": input.id })
         ),
       snapshot: () =>
         repo.snapshot.pipe(
+          Effect.tap(({ notes, upTo }) =>
+            annotateWideEvent({
+              "notes.count": notes.length,
+              "sync.up_to": upTo,
+            })
+          ),
           Effect.catchTag("NotesRepoError", toUnavailable),
-          withOutcomeLog("snapshot")
+          asRpcCall("snapshot")
         ),
       update: (input) =>
         notifyAfter(repo.update(input)).pipe(
           Effect.catchTag("NotesRepoError", toUnavailable),
-          withOutcomeLog("update")
+          asRpcCall("update", {
+            "note.done": input.done,
+            "note.id": input.id,
+            "update.title": input.title !== undefined,
+          })
         ),
     });
   })

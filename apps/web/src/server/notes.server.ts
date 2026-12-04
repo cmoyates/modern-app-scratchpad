@@ -12,6 +12,11 @@ import {
   flushTelemetry,
   makeTelemetryLayer,
 } from "@repo/observability/tracing";
+import {
+  annotateWideEvent,
+  layerWideEventEnvironment,
+  withWideEvent,
+} from "@repo/observability/wide-event";
 import { waitUntil } from "cloudflare:workers";
 import {
   Effect,
@@ -42,8 +47,12 @@ class SyncNotifyError extends taggedErrorClass<SyncNotifyError>()(
   { cause: Schema.Defect() }
 ) {}
 
+// Best effort: a failure is recorded on its wide event (`sync.notify`), then
+// dropped. Clients that miss it catch up on their next notification.
 const notifySync = Effect.fn("notifySync")(
   function* notifySync(upTo: number) {
+    yield* annotateWideEvent({ "sync.up_to": upTo });
+
     const body = yield* encodeNotification({ upTo });
     const headers = new Headers({ "content-type": "application/json" });
     const traceparent = yield* currentTraceparent;
@@ -59,13 +68,16 @@ const notifySync = Effect.fn("notifySync")(
         env.SYNC.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
     });
 
+    yield* annotateWideEvent({ "http.response.status_code": response.status });
+
     if (!response.ok) {
       return yield* new SyncNotifyError({
         cause: `Sync notify answered ${response.status}`,
       });
     }
   },
-  Effect.ignore({ log: "Warn", message: "Sync notify failed" })
+  withWideEvent("sync.notify"),
+  (notification) => Effect.ignore(notification)
 );
 
 // Read inside a request, like the D1 binding.
@@ -124,10 +136,21 @@ const SyncNotifierLive = Layer.effect(
   })
 );
 
+// On every wide event, from the binding stamped at deploy.
+const WideEventEnvironmentLive = Layer.unwrap(
+  Effect.sync(() =>
+    layerWideEventEnvironment({ "service.version": env.SERVICE_VERSION })
+  )
+);
+
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
   SyncNotifierLive
-).pipe(Layer.provideMerge(TelemetryLive), Layer.merge(ErrorReportingLive));
+).pipe(
+  Layer.provideMerge(TelemetryLive),
+  Layer.merge(ErrorReportingLive),
+  Layer.merge(WideEventEnvironmentLive)
+);
 
 // Shared with the RPC handler, so both build the live layers once.
 export const notesMemoMap = Layer.makeMemoMapUnsafe();
@@ -140,7 +163,10 @@ export const flushNotesTelemetryAfterResponse = () => {
   waitUntil(notesRuntime.runPromise(flushTelemetry));
 };
 
+// Runs a server function as one unit of work: its own span and wide event
+// (`notes.server_fn`), and error reporting (there is no RPC boundary to do it).
 export const runWithNotes = <A, Err>(
+  name: string,
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, Err>
 ) =>
   notesRuntime
@@ -148,8 +174,13 @@ export const runWithNotes = <A, Err>(
       Effect.gen(function* withNotesRepo() {
         const repo = yield* NotesRepo;
 
-        // Server functions have no RPC boundary to report for them.
-        return yield* program(repo).pipe(Effect.withErrorReporting);
-      })
+        return yield* program(repo);
+      }).pipe(
+        withWideEvent("notes.server_fn", {
+          fields: { "server_fn.name": name },
+        }),
+        Effect.withErrorReporting,
+        Effect.withSpan(name)
+      )
     )
     .finally(flushNotesTelemetryAfterResponse);

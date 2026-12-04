@@ -4,7 +4,13 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { SyncNotificationSchema } from "@repo/domain/sync";
 import { continueTraceFrom } from "@repo/observability/tracing";
+import {
+  annotateWideEvent,
+  withWideEvent,
+} from "@repo/observability/wide-event";
 import { Effect, Schema } from "effect";
+
+import { withSyncEnvironment } from "./sync-environment";
 
 const encodeNotification = Schema.encodeEffect(
   Schema.fromJsonString(SyncNotificationSchema)
@@ -21,27 +27,33 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
 
     // Sockets are read at notify time, so nothing needs rehydrating after
     // hibernation.
-    const notifyClients = Effect.fn("SyncHub.notify")(function* notifyClients(
-      upTo: number
-    ) {
-      const message = yield* encodeNotification({ upTo });
-      const sockets = yield* state.getWebSockets();
+    const notifyClients = Effect.fn("SyncHub.notify")(
+      function* notifyClients(upTo: number) {
+        const message = yield* encodeNotification({ upTo });
+        const sockets = yield* state.getWebSockets();
 
-      yield* Effect.annotateCurrentSpan({
-        "sync.sockets": sockets.length,
-        "sync.up_to": upTo,
-      });
+        let failedSends = 0;
 
-      for (const socket of sockets) {
-        // A socket mid-close can throw on send; skip it, keep notifying the
-        // rest.
-        yield* socket
-          .send(message)
-          .pipe(
-            Effect.ignoreCause({ log: "Warn", message: "Sync send failed" })
-          );
-      }
-    }, Effect.orDie);
+        for (const socket of sockets) {
+          // A socket mid-close can throw on send: count it, keep notifying the
+          // rest. The broadcast's wide event carries the totals.
+          const sent = yield* Effect.exit(socket.send(message));
+
+          if (sent._tag === "Failure") {
+            failedSends += 1;
+          }
+        }
+
+        yield* annotateWideEvent({
+          "sync.failed_sends": failedSends,
+          "sync.sockets": sockets.length,
+          "sync.up_to": upTo,
+        });
+      },
+      Effect.orDie,
+      withWideEvent("sync.broadcast"),
+      withSyncEnvironment
+    );
 
     // `traceparent` links this call to the Sync Worker's request span.
     const notify = (upTo: number, traceparent?: string) =>
@@ -54,8 +66,16 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
         reason: string
       ) {
         const replyCode = reservedCloseCodes.has(code) ? normalClosure : code;
+
+        // The client's reason is free text: only the codes are recorded.
+        yield* annotateWideEvent({
+          "websocket.close_code": code,
+          "websocket.reply_code": replyCode,
+        });
         yield* socket.close(replyCode, reason).pipe(Effect.ignoreCause);
-      }
+      },
+      withWideEvent("sync.socket_close"),
+      withSyncEnvironment
     );
 
     return Effect.sync(() => ({

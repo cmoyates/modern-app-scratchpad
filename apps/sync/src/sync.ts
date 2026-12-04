@@ -6,14 +6,20 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { SyncNotificationSchema } from "@repo/domain/sync";
 import {
   postHogTelemetry,
+  serviceVersion,
   workerObservability,
 } from "@repo/observability/resources";
 import { currentTraceparent } from "@repo/observability/tracing";
+import {
+  annotateWideEvent,
+  withWideEvent,
+} from "@repo/observability/wide-event";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as ServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import { withSyncEnvironment } from "./sync-environment";
 import { SyncHub } from "./sync-hub";
 
 // Single shared hub until there is auth to shard by.
@@ -23,6 +29,7 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
   "Sync",
   Effect.gen(function* makeSyncProps() {
     return {
+      env: { SERVICE_VERSION: yield* serviceVersion },
       main: import.meta.url,
       // Workers Logs; PostHog export comes from `postHogTelemetry` below.
       observability: yield* workerObservability,
@@ -40,6 +47,11 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
       fetch: Effect.gen(function* handleRequest() {
         const request = yield* HttpServerRequest;
         const hub = hubs.getByName(hubName);
+
+        yield* annotateWideEvent({
+          "http.request.method": request.method,
+          "url.path": request.url,
+        });
 
         if (request.url.startsWith("/connect")) {
           return yield* hub.fetch(request);
@@ -62,7 +74,13 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
           Effect.succeed(
             HttpServerResponse.text("Invalid notification", { status: 400 })
           )
-        )
+        ),
+        Effect.tap((response) =>
+          annotateWideEvent({ "http.response.status_code": response.status })
+        ),
+        // One wide event per request, inside Alchemy's request span.
+        withWideEvent("sync.request"),
+        withSyncEnvironment
       ),
     };
   }).pipe(

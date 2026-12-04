@@ -91,3 +91,11 @@ export const postHogTelemetry = (serviceName: string) =>
       )
     )
   );
+
+// What's being deployed, as `service.version` on every wide event. Set by the
+// root `alchemy.run.ts` from git (it runs only at deploy, so `node:child_process`
+// stays out of Worker bundles); bound as `SERVICE_VERSION` on each Worker.
+export const serviceVersion = Config.String("SERVICE_VERSION").pipe(
+  Config.withDefault("unknown"),
+  Effect.orDie
+);

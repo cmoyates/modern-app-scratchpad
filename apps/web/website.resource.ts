@@ -3,6 +3,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Database } from "@repo/db/resources";
 import {
   postHogProjectToken,
+  serviceVersion,
   workerObservability,
 } from "@repo/observability/resources";
 import Sync from "@repo/sync";
@@ -24,7 +25,12 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
     return {
       // Paths are resolved from the repo root, where `alchemy.run.ts` runs.
       rootDir: "apps/web",
-      env: { DB: Database, SYNC: Sync, ...postHogEnv },
+      env: {
+        DB: Database,
+        SERVICE_VERSION: yield* serviceVersion,
+        SYNC: Sync,
+        ...postHogEnv,
+      },
       observability: yield* workerObservability,
       // Rebuild when the workspace packages this app bundles change.
       memo: {

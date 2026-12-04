@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { NotesRpc, notesRpcPath } from "@repo/contracts/notes-rpc";
 import { makeTestNotesRepo } from "@repo/db/testing";
-import { Effect, ErrorReporter, Layer } from "effect";
+import { Effect, ErrorReporter, Layer, Logger } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import type { RpcClientError, RpcGroup } from "effect/rpc";
@@ -37,6 +37,15 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
     ),
   ]);
 
+  // Every log line the handler writes, as Effect's structured records.
+  const logged: ReturnType<typeof Logger.formatStructured.log>[] = [];
+
+  const RecordingLogger = Logger.layer([
+    Logger.make((logOptions) => {
+      logged.push(Logger.formatStructured.log(logOptions));
+    }),
+  ]);
+
   const RecordingNotifier = Layer.succeed(SyncNotifier, {
     notify: (upTo) => Effect.sync(() => notified.push(upTo)),
   });
@@ -45,7 +54,8 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
     Layer.mergeAll(
       makeTestNotesRepo(options),
       RecordingNotifier,
-      RecordingReporter
+      RecordingReporter,
+      RecordingLogger
     )
   );
 
@@ -74,12 +84,12 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
       )
     );
 
-  return { notified, reported, run };
+  return { logged, notified, reported, run };
 };
 
 describe("NotesRpc handler", () => {
   test("writes answer with their seq and notify sync clients", async () => {
-    const { notified, run } = makeHarness();
+    const { logged, notified, run } = makeHarness();
 
     const [created, updated, snapshot] = await run((client) =>
       Effect.all([
@@ -94,10 +104,35 @@ describe("NotesRpc handler", () => {
     expect(snapshot.upTo).toBe(2);
     expect(snapshot.notes.map((note) => note.id)).toEqual([noteId]);
     expect(notified).toEqual([1, 2]);
+    // One wide event per call, with business context and no note content.
+    expect(logged.map(({ message }) => message)).toEqual([
+      "notes.rpc",
+      "notes.rpc",
+      "notes.rpc",
+    ]);
+    expect(logged[0]).toMatchObject({
+      annotations: {
+        "note.id": noteId,
+        outcome: "success",
+        "rpc.method": "create",
+        "sync.seq": 1,
+      },
+      level: "INFO",
+    });
+    expect(logged[1]?.annotations).toMatchObject({
+      "note.done": true,
+      "update.title": false,
+    });
+    expect(logged[2]?.annotations).toMatchObject({
+      "notes.count": 1,
+      "rpc.method": "snapshot",
+      "sync.up_to": 2,
+    });
+    expect(JSON.stringify(logged)).not.toContain("First");
   });
 
   test("a missing note fails with NoteNotFoundError, not reported as an error", async () => {
-    const { notified, reported, run } = makeHarness();
+    const { logged, notified, reported, run } = makeHarness();
 
     const failure = await run((client) =>
       client.update({ id: noteId, title: "Nope" }).pipe(Effect.flip)
@@ -106,13 +141,29 @@ describe("NotesRpc handler", () => {
     expect(failure).toMatchObject({ _tag: "NoteNotFoundError", id: noteId });
     expect(notified).toEqual([]);
     expect(reported).toEqual([]);
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({
+      annotations: { "error.type": "NoteNotFoundError", outcome: "failure" },
+      level: "INFO",
+    });
   });
 
   test("a store failure reaches clients as NotesUnavailableError, without its cause, and is reported once", async () => {
-    const { reported, run } = makeHarness({ migrate: false });
+    const { logged, reported, run } = makeHarness({ migrate: false });
     const failure = await run((client) => client.snapshot().pipe(Effect.flip));
     expect(failure).toMatchObject({ _tag: "NotesUnavailableError" });
     expect(failure).not.toHaveProperty("cause");
     expect(reported).toEqual(["NotesRepoError: Notes store failed"]);
+    // The cause is on the call's one event, not a separate line.
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({
+      annotations: {
+        "error.cause.type": "effect/sql/SqlError",
+        "error.type": "NotesUnavailableError",
+        outcome: "failure",
+        "rpc.method": "snapshot",
+      },
+      level: "ERROR",
+    });
   });
 });
