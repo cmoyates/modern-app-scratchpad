@@ -8,6 +8,7 @@ import type {
 import { AssessmentNotFoundError } from "@repo/domain/errors/assessment-not-found-error";
 import { AttemptNotFoundError } from "@repo/domain/errors/attempt-not-found-error";
 import { AttemptTransitionRejectedError } from "@repo/domain/errors/attempt-transition-rejected-error";
+import { SubjectArchivedError } from "@repo/domain/errors/subject-archived-error";
 import { SubjectNotFoundError } from "@repo/domain/errors/subject-not-found-error";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -56,6 +57,8 @@ const TransitionRequestSchema = Schema.Struct({
 
 const FoundSchema = Schema.Struct({ found: Schema.Int });
 
+const SubjectStateSchema = Schema.Struct({ archived: Schema.Int });
+
 type AttemptMoveError =
   | AttemptsRepoError
   | AttemptNotFoundError
@@ -73,13 +76,17 @@ export class AttemptsRepo extends Context.Service<
       ownerId: string,
       id: string
     ) => Effect.Effect<Attempt, AttemptsRepoError | AttemptNotFoundError>;
-    // Pins the subject (one of the owner's) and an existing version.
+    // Pins the subject (one of the owner's, not archived) and an existing
+    // version.
     readonly create: (
       ownerId: string,
       input: CreateAttemptInput
     ) => Effect.Effect<
       Attempt,
-      AttemptsRepoError | SubjectNotFoundError | AssessmentNotFoundError
+      | AttemptsRepoError
+      | SubjectNotFoundError
+      | SubjectArchivedError
+      | AssessmentNotFoundError
     >;
     // created → discarded: dropped before it ever started.
     readonly cancel: (
@@ -131,11 +138,11 @@ export class AttemptsRepo extends Context.Service<
         `,
       });
 
-      const countOwnedSubject = SqlSchema.findOne({
+      const findOwnedSubject = SqlSchema.findOneOption({
         Request: OwnedSubjectSchema,
-        Result: FoundSchema,
+        Result: SubjectStateSchema,
         execute: ({ ownerId, subjectId }) => sql`
-          SELECT COUNT(*) AS found FROM subjects
+          SELECT archived_at IS NOT NULL AS archived FROM subjects
           WHERE id = ${subjectId} AND owner_id = ${ownerId}
         `,
       });
@@ -235,13 +242,18 @@ export class AttemptsRepo extends Context.Service<
         ownerId: string,
         input: CreateAttemptInput
       ) {
-        const subject = yield* countOwnedSubject({
+        const subject = yield* findOwnedSubject({
           ownerId,
           subjectId: input.subjectId,
         }).pipe(Effect.mapError(toAttemptsRepoError));
 
-        if (subject.found === 0) {
+        if (Option.isNone(subject)) {
           return yield* new SubjectNotFoundError({ id: input.subjectId });
+        }
+
+        // Archived means inactive: restore it before a new attempt.
+        if (subject.value.archived === 1) {
+          return yield* new SubjectArchivedError({ id: input.subjectId });
         }
 
         const version = yield* countVersion({

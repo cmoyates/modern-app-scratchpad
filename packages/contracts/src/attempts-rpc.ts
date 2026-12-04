@@ -13,6 +13,7 @@ import { AssessmentNotFoundError } from "@repo/domain/errors/assessment-not-foun
 import { AttemptNotFoundError } from "@repo/domain/errors/attempt-not-found-error";
 import { AttemptTransitionRejectedError } from "@repo/domain/errors/attempt-transition-rejected-error";
 import { AttemptsUnavailableError } from "@repo/domain/errors/attempts-unavailable-error";
+import { SubjectArchivedError } from "@repo/domain/errors/subject-archived-error";
 import { SubjectNotFoundError } from "@repo/domain/errors/subject-not-found-error";
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
@@ -37,10 +38,12 @@ export class AttemptsRpc extends RpcGroup.make(
     payload: AttemptIdInputSchema,
     success: AttemptSchema,
   }),
-  // Pins one of the assessor's subjects and an existing version.
+  // Pins one of the assessor's subjects (not archived: restore it first)
+  // and an existing version.
   Rpc.make("createAttempt", {
     error: Schema.Union([
       SubjectNotFoundError,
+      SubjectArchivedError,
       AssessmentNotFoundError,
       AttemptsUnavailableError,
     ]),

@@ -203,6 +203,31 @@ describe("AttemptsRepo", () => {
     ]);
   });
 
+  test("an archived subject can't get a new attempt; its old ones stay readable", async () => {
+    const outcome = await runWithRepos(({ attempts, sql, subjectId }) =>
+      Effect.gen(function* archiveSubject() {
+        const earlier = yield* attempts.create(alice, { ...sample, subjectId });
+
+        yield* sql`UPDATE subjects SET archived_at = '2026-12-04T00:00:00.000Z' WHERE id = ${subjectId}`;
+
+        const refused = yield* attempts
+          .create(alice, { ...sample, subjectId })
+          .pipe(Effect.flip);
+
+        return {
+          listed: (yield* attempts.list(alice, subjectId)).map(({ id }) => id),
+          refused: refused._tag,
+          stillReadable:
+            (yield* attempts.get(alice, earlier.id)).id === earlier.id,
+        };
+      })
+    );
+
+    expect(outcome.refused).toBe("SubjectArchivedError");
+    expect(outcome.listed).toHaveLength(1);
+    expect(outcome.stillReadable).toBe(true);
+  });
+
   test("cancel discards an attempt that never started", async () => {
     const cancelled = await runWithRepos(({ attempts, subjectId }) =>
       Effect.flatMap(

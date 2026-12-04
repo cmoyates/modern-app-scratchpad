@@ -420,6 +420,31 @@ describe("AttemptsRpc handler", () => {
     });
   });
 
+  test("an archived subject must be restored before a new attempt", async () => {
+    const { reported, runAs } = makeHarness();
+
+    const outcome = await runAs("session=alice", (client) =>
+      Effect.gen(function* archiveThenRestore() {
+        const subject = yield* client.createSubject({ displayName: "Sam" });
+        const input = { ...pinned, subjectId: subject.id };
+
+        yield* client.archiveSubject({ id: subject.id });
+        const refused = yield* client.createAttempt(input).pipe(Effect.flip);
+
+        yield* client.restoreSubject({ id: subject.id });
+        const created = yield* client.createAttempt(input);
+
+        return { created: created.status, refused: refused._tag };
+      })
+    );
+
+    expect(outcome).toEqual({
+      created: "created",
+      refused: "SubjectArchivedError",
+    });
+    expect(reported).toEqual([]);
+  });
+
   test("an unknown version can't be pinned", async () => {
     const { runAs } = makeHarness();
 

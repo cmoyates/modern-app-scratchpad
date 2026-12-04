@@ -25,6 +25,7 @@ const expectedErrors = [
   "AssessmentNotFoundError",
   "AttemptNotFoundError",
   "AttemptTransitionRejectedError",
+  "SubjectArchivedError",
 ];
 
 export const makeAssessorRpcHandler = <E>(
