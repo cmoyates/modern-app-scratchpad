@@ -98,6 +98,6 @@ Epic #15.
 | Spikes | #20 session transport, #21 RealtimeKit, #23 mobile feasibility |
 | Slice 1 (#16) | #25 geometry → #26 state machine (← #18) → #27 stimuli → #28 coordinator (← #19, #20, #26, #27) → #29 lifecycle + authz (← #17, #28) → #30 web UI (← #25, #29) → #31 RealtimeKit credentials (← #21, #29) → #32 web media (← #30, #31) |
 | Slice 2 | #22 mobile (decomposed after #23) |
-| Later | #24 production readiness |
+| Later | #24 production readiness, #33 retire notes (← #28, #30) |
 
 Brief section 17 slice bullets → issues: two authorized participants #29; distinct roles #26, #29; predefined assessment #27; presenter progression #26, #28, #30; direct taps by either #25, #30; real-time sync #28, #30; server hit testing and scoring #25, #28; durable responses #19, #28; disconnect and recovery #20, #28, #30; audio/video tiles #31, #32.
