@@ -47,18 +47,18 @@ Reused as patterns from notes: the scoped socket `Stream`, `Schedule` backoff wi
    | **Completed**: the presenter advances past the last question (a tap on it doesn't count, so the answer stays replaceable) | responses + scores, `completed` |
    | **Save and exit**: the presenter chooses it, with a confirm step | responses so far + scores, `incomplete` |
    | **Exit without saving**: the presenter chooses it, with a confirm step | status `discarded` only |
-   | **Timed out**: the resume window or the absolute cap ran out | as save and exit, `incomplete` (assumed safe default; user can veto) |
+   | **Timed out**: the resume window or the absolute cap ran out | as save and exit, `incomplete` (user decision) |
 
 6. **Finalize**: one idempotent D1 batch. After D1 confirms, the DO records the outcome, rejects all commands, invalidates guest access, releases sockets, cancels alarms and clears its storage.
 
 Recovery and stale access:
 
 - **Network blips**: clients reconnect automatically.
-- **Resume window**: 60 minutes, starting when the **last** participant disconnects and cancelled on reconnect.
+- **Resume window**: 10 minutes (user decision), starting when the **last** participant disconnects and cancelled on reconnect.
   - The assessor resumes from the attempt.
   - The viewer rejoins **only from the same browser**, which is defined by its stored guest credential. A different browser needs a new link from the presenter, which revokes the old seat.
 - **Absolute cap**: 4 hours. Both numbers are named constants.
-- **Where the numbers come from**: video-room defaults, not an assessment standard. Twilio closes an empty room after 5 minutes by default (60 maximum) and caps a participant at 4 hours; LiveKit examples use a 300 s grace. 60 minutes was picked because a hibernating session costs almost nothing.
+- **Where the numbers come from**: video-room defaults, not an assessment standard. Twilio closes an empty room after 5 minutes by default (60 maximum) and caps a participant at 4 hours; LiveKit examples use a 300 s grace. The user chose 10 minutes.
 - Alarms drive the window and the cap. No shutdown callback is relied on.
 - Stale links and commands are refused by both the DO and the attempt status.
 
@@ -120,7 +120,7 @@ Retained:
   - the presenter controls progression and can go back to an earlier question;
   - no manual scoring in slice 1;
   - selection feedback: faint region borders (~5% grey), with the selected region turning green on both screens. Green means selected, not correct. **The user kept this over the revision's "invisible regions"** (2026-12-04). The viewer gets region geometry and the selection, never correctness or scores. Every tappable option needs a region, so the borders can't reveal the answer (#27).
-- **Endings and resume** (2026-12-04): four terminal endings, a 60-minute resume window and a 4-hour cap, as described under "Live session lifecycle" (#40).
+- **Endings and resume** (2026-12-04): four terminal endings, a 10-minute resume window and a 4-hour cap, as described under "Live session lifecycle" (#40).
 - **Assessment library**: global, seeded and read-only (#27, #36); per assessor only if this becomes a product.
 - **Web only** (2026-12-04): no native assessor or desktop app. #22 and #23 are deferred (label `deferred`). The viewer still has to work in phone browsers.
 - **DO-first persistence (#19, revised)**: DO SQLite is the live authority; "accepted" means committed there; events are append-only with stable ids; commands are idempotent.
@@ -136,10 +136,7 @@ Superseded:
 
 **The RealtimeKit app exists and is unused.** `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`) was created by `infra/realtimekit.run.ts` (stage `shared`). It can't be deleted and costs nothing unless it's used. It stays only in case #21 picks RealtimeKit; otherwise the stack file can go, but the app will remain on the account.
 
-## Open questions (user)
-
-- **Timeout default**: a session nobody ends explicitly is saved as `incomplete`. This is assumed, because discarding is irreversible; the user can veto it.
-
+## Open questions (user)  None right now.
 ## Sequence
 
 Two slices run in parallel, alongside the spikes:
