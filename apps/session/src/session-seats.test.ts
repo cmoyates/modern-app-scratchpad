@@ -15,7 +15,7 @@ const activation = async <A>(
   database: Database,
   program: (seats: SessionSeats["Service"]) => Effect.Effect<A>
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.service(SessionSeats).pipe(
       Effect.flatMap(program),
       Effect.provide(

@@ -8,7 +8,7 @@ import { makeTestNotesRepo } from "./testing";
 const runWithRepo = async <A, E>(
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, E>
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.gen(function* withNotesRepo() {
       const repo = yield* NotesRepo;
 

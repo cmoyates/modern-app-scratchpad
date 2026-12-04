@@ -10,7 +10,7 @@ export const Route = createFileRoute("/api/stimuli/$assetId")({
   server: {
     handlers: {
       GET: async ({ params, request }) =>
-        runWithLiveServices(stimulusResponse(request, params.assetId)),
+        await runWithLiveServices(stimulusResponse(request, params.assetId)),
     },
   },
 });

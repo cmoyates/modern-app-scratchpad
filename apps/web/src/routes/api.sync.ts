@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/sync")({
           return new Response("Expected a WebSocket upgrade", { status: 426 });
         }
 
-        return env.SYNC.fetch(new Request(syncConnectUrl, request));
+        return await env.SYNC.fetch(new Request(syncConnectUrl, request));
       },
     },
   },

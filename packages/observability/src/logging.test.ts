@@ -13,7 +13,7 @@ const loggedRecords = () =>
   consoleLogSpy.mock.calls.map(([line]) => JSON.parse(String(line)));
 
 const logOnce = async <A, E>(effect: Effect.Effect<A, E>) =>
-  effect.pipe(
+  await effect.pipe(
     Effect.provide(Logger.layer([consoleJsonWithTrace])),
     Effect.runPromise
   );

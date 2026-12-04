@@ -53,7 +53,7 @@ const makeHarness = (options?: { readonly storeDown?: boolean }) => {
       E,
       StimulusUrls | StimulusStore | TestClock.TestClock
     >
-  ) => Effect.runPromise(program.pipe(Effect.provide(services)));
+  ) => await Effect.runPromise(program.pipe(Effect.provide(services)));
 
   return { logged, run };
 };

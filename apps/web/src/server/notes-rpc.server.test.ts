@@ -22,7 +22,9 @@ type NotesRpcClient = RpcClient.RpcClient<
 const disposers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-  await Promise.all(disposers.splice(0).map(async (dispose) => dispose()));
+  await Promise.all(
+    disposers.splice(0).map(async (dispose) => await dispose())
+  );
 });
 
 // A typed client whose requests go straight to the web handler.
@@ -63,7 +65,7 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
 
   const fetchFromHandler: typeof fetch = Object.assign(
     async (input: RequestInfo | URL, init?: RequestInit) =>
-      handler(new Request(input, init)),
+      await handler(new Request(input, init)),
     { preconnect: fetch.preconnect }
   );
 
@@ -74,7 +76,7 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
   const run = async <A, E>(
     program: (client: NotesRpcClient) => Effect.Effect<A, E>
   ) =>
-    Effect.runPromise(
+    await Effect.runPromise(
       Effect.scoped(
         Effect.flatMap(RpcClient.make(NotesRpc), program).pipe(
           Effect.provide(ClientTransport),

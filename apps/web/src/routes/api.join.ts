@@ -31,16 +31,17 @@ const decodeRefused = Schema.decodeUnknownOption(RedeemRefusedResponseSchema);
 const joinResponse = Effect.fn("api.join")(function* forwardJoin(
   request: Request
 ) {
-  const response = yield* Effect.promise(async () =>
-    env.SESSION.fetch(new Request(redeemUrl, request))
+  const response = yield* Effect.promise(
+    async () => await env.SESSION.fetch(new Request(redeemUrl, request))
   );
 
   // A copy: the original goes to the browser unread.
-  const body = yield* Effect.promise(async () =>
-    response
-      .clone()
-      .json()
-      .catch(() => null)
+  const body = yield* Effect.promise(
+    async () =>
+      await response
+        .clone()
+        .json()
+        .catch(() => null)
   );
 
   yield* annotateWideEvent({
@@ -56,7 +57,8 @@ const joinResponse = Effect.fn("api.join")(function* forwardJoin(
 export const Route = createFileRoute("/api/join")({
   server: {
     handlers: {
-      POST: async ({ request }) => runWithLiveServices(joinResponse(request)),
+      POST: async ({ request }) =>
+        await runWithLiveServices(joinResponse(request)),
     },
   },
 });

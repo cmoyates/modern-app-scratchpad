@@ -12,7 +12,7 @@ const runWithRepo = async <A, E>(
   program: (repo: SubjectsRepo["Service"]) => Effect.Effect<A, E>,
   options?: { readonly migrate?: boolean }
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.gen(function* withSubjectsRepo() {
       const repo = yield* SubjectsRepo;
 

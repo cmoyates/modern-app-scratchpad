@@ -154,7 +154,7 @@ const ViewerLink = ({
             value={link}
           />
           <Button
-            onClick={async () => navigator.clipboard.writeText(link)}
+            onClick={async () => await navigator.clipboard.writeText(link)}
             variant="secondary"
           >
             Copy

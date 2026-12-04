@@ -40,7 +40,7 @@ const callNotes = async <A, E>(
   call: (client: NotesClient["Service"]) => Effect.Effect<A, E>,
   signal?: AbortSignal
 ) =>
-  notesClientRuntime.runPromise(
+  await notesClientRuntime.runPromise(
     Effect.gen(function* callNotesClient() {
       return yield* call(yield* NotesClient);
     }),
@@ -48,18 +48,18 @@ const callNotes = async <A, E>(
   );
 
 export const getNotesSnapshot = async (signal?: AbortSignal) =>
-  callNotes((client) => client.snapshot(), signal);
+  await callNotes((client) => client.snapshot(), signal);
 
 export const getChangesSince = async (
   input: ChangesSinceInput,
   signal?: AbortSignal
-) => callNotes((client) => client.changesSince(input), signal);
+) => await callNotes((client) => client.changesSince(input), signal);
 
 export const createNote = async (input: CreateNoteInput) =>
-  callNotes((client) => client.create(input));
+  await callNotes((client) => client.create(input));
 
 export const updateNote = async (input: UpdateNoteInput) =>
-  callNotes((client) => client.update(input));
+  await callNotes((client) => client.update(input));
 
 export const deleteNote = async (input: DeleteNoteInput) =>
-  callNotes((client) => client.remove(input));
+  await callNotes((client) => client.remove(input));

@@ -14,7 +14,7 @@ const withCredentials = async <A>(
   program: (credentials: SessionCredentials["Service"]) => Effect.Effect<A>,
   secret = "test-secret"
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.service(SessionCredentials).pipe(
       Effect.flatMap(program),
       Effect.provide(SessionCredentials.layer(Redacted.make(secret)))

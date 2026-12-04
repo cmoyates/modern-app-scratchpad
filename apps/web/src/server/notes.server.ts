@@ -87,7 +87,7 @@ const notifySync = Effect.fn("notifySync")(
     const response = yield* Effect.tryPromise({
       catch: (cause) => new SyncNotifyError({ cause }),
       try: async () =>
-        env.SYNC.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
+        await env.SYNC.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
     });
 
     yield* annotateWideEvent({ "http.response.status_code": response.status });
@@ -138,7 +138,7 @@ const lookUpCurrentUser = Effect.fn("AuthSessions.currentUser")(
           throw new Error(`Auth get-session answered ${response.status}`);
         }
 
-        return response.text();
+        return await response.text();
       },
     });
 
@@ -185,7 +185,7 @@ const postToSession = Effect.fnUntraced(function* postToSession(
   return yield* Effect.tryPromise({
     catch: (cause) => new SessionControlError({ cause }),
     try: async () =>
-      env.SESSION.fetch(`https://session${path}`, {
+      await env.SESSION.fetch(`https://session${path}`, {
         body,
         headers,
         method: "POST",
@@ -201,7 +201,7 @@ const decodeOk = <A>(
   response.ok
     ? Effect.tryPromise({
         catch: (cause) => new SessionControlError({ cause }),
-        try: async () => response.text(),
+        try: async () => await response.text(),
       }).pipe(
         Effect.flatMap(decode),
         Effect.mapError((cause) => new SessionControlError({ cause }))
@@ -314,7 +314,7 @@ const StimulusStoreLive = Layer.succeed(StimulusStore, {
   get: (assetId: string) =>
     Effect.tryPromise({
       catch: (cause) => new StimulusStoreError({ cause }),
-      try: async () => env.STIMULI.get(stimulusObjectKey(assetId)),
+      try: async () => await env.STIMULI.get(stimulusObjectKey(assetId)),
     }).pipe(
       Effect.map((object) =>
         Option.fromNullishOr(object).pipe(
@@ -379,13 +379,16 @@ export const runWithLiveServices = async <A, Err>(
     | SubjectsRepo
     | SyncNotifier
   >
-) => notesRuntime.runPromise(program).finally(flushNotesTelemetryAfterResponse);
+) =>
+  await notesRuntime
+    .runPromise(program)
+    .finally(flushNotesTelemetryAfterResponse);
 
 export const runWithNotes = async <A, Err>(
   name: string,
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, Err>
 ) =>
-  runWithLiveServices(
+  await runWithLiveServices(
     Effect.gen(function* withNotesRepo() {
       const repo = yield* NotesRepo;
 

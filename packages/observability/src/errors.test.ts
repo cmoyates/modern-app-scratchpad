@@ -30,7 +30,7 @@ const receiver = Bun.serve({
   port: 0,
 });
 
-afterAll(async () => receiver.stop(true));
+afterAll(async () => await receiver.stop(true));
 
 beforeEach(() => {
   capturedEvents.length = 0;
@@ -42,7 +42,7 @@ const keepPending = (send: Promise<unknown>) => {
 };
 
 // Every send the reporter handed to `waitUntil`, as the Worker would await them.
-const settlePendingSends = async () => Promise.all(pendingSends);
+const settlePendingSends = async () => await Promise.all(pendingSends);
 
 class StoreBroke extends Data.TaggedError("StoreBroke")<{
   readonly reason: string;

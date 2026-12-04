@@ -45,7 +45,9 @@ const users = new Map<string, SignedInUser>([
 const disposers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-  await Promise.all(disposers.splice(0).map(async (dispose) => dispose()));
+  await Promise.all(
+    disposers.splice(0).map(async (dispose) => await dispose())
+  );
 });
 
 const makeHarness = (options?: {
@@ -136,7 +138,7 @@ const makeHarness = (options?: {
           headers.set("cookie", cookie);
         }
 
-        return handler(new Request(input, { ...init, headers }));
+        return await handler(new Request(input, { ...init, headers }));
       },
       { preconnect: fetch.preconnect }
     );
@@ -145,7 +147,7 @@ const makeHarness = (options?: {
       url: `${origin}${assessorRpcPath}`,
     }).pipe(Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]));
 
-    return Effect.runPromise(
+    return await Effect.runPromise(
       Effect.scoped(
         Effect.flatMap(RpcClient.make(AssessorRpc), program).pipe(
           Effect.provide(ClientTransport),
@@ -405,7 +407,7 @@ describe("AttemptsRpc handler", () => {
   const aliceWithAttempt = async (
     runAs: ReturnType<typeof makeHarness>["runAs"]
   ) =>
-    runAs("session=alice", (client) =>
+    await runAs("session=alice", (client) =>
       Effect.gen(function* createSubjectAndAttempt() {
         const subject = yield* client.createSubject({ displayName: "Sam" });
 

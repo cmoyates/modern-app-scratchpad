@@ -25,7 +25,7 @@ const runUnit = async <A, E>(
   work: Effect.Effect<A, E>,
   expectedErrors: readonly string[] = []
 ) =>
-  work.pipe(
+  await work.pipe(
     withWideEvent("test.unit", {
       expectedErrors,
       fields: { "rpc.method": "update" },

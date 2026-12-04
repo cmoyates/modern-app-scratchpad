@@ -18,7 +18,7 @@ const runWithRepos = async <A, E>(
     readonly subjectId: string;
   }) => Effect.Effect<A, E>
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.gen(function* withRepos() {
       const attempts = yield* AttemptsRepo;
       const subjects = yield* SubjectsRepo;

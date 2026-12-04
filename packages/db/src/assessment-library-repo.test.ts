@@ -20,7 +20,7 @@ const runWithRepo = async <A, E>(
   ) => Effect.Effect<A, E>,
   options?: { readonly migrate?: boolean }
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.gen(function* withLibraryRepo() {
       const repo = yield* AssessmentLibraryRepo;
       const sql = yield* SqlClient.SqlClient;

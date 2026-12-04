@@ -39,7 +39,7 @@ export const Route = createFileRoute("/api/me")({
   server: {
     handlers: {
       GET: async ({ request }) =>
-        runWithLiveServices(currentUserResponse(request)),
+        await runWithLiveServices(currentUserResponse(request)),
     },
   },
 });

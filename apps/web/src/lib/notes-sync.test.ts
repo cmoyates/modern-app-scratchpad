@@ -204,7 +204,7 @@ const startRun = (server: FakeServer) =>
   });
 
 const runTest = async <A, E>(effect: Effect.Effect<A, E>) =>
-  Effect.runPromise(effect.pipe(Effect.provide(TestClock.layer())));
+  await Effect.runPromise(effect.pipe(Effect.provide(TestClock.layer())));
 
 const lastSocket = (server: FakeServer) => {
   const socket = server.sockets.at(-1);
@@ -218,7 +218,7 @@ const lastSocket = (server: FakeServer) => {
 
 describe("notes sync run", () => {
   test("opens the socket before asking for the snapshot", async () =>
-    runTest(
+    await runTest(
       Effect.gen(function* socketFirst() {
         const server = makeServer();
         const { fiber, outcome } = yield* startRun(server);
@@ -229,7 +229,7 @@ describe("notes sync run", () => {
     ));
 
   test("reconnect delays grow, and reset once a connection was stable", async () =>
-    runTest(
+    await runTest(
       Effect.gen(function* reconnectBackoff() {
         const server = makeServer();
         const { fiber } = yield* startRun(server);
@@ -261,7 +261,7 @@ describe("notes sync run", () => {
     ));
 
   test("a reconnect pulls what was missed while closed", async () =>
-    runTest(
+    await runTest(
       Effect.gen(function* reconnectCatchUp() {
         const server = makeServer();
         const { fiber } = yield* startRun(server);
@@ -276,7 +276,7 @@ describe("notes sync run", () => {
     ));
 
   test("stopping closes the socket, removes listeners, ends waits, and never reconnects", async () =>
-    runTest(
+    await runTest(
       Effect.gen(function* stopCleanup() {
         const server = makeServer();
         const { fiber, sync } = yield* startRun(server);
@@ -301,7 +301,7 @@ describe("notes sync run", () => {
     ));
 
   test("a failing snapshot is retried, then given up after four attempts", async () =>
-    runTest(
+    await runTest(
       Effect.gen(function* snapshotGiveUp() {
         const server = makeServer();
         server.snapshotFailures = 10;
@@ -318,7 +318,7 @@ describe("notes sync run", () => {
     ));
 
   test("requests during a pull coalesce into one more round", async () =>
-    runTest(
+    await runTest(
       Effect.gen(function* coalescing() {
         const server = makeServer();
         const { fiber } = yield* startRun(server);
@@ -341,7 +341,7 @@ describe("notes sync run", () => {
     ));
 
   test("a write's ack doesn't wait out a failed pull's backoff", async () =>
-    runTest(
+    await runTest(
       Effect.gen(function* ackCutsBackoff() {
         const server = makeServer();
         const { fiber, outcome, sync } = yield* startRun(server);

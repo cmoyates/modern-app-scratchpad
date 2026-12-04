@@ -76,8 +76,8 @@ const signedTokens = <
   const sign = Effect.fnUntraced(function* sign(claims: S["Type"]) {
     const payload = Base64Url.encode(encoder.encode(encodeClaims(claims)));
 
-    const signature = yield* Effect.promise(async () =>
-      crypto.subtle.sign("HMAC", key, signedInput(payload))
+    const signature = yield* Effect.promise(
+      async () => await crypto.subtle.sign("HMAC", key, signedInput(payload))
     );
 
     return `${payload}.${Base64Url.encode(new Uint8Array(signature))}`;
@@ -99,13 +99,14 @@ const signedTokens = <
     }
 
     // WebCrypto compares in constant time.
-    const valid = yield* Effect.promise(async () =>
-      crypto.subtle.verify(
-        "HMAC",
-        key,
-        new Uint8Array(signatureBytes.success),
-        signedInput(payload)
-      )
+    const valid = yield* Effect.promise(
+      async () =>
+        await crypto.subtle.verify(
+          "HMAC",
+          key,
+          new Uint8Array(signatureBytes.success),
+          signedInput(payload)
+        )
     );
 
     if (!valid) {
@@ -144,14 +145,15 @@ export class SessionCredentials extends Context.Service<
     Layer.effect(
       SessionCredentials,
       Effect.gen(function* makeSessionCredentials() {
-        const key = yield* Effect.promise(async () =>
-          crypto.subtle.importKey(
-            "raw",
-            encoder.encode(Redacted.value(secret)),
-            { hash: "SHA-256", name: "HMAC" },
-            false,
-            ["sign", "verify"]
-          )
+        const key = yield* Effect.promise(
+          async () =>
+            await crypto.subtle.importKey(
+              "raw",
+              encoder.encode(Redacted.value(secret)),
+              { hash: "SHA-256", name: "HMAC" },
+              false,
+              ["sign", "verify"]
+            )
         );
 
         const credentials = signedTokens(
@@ -209,8 +211,9 @@ export class SessionCredentials extends Context.Service<
 // The stored form of an invitation: its SHA-256, hex. The session object
 // keeps only this, so its storage never holds a usable link.
 export const invitationHash = (invitation: string) =>
-  Effect.promise(async () =>
-    crypto.subtle.digest("SHA-256", encoder.encode(invitation))
+  Effect.promise(
+    async () =>
+      await crypto.subtle.digest("SHA-256", encoder.encode(invitation))
   ).pipe(Effect.map((digest) => Hex.encode(new Uint8Array(digest))));
 
 // The offered subprotocols: `session.v1` and the credential.

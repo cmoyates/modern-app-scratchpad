@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/session/$sessionId")({
         // The host is a placeholder: a service binding ignores it.
         const connectUrl = `https://session/sessions/${encodeURIComponent(params.sessionId)}/connect`;
 
-        return env.SESSION.fetch(new Request(connectUrl, request));
+        return await env.SESSION.fetch(new Request(connectUrl, request));
       },
     },
   },

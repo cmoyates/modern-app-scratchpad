@@ -66,7 +66,7 @@ const postHog = async () => {
 
   loadedPostHog ??= loadPostHog();
 
-  return loadedPostHog;
+  return await loadedPostHog;
 };
 
 // Called once the app runs in the browser.
