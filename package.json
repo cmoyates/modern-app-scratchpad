@@ -30,7 +30,7 @@
     "destroy": "alchemy destroy",
     "build": "turbo run build",
     "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck && tsc -p tsconfig.json",
+    "typecheck": "turbo run typecheck && bun check --no-script -p tsconfig.json",
     "check": "ultracite check",
     "fix": "ultracite fix",
     "test": "turbo run test"

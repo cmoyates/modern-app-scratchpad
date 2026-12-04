@@ -17,6 +17,7 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 - `packages/design-tokens`: Radix-based raw tokens + semantic variables for both apps. Edit `src/*.ts`, then `bun run generate` rewrites `tokens.css` (a test fails if it's stale). Subpaths: `/tokens`, `/variables`, `/theme` (resolved values for mobile), `/tokens.css` (web).
 - `packages/db`: Effect services/layers for data access (written against generic `SqlClient`, using `effect/sql` `SqlSchema` helpers; no ORM), D1 resource + SQL migrations. `@repo/db/testing`: `NotesRepo` on migrated SQLite for any package's tests. `/stimulus-url-secret`: the `StimulusUrlSecret` resource, in its own runtime-safe module because the Session Worker's entry is its resource and bundles what it imports.
 - Tests: `bun run test` (`bun test` per package). Tests run the real migrations on SQLite via `@effect/sql-sqlite-bun`.
+- Types: `bun run typecheck` (`bun check --no-script -p tsconfig.json` per package: Bun's built-in checker, same errors as `tsc`, multi-threaded). Don't call `tsc` in scripts. `--no-script` because the root `check` script is Ultracite.
 - Shared versions (Effect, Alchemy, workers types) are pinned once in the root `workspaces.catalog`; packages use `"catalog:"`.
 - CI (`.github/workflows/check.yml`): `bun run check`, `typecheck`, `test` on PRs and `main`.
 
