@@ -30,6 +30,11 @@ export default defineConfig({
   rules: {
     // This repo keeps short "why" comments (invariants, trade-offs, gotchas).
     "landmines-style/no-comments": "off",
+    // Effect generators end failure paths with `return yield* error`
+    // (`effecttsgo/missing-return-yield-star`) and success paths with no
+    // value; `unicorn/no-useless-undefined` forbids `return undefined`. The
+    // three can't all hold, and this one guards least.
+    "typescript/consistent-return": "off",
     // Off by default upstream; on here: ambient I/O, clocks and randomness
     // inside Effect code bypass its services (and TestClock), and an
     // unstated `concurrency` hides whether work is meant to run in sequence.

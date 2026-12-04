@@ -141,7 +141,7 @@ export class SessionCredentials extends Context.Service<
     ) => Effect.Effect<Option.Option<InvitationClaims>>;
   }
 >()("@repo/session/SessionCredentials") {
-  static readonly layer = (secret: Redacted.Redacted<string>) =>
+  static readonly layer = (secret: Redacted.Redacted) =>
     Layer.effect(
       SessionCredentials,
       Effect.gen(function* makeSessionCredentials() {

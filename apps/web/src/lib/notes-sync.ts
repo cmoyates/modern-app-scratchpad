@@ -379,6 +379,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
     }
 
     yield* applySnapshot(snapshot.success);
+
     return yield* pullLoop;
   }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(markStopped)));
 

@@ -197,6 +197,7 @@ const PresenterStage = ({
   const isConnected = connection._tag === "Connected";
   const { question } = view;
   const isLast = view.questionIndex === view.questionCount - 1;
+
   const send = (command: SessionCommandInput) => {
     sendCommand(command);
   };

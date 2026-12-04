@@ -35,8 +35,9 @@ const loadPostHog = async () => {
       for (const key of pageUrlProperties) {
         const url: unknown = event.properties[key];
 
-        if (url !== undefined) {
-          event.properties[key] = withoutFragment(String(url));
+        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- PostHog types properties as any: this is the boundary parse, and a non-string is left alone
+        if (typeof url === "string") {
+          event.properties[key] = withoutFragment(url);
         }
       }
 

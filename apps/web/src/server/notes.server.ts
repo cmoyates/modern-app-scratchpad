@@ -286,7 +286,7 @@ const SyncNotifierLive = Layer.effect(
     return {
       notify: (upTo: number) =>
         Effect.gen(function* scheduleNotify() {
-          const context = yield* Effect.context<never>();
+          const context = yield* Effect.context();
 
           waitUntil(
             Effect.runPromiseWith(context)(

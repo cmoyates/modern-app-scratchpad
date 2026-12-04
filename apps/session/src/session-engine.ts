@@ -58,7 +58,15 @@ const EventJson = Schema.fromJsonString(AssessmentEventSchema);
 
 // Rows were written by this code from typed values: a row that doesn't decode
 // is corrupt storage, a defect.
-const decodeDefinition = Schema.decodeUnknownSync(DefinitionJson);
+// The one `session` row: who the session is for, and what it runs.
+const decodeSessionRow = Schema.decodeUnknownSync(
+  Schema.Struct({
+    attempt_id: Schema.String,
+    definition: DefinitionJson,
+    session_id: Schema.String,
+  })
+);
+
 const encodeDefinition = Schema.encodeSync(DefinitionJson);
 const decodeEvent = Schema.decodeUnknownSync(EventJson);
 const encodeEvent = Schema.encodeSync(EventJson);
@@ -136,10 +144,12 @@ export class SessionEngine extends Context.Service<
           .exec("SELECT body FROM events ORDER BY seq")
           .map((eventRow) => decodeEvent(eventRow.body));
 
+        const session = decodeSessionRow(row);
+
         loaded = {
-          attemptId: String(row.attempt_id),
-          sessionId: String(row.session_id),
-          state: replay(decodeDefinition(row.definition), events),
+          attemptId: session.attempt_id,
+          sessionId: session.session_id,
+          state: replay(session.definition, events),
         };
 
         return loaded;

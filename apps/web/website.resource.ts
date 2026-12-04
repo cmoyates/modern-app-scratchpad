@@ -20,7 +20,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
     const token = yield* postHogProjectToken;
 
     // Bound only when set; the runtime treats a missing binding as "no export".
-    const postHogEnv: { POSTHOG_PROJECT_TOKEN?: Redacted.Redacted<string> } =
+    const postHogEnv: { POSTHOG_PROJECT_TOKEN?: Redacted.Redacted } =
       Option.match(token, {
         onNone: () => ({}),
         onSome: (value) => ({ POSTHOG_PROJECT_TOKEN: value }),

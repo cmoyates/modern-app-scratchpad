@@ -47,7 +47,7 @@ export class StimulusUrls extends Context.Service<
 >()("@repo/contracts/StimulusUrls") {
   // HMAC-SHA-256 over `<assetId>.<expiresAt>`, verified in constant time by
   // WebCrypto.
-  static readonly layer = (secret: Redacted.Redacted<string>) =>
+  static readonly layer = (secret: Redacted.Redacted) =>
     Layer.effect(
       StimulusUrls,
       Effect.gen(function* makeStimulusUrls() {

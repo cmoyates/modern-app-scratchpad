@@ -22,7 +22,7 @@ export const postHogProjectToken = Config.option(
   Config.Redacted("POSTHOG_PROJECT_TOKEN")
 ).pipe(Effect.orDie, Effect.map(Option.filter(isPresentToken)));
 
-const bearer = (token: Redacted.Redacted<string>) =>
+const bearer = (token: Redacted.Redacted) =>
   Redacted.make(`Bearer ${Redacted.value(token)}`);
 
 // One destination, shared: yielding the same logical id again returns it.

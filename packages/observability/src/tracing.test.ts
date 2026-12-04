@@ -43,7 +43,7 @@ beforeEach(() => {
 
 const syntheticToken = "phc_synthetic_test_token";
 
-const telemetryTo = (token: Option.Option<Redacted.Redacted<string>>) =>
+const telemetryTo = (token: Option.Option<Redacted.Redacted>) =>
   makeTelemetryLayer({
     environment: "test",
     serviceName: "observability-test",

@@ -30,14 +30,14 @@ const flushTimeout = Duration.seconds(5);
 export interface TelemetryOptions {
   readonly serviceName: string;
   /** PostHog project token (`phc_...`); none disables export. */
-  readonly token: Option.Option<Redacted.Redacted<string>>;
+  readonly token: Option.Option<Redacted.Redacted>;
   /** `deployment.environment.name`, e.g. the Alchemy stage. */
   readonly environment?: string | undefined;
   /** OTLP base URL; PostHog unless a test points it elsewhere. */
   readonly url?: string | undefined;
 }
 
-export const isPresentToken = (token: Redacted.Redacted<string>) =>
+export const isPresentToken = (token: Redacted.Redacted) =>
   Redacted.value(token).trim().length > 0;
 
 // Console logging only; `flushTelemetry` still resolves, to nothing.
@@ -46,7 +46,7 @@ const telemetryDisabled: Layer.Layer<OtlpExporter.Flusher> = Logger.layer([
 ]).pipe(Layer.provideMerge(OtlpExporter.layerFlusher));
 
 const makeExportingLayer = (
-  token: Redacted.Redacted<string>,
+  token: Redacted.Redacted,
   options: TelemetryOptions
 ) => {
   const baseUrl = options.url ?? postHogOtlpUrl;

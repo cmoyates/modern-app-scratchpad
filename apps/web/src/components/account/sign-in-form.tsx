@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 
 import { Button } from "../../design-system/components/button";
 import {
@@ -12,17 +12,18 @@ import { announceSessionChange } from "../../lib/current-user";
 import { AuthField } from "./auth-field";
 import { toAuthFormError } from "./auth-form-error";
 import type { AuthFormError } from "./auth-form-error";
+import { formText } from "./form-text";
 
 export const SignInForm = () => {
   const [serverError, setServerError] = useState<AuthFormError>();
 
-  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+  const signIn = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
 
     const { error } = await getAuthClient().signIn.email({
-      email: String(form.get("email")),
-      password: String(form.get("password")),
+      email: formText(form, "email"),
+      password: formText(form, "password"),
     });
 
     if (error) {

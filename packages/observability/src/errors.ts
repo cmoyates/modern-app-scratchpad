@@ -17,7 +17,7 @@ export const postHogHost = "https://us.i.posthog.com";
 export interface ErrorReportingOptions {
   readonly serviceName: string;
   /** PostHog project token (`phc_...`); none disables reporting. */
-  readonly token: Option.Option<Redacted.Redacted<string>>;
+  readonly token: Option.Option<Redacted.Redacted>;
   readonly environment?: string | undefined;
   /** Keeps the invocation alive until the send settles (`waitUntil`). */
   readonly schedule: (pending: Promise<unknown>) => void;
@@ -26,7 +26,7 @@ export interface ErrorReportingOptions {
 }
 
 const makePostHogReporter = (
-  token: Redacted.Redacted<string>,
+  token: Redacted.Redacted,
   options: ErrorReportingOptions
 ) =>
   ErrorReporter.make(({ attributes, error, fiber }) => {
