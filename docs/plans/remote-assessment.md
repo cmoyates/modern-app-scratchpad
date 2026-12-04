@@ -86,17 +86,32 @@ Source: `@alchemy.run/cloudflare/src/Workers/RpcDurableObject.ts`, `alchemy/src/
 - presigned short-TTL URLs: cheap, but anyone holding the URL can fetch it until it expires;
 - streaming through a Worker after a check that accepts the owning assessor or that session's guest: every image costs a Worker request.
 
-### Media (#21)
+### Media (#21, decided: P2P WebRTC + Cloudflare STUN/TURN)
 
-- **P2P WebRTC + Cloudflare STUN/TURN (provisionally preferred)**:
-  - STUN `stun.cloudflare.com` is free and unlimited;
-  - TURN costs $0.05/GB of relayed egress after 1,000 GB/month free, shared with the SFU; only relayed calls count, roughly 1–1.5 GB per relayed hour;
-  - Alchemy `Calls.TurnKey` (deletable): the key stays server-side and mints short-lived ICE credentials with a TTL. Creating it enables a metered service, so it needs the user's OK.
-- **Realtime SFU**: the same shared 1,000 GB; more moving parts for a one-on-one call.
-- **RealtimeKit**:
-  - 10,000 free participant-minutes/month (about 83 hours of two-person calls), then $0.002/min;
-  - a managed SDK on web and native.
-- To verify in #21: billing requirements on this Free account, overage behaviour (hard stop or bill), and spending controls. A free account isn't a guarantee of zero charges.
+Spike result (2026-12-04, branch `spike/media-p2p`), verified running in two headless Chromium processes under `alchemy dev`:
+
+- **Direct call** over STUN: about 2 ms RTT.
+- **Forced-relay call** through Cloudflare TURN (UDP): about 86 ms RTT.
+- **Glare** resolved by perfect negotiation.
+- **Rejoin**: the remaining side recreates its `RTCPeerConnection` on `peer-left`.
+- **Signaling** relayed through a hibernation-friendly DO.
+
+Billing and keys:
+
+- **No card needed**: the user said the account has no card on file, and creating a TURN key (`Calls.TurnKey`) still succeeded with no billing prompt. The spike key has since been deleted.
+- **What the minted ICE servers cover**: STUN on 3478 and 443, TURN over UDP and TCP, and TLS on 443/5349, which gets through strict firewalls.
+- **Costs**:
+  - STUN is free and unlimited;
+  - TURN is $0.05/GB of relayed egress after 1,000 GB/month free, shared with the SFU, with **no spending cap** (alerts only); only relayed calls count, estimated at 1–1.5 GB per relayed hour;
+  - with no card on file there is nothing to bill, but what happens past the allowance is unconfirmed.
+- **Gotcha for #31**: read the TURN key from the Worker env at request time. Init-phase `Config` resolves at plan time, before the key exists.
+
+Unverified, so carried into #32 and #24: real networks, iOS Safari and Android Chrome, ICE restart, the Effect `Scope` lifecycle.
+
+Rejected:
+
+- **Realtime SFU**: more moving parts for a two-person call, with the same shared allowance.
+- **RealtimeKit**: capped at 10,000 participant-minutes/month whether relayed or not, and adds a vendor SDK.
 
 ### Mobile (Nitro UI 0.3.0, Hermes; #23, deferred)
 
@@ -130,11 +145,11 @@ Retained:
 Superseded:
 
 - #19's alarm-driven, continuous copy to D1 during the session, and its "silent for 30 s" warning. Replaced by finalize-at-end (#40).
-- RealtimeKit as the chosen media path, which made #21, #31 and #32 RealtimeKit-specific. Now P2P WebRTC + TURN is provisional, and #21 compares all three.
+- RealtimeKit as the chosen media path, which made #21, #31 and #32 RealtimeKit-specific. #21 compared all three and chose P2P WebRTC + Cloudflare TURN.
 - The mobile viewer (deep link, native RealtimeKit SDK), and then any native app: the app is web-only, with #22 and #23 deferred.
 - "Viewer = any signed-in account" framing (gone since #17); per-user notes (#14).
 
-**The RealtimeKit app exists and is unused.** `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`) was created by `infra/realtimekit.run.ts` (stage `shared`). It can't be deleted and costs nothing unless it's used. It stays only in case #21 picks RealtimeKit; otherwise the stack file can go, but the app will remain on the account.
+**The RealtimeKit app exists and is unused.** `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`) was created by `infra/realtimekit.run.ts` (stage `shared`). It can't be deleted and costs nothing unless it's used. #21 chose P2P WebRTC + TURN, so the app stays unused. `infra/realtimekit.run.ts` can be removed during cleanup (#33); the app itself stays on the account forever.
 
 ## Open questions (user)
 
@@ -160,7 +175,7 @@ Deferred: authoring tools, recording, transcription, call notifications, group c
 | D1 | 100k rows written/day (enforced since 2026-09-01) | finalize writes once per session |
 | R2 | free tier | small stimulus set |
 | STUN | free, unlimited | none |
-| TURN | 1,000 GB/month (shared with the SFU), then $0.05/GB | only relayed calls; needs a TURN key (user OK) |
+| TURN | 1,000 GB/month (shared with the SFU), then $0.05/GB | only relayed calls; no card needed on this account (verified in #21); no spending cap |
 | RealtimeKit | 10,000 participant-min/month, then $0.002/min | only if #21 picks it |
 
 Nothing metered or paid is enabled without the user's OK.
