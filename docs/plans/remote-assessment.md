@@ -1,0 +1,83 @@
+# Plan: Remote interactive assessment
+
+Status: roadmap only, nothing built. Written 2026-12-04 from the "Remote Interactive Assessment — Project Direction and Architecture" brief. Issues: epic linked at the bottom. Each section points to its issue; this file holds the reasoning, the issues hold acceptance criteria.
+
+## Goal
+
+Two people, presenter and viewer, run a one-on-one image-hotspot assessment remotely: same stimulus on both screens, either can tap the image, server scores, with a two-way video call embedded. Product requirements: the brief (sections 3, 11, 12). This file doesn't restate them.
+
+## Baseline (reverified 2026-12-04, `97fd91e`)
+
+- `bun run test`: 43 pass (design-tokens 2, db 6, observability 14, web 21), matching the audit. `typecheck`, `check`, `build` pass (turbo cache hits).
+- Versions as audited: Effect 4.2.0, Alchemy 2.0.0-beta.88, Nitro UI 0.3.0, Better Auth 1.7.29, TypeScript 7.0.2.
+- Still true: notes ungated (#14 open); email + password still on (#13 open); mobile is a template (no `@repo/domain`, no Effect, no networking code).
+
+## What the installed code says (investigated, not yet run)
+
+### Session transport: `Cloudflare.RpcDurableObject` + `RpcWebSocketClient`
+
+Source: `@alchemy.run/cloudflare/src/Workers/RpcDurableObject.ts`, `alchemy/src/Workers/Workerd/{RpcDurableObject,RpcWebSocket}.ts`, `alchemy/src/Workers/RpcWebSocketClient.ts`.
+
+- One handler Layer serves HTTP RPC (NDJSON) and hibernatable WebSocket RPC (JSON). `namespace.fetch(name, request)` forwards an upgrade to the named instance. Fits "one DO per session".
+- **Identity: the upgrade carries none.** The transport's `fetch` ignores the upgrade request's headers and gives the app no hook to tag the socket. Each handler call does get `clientId` and the per-request RPC `headers`, and RPC client middleware can set headers. So the likely path is a short-lived, session-scoped signed credential (issued by web after `AuthSessions` + membership checks) sent on every call and verified by an `RpcMiddleware` in the DO. Per-call, so hibernation can't lose it. Unproven: spike.
+- **Push.** The protocol advertises `supportsNotifications`. A long-lived stream is a pending request: it keeps a `waitUntil` open (object stays awake, billed duration) and, if the object reactivates, the socket closes with **1012**; requests and streams are never replayed. Recovery = client reconnects, resubscribes, gets a fresh snapshot. Cost and push mechanism: spike.
+- Heartbeat uses auto-response only while no request is pending.
+- Fallback if it doesn't fit: a small hibernation-aware WebSocket adapter with Schema-backed messages (the brief's stated fallback).
+
+### Durable Object SQLite: `Cloudflare.SqlMigrations`
+
+Captures a migrations directory at build time and applies it on activation, each file atomically. Gives the session DO forward-only migrations like D1's.
+
+### Stimulus storage: R2
+
+`Cloudflare.R2.Bucket` + `PresignGetObject` (SigV4, no request; deploy mints a scoped read token; works under `alchemy dev`). Choice: presigned short-TTL URLs (cheap, but a URL works for anyone holding it until expiry) vs streaming through a Worker after an auth check (every image costs a Worker request). Decided in the stimulus issue.
+
+### RealtimeKit
+
+- Alchemy: `RealtimeKit.App` (create-only: **no update, no delete**; destroy only forgets it; same-name app is adopted; `App.lookup` by id or name), `RealtimeKit.Preset` (named participant role: permissions, media config; mutable in place), `RealtimeKit.Webhook`.
+- Runtime API: `@distilled.cloud/cloudflare/services/realtime_kit` (rc.23, transitive today) has `createMeeting`, `addParticipantMeeting`, `refreshParticipantTokenMeeting`, `kickParticipantsActiveSession`, ... The module is ~700 kB of source: check bundle size and cold-start CPU on Free.
+- Runtime credential: `ApiToken.AccountApiToken` with the `Realtime` (read/write) permission group, bound to the Worker as a secret.
+- Pricing conflict: the current pricing page lists 10,000 free audio/video participant-minutes per month on every plan (Free included; ~83 h of a 2-person call), then $0.002/min. Older beta text says free during beta. Confirm on the account before provisioning.
+- Web: framework-agnostic Core SDK + own UI (no UI Kit, no React hooks under Redact until proven). Mobile: native iOS/Android Core SDKs behind a Nitro module.
+
+### Mobile (Nitro UI 0.3.0, Hermes)
+
+- `nitro-networking` installs global `fetch`, `Headers`, `AbortController`, `ReadableStream`; `TextEncoder`/`TextDecoder` are Hermes-native.
+- Its `WebSocket` is **not DOM-shaped** (`addOnMessageReceivedListener`, `send()` returns a promise), is not installed as a global, and the documented constructor takes only a URL. Effect's `Socket` needs a constructor Layer, so mobile needs a small adapter. Auth can't ride on handshake headers, which the per-call credential above sidesteps.
+- Unknown: whether Effect 4 + `effect/rpc` + Schema run unmodified on Hermes. Spike.
+
+## Architecture direction
+
+Three concerns, kept apart (brief section 4):
+
+1. **Assessment domain** (pure): definitions, stimuli, normalized geometry, rectangle hit testing, scoring, the session state machine (commands → events → state), permissions, role projections. No Cloudflare, no media, no UI. Shared by web, mobile and the DO.
+2. **Session coordination**: one DO per live session; server-authoritative commands with ids (idempotent) and a state revision; each participant gets its role's projection (viewer never sees target regions or scores unless the protocol says so). Persists accepted responses so an ack means durable (see consistency decision).
+3. **Media**: RealtimeKit, its own lifecycle. A media failure never touches assessment state; the call can drop and reconnect while the session carries on.
+
+New code follows the existing layout (`packages/domain` schemas and errors, `packages/contracts` RPC groups, `packages/db` repos and migrations, handlers take layers, live layers bind). Exact packages, schemas, RPC names and tables are left to the implementing issues.
+
+Not reused: the notes `SyncHub` (global, notify-then-pull). Reused as patterns: scoped socket `Stream`, `Schedule` backoff with reset, single-flight pulls, `waitForSeq`-style acks, `TestClock` tests (`apps/web/src/lib/notes-sync.ts`).
+
+## Open decisions (each has an issue)
+
+- **Viewer access**: account (Google, after #13) vs scoped invitation link; same question decides mobile sign-in.
+- **Response protocol**: confirmation, replacement, retries, reopening a question, manual scoring, what feedback the viewer sees. Don't assume a clinical protocol.
+- **DO SQLite ↔ D1 consistency**: what "accepted" means to the client, and how a response reaches D1 without loss or duplication.
+- **RealtimeKit app lifecycle and cost**: one shared, named app (created once, with the user's OK) looked up by every stage vs per-stage apps (undeletable, so no); confirm the free allowance.
+
+## Sequence
+
+1. **Decisions + spikes** (parallel): the four decisions; transport spike; RealtimeKit spike; mobile feasibility spike.
+2. **Slice 1: web-to-web** (each issue ends in something demonstrable): geometry + hit testing → session state machine → stimuli + definitions (R2, D1, seed) → session coordinator DO → session lifecycle + authorization → web assessment UI (two browsers, no video) → RealtimeKit credentials → web media.
+3. **Slice 2: mobile participant**: decomposed after the mobile spike.
+4. **Production readiness**: privacy, retention, deletion, security review, observability, cost guardrails.
+
+Prerequisite outside this plan: #14 (`CurrentUser` RPC middleware, `UnauthorizedError`, per-user scoping). Session authorization builds on it rather than duplicating it.
+
+Deferred (brief section 17): authoring tools, recording, transcription, call notifications, group calls, screen sharing, other activity types.
+
+## Cost watch (Free plan)
+
+- DO duration: a pinned object (open stream) bills for the whole session. Measure in the transport spike.
+- Worker CPU (10 ms): signing/verifying the session credential (HMAC via WebCrypto is cheap), RealtimeKit API calls (I/O, not CPU), distilled module init.
+- RealtimeKit minutes: see above. Anything metered or paid goes to the user first.
