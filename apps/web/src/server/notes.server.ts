@@ -1,10 +1,10 @@
 // Server-only: `.server.ts` suffix opts this file into Start's import protection,
 // so it can never end up in the client bundle. Picks the live services: D1 for
-// `NotesRepo`, the Sync Worker's service binding for `SyncNotifier`, the Auth
+// `NotesRepo` and `SubjectsRepo`, the Sync Worker's service binding for `SyncNotifier`, the Auth
 // Worker's for `AuthSessions`, and the
 // PostHog tracer (a no-op without `POSTHOG_PROJECT_TOKEN`).
 import * as D1Client from "@effect/sql-d1/D1Client";
-import { NotesRepo } from "@repo/db";
+import { NotesRepo, SubjectsRepo } from "@repo/db";
 import { AuthSessionSchema } from "@repo/domain/auth";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
@@ -206,6 +206,7 @@ const WideEventEnvironmentLive = Layer.unwrap(
 
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
+  SubjectsRepo.layer.pipe(Layer.provide(SqlLive)),
   SyncNotifierLive,
   AuthSessionsLive
 ).pipe(
@@ -230,7 +231,11 @@ export const flushNotesTelemetryAfterResponse = () => {
 // Runs a request's work on the live services, then flushes its telemetry.
 // The caller owns its span, wide event and error reporting.
 export const runWithLiveServices = <A, Err>(
-  program: Effect.Effect<A, Err, AuthSessions | NotesRepo | SyncNotifier>
+  program: Effect.Effect<
+    A,
+    Err,
+    AuthSessions | NotesRepo | SubjectsRepo | SyncNotifier
+  >
 ) => notesRuntime.runPromise(program).finally(flushNotesTelemetryAfterResponse);
 
 export const runWithNotes = <A, Err>(

@@ -128,7 +128,12 @@ export type AssessmentEvent = typeof AssessmentEventSchema.Type;
 
 // --- State -------------------------------------------------------------------
 
-export type SessionStatus = "active" | SessionOutcome;
+export const SessionStatusSchema = Schema.Literals([
+  "active",
+  ...SessionOutcomeSchema.literals,
+]);
+
+export type SessionStatus = typeof SessionStatusSchema.Type;
 
 export interface AssessmentState {
   readonly appliedCommandIds: ReadonlySet<string>;
@@ -382,13 +387,7 @@ const progressFields = {
   questionCount: Schema.Int,
   questionIndex: Schema.Int,
   revision: Schema.Int,
-  status: Schema.Literals([
-    "active",
-    "completed",
-    "saved_incomplete",
-    "discarded",
-    "expired_incomplete",
-  ]),
+  status: SessionStatusSchema,
 };
 
 export const PresenterViewSchema = Schema.Struct({

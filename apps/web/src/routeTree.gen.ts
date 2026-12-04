@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ScratchRouteImport } from './routes/scratch'
+import { Route as ApiAssessorRouteImport } from './routes/api.assessor'
 import { Route as ApiMeRouteImport } from './routes/api.me'
 import { Route as ApiRpcRouteImport } from './routes/api.rpc'
 import { Route as ApiSyncRouteImport } from './routes/api.sync'
@@ -36,6 +37,11 @@ const NotesRoute = NotesRouteImport.update({
 const ScratchRoute = ScratchRouteImport.update({
   id: '/scratch',
   path: '/scratch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAssessorRoute = ApiAssessorRouteImport.update({
+  id: '/api/assessor',
+  path: '/api/assessor',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMeRoute = ApiMeRouteImport.update({
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/assessor': typeof ApiAssessorRoute
   '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
@@ -74,6 +81,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/assessor': typeof ApiAssessorRoute
   '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/assessor': typeof ApiAssessorRoute
   '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
@@ -97,6 +106,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/notes'
     | '/scratch'
+    | '/api/assessor'
     | '/api/me'
     | '/api/rpc'
     | '/api/sync'
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/notes'
     | '/scratch'
+    | '/api/assessor'
     | '/api/me'
     | '/api/rpc'
     | '/api/sync'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/notes'
     | '/scratch'
+    | '/api/assessor'
     | '/api/me'
     | '/api/rpc'
     | '/api/sync'
@@ -128,6 +140,7 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   NotesRoute: typeof NotesRoute
   ScratchRoute: typeof ScratchRoute
+  ApiAssessorRoute: typeof ApiAssessorRoute
   ApiMeRoute: typeof ApiMeRoute
   ApiRpcRoute: typeof ApiRpcRoute
   ApiSyncRoute: typeof ApiSyncRoute
@@ -162,6 +175,13 @@ declare module '@tanstack/react-router' {
       path: '/scratch'
       fullPath: '/scratch'
       preLoaderRoute: typeof ScratchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/assessor': {
+      id: '/api/assessor'
+      path: '/api/assessor'
+      fullPath: '/api/assessor'
+      preLoaderRoute: typeof ApiAssessorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/me': {
@@ -200,6 +220,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRoute,
   NotesRoute: NotesRoute,
   ScratchRoute: ScratchRoute,
+  ApiAssessorRoute: ApiAssessorRoute,
   ApiMeRoute: ApiMeRoute,
   ApiRpcRoute: ApiRpcRoute,
   ApiSyncRoute: ApiSyncRoute,
