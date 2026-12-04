@@ -7,8 +7,9 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 - Turborepo + bun workspaces. Use `bun`/`bunx` only.
 - `apps/web`: TanStack Start (React), deployed to Cloudflare Workers via Alchemy. In the browser, React runs on TanStack Redact (`redact()` in `vite.config.ts`, pinned 0.x; SSR keeps React). Renders are synchronous: use `useDeferredValue` for heavy lists, and check a new feature isn't stubbed in `redact({ features })`.
 - `apps/sync`: `Sync` Worker + `SyncHub` Durable Object (real-time notifier, see below). Reached only through the Website's `SYNC` service binding.
+- `apps/auth`: `Auth` Worker, Better Auth on its own D1 (see Auth below). Reached only through the Website's `AUTH` service binding.
 - `apps/mobile`: Nitro UI (native iOS/Android, no Expo). Read `apps/mobile/AGENTS.md` before touching it.
-- `packages/domain`: shared Effect `Schema`s and wire-safe tagged errors. Subpath imports only (`@repo/domain/notes`, `/sync`, `/errors/<name>`); no barrel.
+- `packages/domain`: shared Effect `Schema`s and wire-safe tagged errors. Subpath imports only (`@repo/domain/notes`, `/sync`, `/auth`, `/errors/<name>`); no barrel.
 - `packages/contracts`: transport contracts built from domain (`@repo/contracts/notes-rpc`: the `NotesRpc` `RpcGroup`).
 - `packages/design-tokens`: Radix-based raw tokens + semantic variables for both apps. Edit `src/*.ts`, then `bun run generate` rewrites `tokens.css` (a test fails if it's stale). Subpaths: `/tokens`, `/variables`, `/theme` (resolved values for mobile), `/tokens.css` (web).
 - `packages/db`: Effect services/layers for data access (written against generic `SqlClient`, using `effect/sql` `SqlSchema` helpers; no ORM), D1 resource + SQL migrations. `@repo/db/testing`: `NotesRepo` on migrated SQLite for any package's tests.
@@ -29,7 +30,7 @@ apps/*           entry points, handlers, layers  → the above
 
 | Kind | Location |
 | --- | --- |
-| Wire/domain schemas | `packages/domain/src/{notes,sync}.ts` |
+| Wire/domain schemas | `packages/domain/src/{notes,sync,auth}.ts` |
 | Wire-safe errors (one class per file, no `cause`) | `packages/domain/src/errors/` |
 | RPC procedure definitions | `packages/contracts/src/` |
 | SQL access | `packages/db/src/` (service + `static layer`) |
@@ -46,20 +47,20 @@ apps/*           entry points, handlers, layers  → the above
 - Web reads bindings via `apps/web/src/server/env.server.ts` (typed from the Website resource).
 - New D1 migrations: add `packages/db/migrations/NNNN_name.sql`; history is forward-only, never edit an applied file.
 - Alchemy docs index: https://alchemy.run/llms.txt. Skill: `alchemy-domain` (for `@alchemy.run/domain` modeling).
-- Exception to `*.resource.ts`: a Worker carries its runtime code, so `apps/sync/src/sync.ts` is both the resource and the entry (`main: import.meta.url`).
+- Exception to `*.resource.ts`: a Worker carries its runtime code, so `apps/sync/src/sync.ts` and `apps/auth/src/auth.ts` are both the resource and the entry (`main: import.meta.url`).
 
 ## Observability (PostHog, US)
 
-Skills: `instrument-observability`, `logging-best-practices` (wide events). Background: `docs/EFFECT_OBSERVABILITY_RESEARCH.md`. `@repo/observability`: `/resources` (deploy); `/tracing`, `/logging`, `/errors`, `/wide-event` (runtime).
+Skills: `instrument-observability`, `logging-best-practices` (wide events). Background: `docs/EFFECT_OBSERVABILITY_RESEARCH.md`. `@repo/observability`: `/resources` (deploy); `/tracing`, `/logging`, `/errors`, `/wide-event`, `/worker-environment` (runtime; the last gives an Effect-native Worker's wide events their stage and version).
 
 - Switch: `POSTHOG_PROJECT_TOKEN` in the root `.env` (see `.env.example`). Unset (CI, fresh clones) = no destination, no binding, no export. Set, `bun run dev` exports too, to the same project. Write-only project token, not a secret, but keep it out of git so test (`bun run test`) traffic stays out of PostHog.
 - **Dev vs live**: every event carries `deployment.environment.name`: the Alchemy stage (`dev_<user>` under `alchemy dev`, `live_<user>` deployed) on wide events and server `$exception`s, `dev`/`live` on browser `$exception`s. Filter dev out with "starts with `dev`". (Spans hold it as a resource attribute: `deployment.environment.name` from web, `alchemy.stage` from Sync.)
 - **Logs**: Effect logs → `OtlpLogger` (protobuf) → `https://us.i.posthog.com/i/v1/logs`, flushed with the spans, and also printed as JSON lines (`consoleJsonWithTrace`) for Workers Logs. Cloudflare's own export (`ObservabilityDestination`, wired via `workerObservability`) needs Workers Paid; the account is on Free, so it never runs. Plain `console.*` and Cloudflare's per-request logs don't reach PostHog.
 - **Traces**: Effect spans → `OtlpTracer` (protobuf) → `https://us.i.posthog.com/i/v1/traces`; Workers Traces stay off. Both come from `makeTelemetryLayer`. No export timer (Workers forbid cross-request I/O): spans and logs leave only on `flushTelemetry`, run in `waitUntil` by each entry point (`flushNotesTelemetryAfterResponse` in web). A new entry point running `NotesLive` must flush too.
-- **Wide events** (`@repo/observability/wide-event`): one log per unit of work, emitted when it ends, carrying the trace: `notes.rpc` (per RPC call), `notes.server_fn`, `sync.notify` (web, after the response), `sync.request`, `sync.broadcast`, `sync.socket_close` (Sync Worker). Wrap new work in `withWideEvent(name, { expectedErrors })` and add business context with `annotateWideEvent`; don't add other log lines. Levels: `Info` (success, expected failures) or `Error` (unexpected failures, defects). Fields are dotted OTel-style (`rpc.method`, `note.id`, `sync.seq`, `error.type`, `duration_ms`); ids, flags and counts only, never note titles or search text. Every event gets `service.version` (git commit, `-dirty` if uncommitted) from the `SERVICE_VERSION` binding that `alchemy.run.ts` sets at deploy, and `deployment.environment.name` (the stage).
+- **Wide events** (`@repo/observability/wide-event`): one log per unit of work, emitted when it ends, carrying the trace: `notes.rpc` (per RPC call), `notes.server_fn`, `sync.notify` (web, after the response), `sync.request`, `sync.broadcast`, `sync.socket_close` (Sync Worker), `auth.me` (web), `auth.request` (Auth Worker; path only, never the query: it can hold OAuth codes). Wrap new work in `withWideEvent(name, { expectedErrors })` and add business context with `annotateWideEvent`; don't add other log lines. Levels: `Info` (success, expected failures) or `Error` (unexpected failures, defects). Fields are dotted OTel-style (`rpc.method`, `note.id`, `sync.seq`, `error.type`, `duration_ms`); ids, flags and counts only, never note titles or search text. Every event gets `service.version` (git commit, `-dirty` if uncommitted) from the `SERVICE_VERSION` binding that `alchemy.run.ts` sets at deploy, and `deployment.environment.name` (the stage).
 - **Errors** (PostHog Error Tracking, `$exception`): server via Effect's `ErrorReporter` (`makeErrorReportingLayer`): the RPC server reports every failed call, `runWithNotes` wraps server fns in `Effect.withErrorReporting`, and `toUnavailable` reports the `NotesRepoError` with its cause. Expected or duplicate errors set `[ErrorReporter.ignore] = true` (`NoteNotFoundError`, `NotesUnavailableError`); a new expected domain error should too. Each exception is sent at once in `waitUntil`. Browser: `src/lib/browser-error-tracking.ts` lazy-loads posthog-js (errors only: no pageviews, autocapture, recordings, cookies), plus the router's `defaultOnCatch`. Vite exposes the token to the client (`envPrefix`); keep posthog-js out of the entry chunk. Source maps: on `alchemy deploy` only, `@posthog/rollup-plugin` (client build, `apps/web/vite.config.ts`) injects chunk ids, uploads hidden maps to project 678406 (release = `SERVICE_VERSION`), then deletes them. Auth: `hog auth login` on the deploying machine (or `HOG_PERSONAL_API_KEY`); without it the deploy fails at upload.
 - **Sync Worker** (Effect-native, Alchemy): `postHogTelemetry("sync")` on its init Effect binds Alchemy's OTLP exporter (`Alchemy.Telemetry.layerOtlp`), which exports spans and logs per event (fetch, `SyncHub` RPC) and flushes in `waitUntil`. Alchemy opens the HTTP server span and continues `traceparent`; `notifySync` sends one, and the Worker passes `currentTraceparent` to `SyncHub.notify`, so a write's trace runs web → Sync → hub. A new Effect-native Worker provides `postHogTelemetry` the same way; its resource attribute is `alchemy.stage`, not `deployment.environment.name`.
-- Gaps: the Sync Worker reports no exceptions; no metrics (PostHog Metrics is alpha), no product analytics.
+- Gaps: the Sync and Auth Workers report no exceptions; no metrics (PostHog Metrics is alpha), no product analytics.
 
 ## Real-time sync (notes)
 
@@ -75,7 +76,18 @@ Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object
 - **Sync run** (`notes-sync.ts`) is an Effect program behind `sync()`: socket as a scoped `Stream`, `Schedule` backoff (reset after a 5s-stable connection), single-flight pulls via a `Queue.sliding(1)`. Stop = interrupt; waiters always resolve, never reject (a rejection would roll back a committed write). Keep `begin`→`write`→`commit`→cursor in one `Effect.sync`. Tests inject `NotesSyncBackend` and drive time with `TestClock` (`notes-sync.test.ts`).
 - **TanStack DB gotchas**: while a mutation is persisting, synced writes are held until it settles, so ack on `commit()` acceptance (cursor), never on visibility (deadlock). Never preload inside a mutation handler. `collection.has()` includes optimistic rows; the adapter tracks its own synced ids to pick insert/update/delete.
 - Routes using the collection set `ssr: false`. Keep `WebSocket`/`window` out of module scope.
-- One global hub (`getByName("notes")`) and no auth yet: anyone can open the socket or call `/api/rpc` and the server fns.
+- One global hub (`getByName("notes")`) and nothing gated yet: anyone can open the socket or call `/api/rpc` and the server fns (see Auth).
+
+## Auth (Better Auth)
+
+Per Alchemy's guide (https://alchemy.run/better-auth/), on an Effect-native Worker, because `@alchemy.run/better-auth` needs Alchemy's Worker runtime and the Website (Vite) has none.
+
+- **Auth Worker** (`apps/auth/src/auth.ts`): `BetterAuth(authOptions)` on `CloudflareD1(AuthDatabase)`. `AuthDatabase` holds only Better Auth's tables; Alchemy migrates it on deploy (`BetterAuthMigrate` action, also under `alchemy dev`). Never add SQL files for it or put app tables there. Signing secret: an auto-provisioned `Alchemy.Random` (`BetterAuthSecret`), kept in state; don't rotate it or change the instance id/stage.
+- **Same origin**: `/api/auth/$` (web) forwards the request unchanged (`redirect: "manual"`) to the Auth Worker, so Better Auth reads the public origin from it (cookies, origin check, OAuth `redirect_uri`). Don't rewrite the URL to the binding's host as `/api/sync` does. The Auth Worker has `workersDev: false`.
+- **Options** (`auth-options.ts`): email + password; GitHub only when `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` are in the root `.env` (read with `Config` while the Worker initializes, so Alchemy binds them). Callback: `<web origin>/api/auth/callback/github`, one OAuth app per origin. Dev: register `http://127.0.0.1/api/auth/callback/github` and browse the dev site at `http://127.0.0.1:<port>`, not `localhost`: GitHub ignores the port of a loopback callback, and the Web port moves between `alchemy dev` restarts.
+- **Server**: `AuthSessions.currentUser(request)` (`apps/web/src/server/auth-sessions.ts`, live layer in `notes.server.ts`, part of `NotesLive`) asks the Auth Worker's `get-session` with the request's cookies; `null` = anonymous. `/api/me` is the pattern: run it in a wide event, 401 on `null`, 503 on `AuthSessionError`. Gate new work the same way.
+- **Browser**: `src/lib/current-user.ts` (`useCurrentUser` over `/api/me`, `announceSessionChange` after sign-in/out) is the only auth code in the entry chunk (nav `SessionLink`). `better-auth/client` (`src/lib/auth-client.ts`) is for the `/account` route's composites only (`src/components/account/`).
+- **Free plan CPU**: Better Auth hashes passwords with scrypt (`node:crypto` on workerd), likely over the 10 ms Free CPU limit on sign-up and sign-in. Unverified deployed; if they fail with 1102 errors, set `emailAndPassword.password.{hash,verify}` to something cheaper or rely on GitHub.
 
 ## Effect Atom (non-synced state)
 

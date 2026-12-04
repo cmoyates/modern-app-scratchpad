@@ -38,7 +38,23 @@ const theme = useTheme();
 </Text>;
 ```
 
-- No composable (multi-part) components exist yet. When the first one lands (ui-sdk `Dialog`, `Select`), export every part from its primitive file, show one complete assembly here, and add it to `complete-composition` in the app's `oxlint.config.ts`.
+- Composable (multi-part) components export every part from their primitive file, show one complete assembly here and in `INDEX.md`, and list their required parts in `complete-composition` in the app's `oxlint.config.ts`. The first is web `Field` (`field.tsx`); `FieldLabel` is required:
+
+```tsx
+<form onSubmit={submit}>
+  <FieldSet>
+    <FieldLegend>Sign in</FieldLegend>
+    <FieldGroup>
+      <Field name="email">
+        <FieldLabel>Email</FieldLabel>
+        <Input type="email" autoComplete="email" required />
+        <FieldError />
+      </Field>
+      <Button type="submit">Sign in</Button>
+    </FieldGroup>
+  </FieldSet>
+</form>
+```
 
 ## Rules
 

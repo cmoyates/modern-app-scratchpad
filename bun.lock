@@ -92,6 +92,7 @@
         "@tanstack/react-start": "^1.170.0",
         "@ui-sdk/core": "0.1.0-beta.24",
         "@ui-sdk/react": "0.1.0-beta.24",
+        "better-auth": "catalog:",
         "effect": "catalog:",
         "posthog-js": "^1.457.5",
         "react": "^19.3.1",

@@ -14,6 +14,11 @@ export default defineConfig({
   // Re-declared so dependency analyzers see the plugin packages as used.
   jsPlugins: [...root.jsPlugins, ...shadcn.jsPlugins],
   rules: {
+    // A field needs a label; description and errors are optional.
+    "design-system/complete-composition": [
+      "error",
+      { parts: { Field: ["FieldLabel"] } },
+    ],
     "design-system/index-in-sync": [
       "error",
       { index: "src/design-system/INDEX.md" },
