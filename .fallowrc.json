@@ -7,7 +7,9 @@
     // Per-workspace oxlint configs are loaded by oxlint itself.
     "**/oxlint.config.{ts,mts}",
     // Extra Alchemy stacks, run as `alchemy deploy <file>`.
-    "infra/*.run.ts"
+    "infra/*.run.ts",
+    // Workers Vitest pool `main`s, named only in a `vitest.config.ts`.
+    "**/test/worker-entry.ts"
   ],
   "workspaces": {
     "patterns": ["apps/*", "apps/mobile/Modules/*", "packages/*"]

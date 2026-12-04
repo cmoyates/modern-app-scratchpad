@@ -1,0 +1,51 @@
+// Test entry for the Workers Vitest pool (#53 spike). Mirrors the entry Alchemy
+// generates when it bundles an Effect-native Worker
+// (`makeEffectVirtualEntry`, `@alchemy.run/cloudflare/src/Workers/Sources/Rolldown.ts`):
+// the pool can't run `session.ts` directly, because its default export is an
+// Alchemy class, not a module of Worker handlers.
+import {
+  makeDurableObjectBridge,
+  makeWorkerBridge,
+  withSqlMigrations,
+} from "@alchemy.run/cloudflare/Bridge";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+
+import entrypoint from "../src/session";
+
+declare const __SESSION_SQL_MIGRATIONS__: Parameters<
+  typeof withSqlMigrations
+>[1];
+
+const meta = {
+  // SAFETY: Alchemy's generated entry passes this same value to the bridges
+  // (untyped there); their declared `entrypoint` type is an `Effect`, while
+  // `withSqlMigrations` returns a `Layer`. The tests pass with it.
+  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- Alchemy's declared types disagree with its own generated entry
+  entrypoint: withSqlMigrations(
+    entrypoint,
+    __SESSION_SQL_MIGRATIONS__
+  ) as unknown as Parameters<typeof makeWorkerBridge>[1]["entrypoint"],
+  stack: { name: "ModernAppScratchpad", stage: "test" },
+};
+
+export default makeWorkerBridge(WorkerEntrypoint, meta);
+
+const DurableObjectBridge = makeDurableObjectBridge(DurableObject, meta);
+
+const SessionRoomBridge = DurableObjectBridge("SessionRoom");
+
+// The pool only forwards RPC to names on the exported class's prototype;
+// Alchemy's bridge resolves them through a `Proxy` on the instance instead.
+// This constructor returns the bridge instance unchanged, and its `prototype`
+// (used only for the pool's check) answers "has" for every name.
+const advertisesEveryRpcName = new Proxy(SessionRoomBridge.prototype, {
+  has: () => true,
+});
+
+export const SessionRoom = function SessionRoom(
+  ...args: ConstructorParameters<typeof SessionRoomBridge>
+) {
+  return new SessionRoomBridge(...args);
+};
+
+SessionRoom.prototype = advertisesEveryRpcName;
