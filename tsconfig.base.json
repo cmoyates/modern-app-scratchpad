@@ -9,6 +9,33 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // Effect language service (@effect/tsgo, #55). Its rules run in Oxlint
+    // (`oxlint.config.mts`), which reads these options too; `diagnostics`
+    // is off so editors don't report every finding twice.
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": false,
+        // Unstable Effect v4 modules this repo is built on (AGENTS.md). Any
+        // other unstable API is still an error.
+        "allowedUnstableApis": [
+          "effect/ErrorReporter",
+          "effect/Effect#withErrorReporting",
+          "effect/http",
+          "effect/observability",
+          "effect/persistence/KeyValueStore",
+          "effect/reactivity",
+          "effect/rpc",
+          "effect/socket",
+          "effect/sql",
+          "@effect/atom-react",
+          "@effect/platform-node",
+          "@effect/sql-d1",
+          "@effect/sql-sqlite-bun",
+          "@effect/vitest"
+        ]
+      }
+    ]
   }
 }
