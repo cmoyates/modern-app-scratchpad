@@ -1,9 +1,9 @@
-// The `SubjectsRpc` web handler over real SQLite, called through the typed
+// The assessor web handler's `SubjectsRpc` procedures over real SQLite, called through the typed
 // client over HTTP, with a fake session lookup keyed by cookie: auth,
 // isolation, typed errors and wide events as clients and PostHog see them.
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { SubjectsRpc, subjectsRpcPath } from "@repo/contracts/subjects-rpc";
+import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
 import { makeTestSubjectsRepo } from "@repo/db/testing";
 import type { SignedInUser } from "@repo/domain/auth";
 import { Effect, ErrorReporter, Layer, Logger } from "effect";
@@ -11,12 +11,12 @@ import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import type { RpcClientError, RpcGroup } from "effect/rpc";
 
+import { makeAssessorRpcHandler } from "./assessor-rpc.server";
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
-import { makeSubjectsRpcHandler } from "./subjects-rpc.server";
 
-type SubjectsRpcClient = RpcClient.RpcClient<
-  RpcGroup.Rpcs<typeof SubjectsRpc>,
+type AssessorRpcClient = RpcClient.RpcClient<
+  RpcGroup.Rpcs<typeof AssessorRpc>,
   RpcClientError.RpcClientError
 >;
 
@@ -64,7 +64,7 @@ const makeHarness = (options?: { readonly authDown?: boolean }) => {
       }),
   });
 
-  const { dispose, handler } = makeSubjectsRpcHandler(
+  const { dispose, handler } = makeAssessorRpcHandler(
     Layer.mergeAll(
       makeTestSubjectsRepo(),
       FakeSessions,
@@ -83,16 +83,14 @@ const makeHarness = (options?: { readonly authDown?: boolean }) => {
 
   disposers.push(dispose);
 
-  // Requests as a browser page sends them: same origin, with cookies.
+  // Requests as a browser page sends them: with cookies.
   const runAs = <A, E>(
     cookie: string | null,
-    program: (client: SubjectsRpcClient) => Effect.Effect<A, E>
+    program: (client: AssessorRpcClient) => Effect.Effect<A, E>
   ) => {
     const fetchFromHandler: typeof fetch = Object.assign(
       (input: RequestInfo | URL, init?: RequestInit) => {
         const headers = new Headers(init?.headers);
-
-        headers.set("origin", origin);
 
         if (cookie !== null) {
           headers.set("cookie", cookie);
@@ -104,12 +102,12 @@ const makeHarness = (options?: { readonly authDown?: boolean }) => {
     );
 
     const ClientTransport = RpcClient.layerProtocolHttp({
-      url: `${origin}${subjectsRpcPath}`,
+      url: `${origin}${assessorRpcPath}`,
     }).pipe(Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]));
 
     return Effect.runPromise(
       Effect.scoped(
-        Effect.flatMap(RpcClient.make(SubjectsRpc), program).pipe(
+        Effect.flatMap(RpcClient.make(AssessorRpc), program).pipe(
           Effect.provide(ClientTransport),
           Effect.provideService(FetchHttpClient.Fetch, fetchFromHandler)
         )
@@ -125,7 +123,7 @@ describe("SubjectsRpc handler", () => {
     const { logged, reported, runAs } = makeHarness();
 
     const failure = await runAs(null, (client) =>
-      client.list({}).pipe(Effect.flip)
+      client.listSubjects({}).pipe(Effect.flip)
     );
 
     expect(failure).toMatchObject({ _tag: "UnauthorizedError" });
@@ -136,7 +134,7 @@ describe("SubjectsRpc handler", () => {
         "auth.signed_in": false,
         "error.type": "UnauthorizedError",
         outcome: "failure",
-        "rpc.method": "list",
+        "rpc.method": "listSubjects",
       },
       level: "INFO",
       message: "assessor.rpc",
@@ -147,25 +145,25 @@ describe("SubjectsRpc handler", () => {
     const { runAs } = makeHarness();
 
     const failure = await runAs("session=forged", (client) =>
-      client.create({ displayName: "Sam" }).pipe(Effect.flip)
+      client.createSubject({ displayName: "Sam" }).pipe(Effect.flip)
     );
 
     expect(failure).toMatchObject({ _tag: "UnauthorizedError" });
   });
 
-  test("the session lookup is asked on the page's public origin", async () => {
+  test("the session lookup gets the call's own request (public URL, cookies)", async () => {
     const { lookups, runAs } = makeHarness();
 
-    await runAs("session=alice", (client) => client.list({}));
+    await runAs("session=alice", (client) => client.listSubjects({}));
 
-    expect(lookups).toEqual([`${origin}/`]);
+    expect(lookups).toEqual([`${origin}${assessorRpcPath}/`]);
   });
 
   test("auth down → AuthUnavailableError to the client, the cause reported once", async () => {
     const { logged, reported, runAs } = makeHarness({ authDown: true });
 
     const failure = await runAs("session=alice", (client) =>
-      client.list({}).pipe(Effect.flip)
+      client.listSubjects({}).pipe(Effect.flip)
     );
 
     expect(failure).toMatchObject({ _tag: "AuthUnavailableError" });
@@ -180,13 +178,13 @@ describe("SubjectsRpc handler", () => {
     const { runAs } = makeHarness();
 
     const created = await runAs("session=alice", (client) =>
-      client.create({ displayName: "Sam", reference: "C-12" })
+      client.createSubject({ displayName: "Sam", reference: "C-12" })
     );
 
     const [missing, bobsList] = await runAs("session=bob", (client) =>
       Effect.all([
-        client.get({ id: created.id }).pipe(Effect.flip),
-        client.list({ q: "Sam" }),
+        client.getSubject({ id: created.id }).pipe(Effect.flip),
+        client.listSubjects({ q: "Sam" }),
       ])
     );
 
@@ -197,7 +195,7 @@ describe("SubjectsRpc handler", () => {
     expect(bobsList).toEqual([]);
 
     const alicesList = await runAs("session=alice", (client) =>
-      client.list({ q: "sam" })
+      client.listSubjects({ q: "sam" })
     );
 
     expect(alicesList.map(({ id }) => id)).toEqual([created.id]);
@@ -208,16 +206,16 @@ describe("SubjectsRpc handler", () => {
 
     const result = await runAs("session=alice", (client) =>
       Effect.gen(function* archiveFlow() {
-        const { id } = yield* client.create({ displayName: "Sam" });
+        const { id } = yield* client.createSubject({ displayName: "Sam" });
 
-        yield* client.archive({ id });
+        yield* client.archiveSubject({ id });
 
-        const hidden = yield* client.list({});
-        const all = yield* client.list({ includeArchived: true });
+        const hidden = yield* client.listSubjects({});
+        const all = yield* client.listSubjects({ includeArchived: true });
 
-        yield* client.restore({ id });
+        yield* client.restoreSubject({ id });
 
-        return { all, hidden, visible: yield* client.list({}) };
+        return { all, hidden, visible: yield* client.listSubjects({}) };
       })
     );
 
@@ -230,7 +228,9 @@ describe("SubjectsRpc handler", () => {
     const { logged, runAs } = makeHarness();
 
     await expect(
-      runAs("session=alice", (client) => client.create({ displayName: "   " }))
+      runAs("session=alice", (client) =>
+        client.createSubject({ displayName: "   " })
+      )
     ).rejects.toThrow("Schema validation failed");
     expect(logged).toEqual([]);
   });
@@ -240,13 +240,13 @@ describe("SubjectsRpc handler", () => {
 
     await runAs("session=alice", (client) =>
       Effect.gen(function* calls() {
-        const { id } = yield* client.create({
+        const { id } = yield* client.createSubject({
           displayName: "Samantha Private",
           reference: "CASE-SECRET",
         });
 
-        yield* client.list({ q: "Samantha" });
-        yield* client.get({ id });
+        yield* client.listSubjects({ q: "Samantha" });
+        yield* client.getSubject({ id });
       })
     );
 
@@ -256,7 +256,7 @@ describe("SubjectsRpc handler", () => {
       "assessor.rpc",
     ]);
     expect(logged[0]?.annotations).toMatchObject({
-      "rpc.method": "create",
+      "rpc.method": "createSubject",
       "subject.archived": false,
       "user.id": "user-alice",
     });

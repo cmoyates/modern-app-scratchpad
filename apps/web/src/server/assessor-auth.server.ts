@@ -3,6 +3,8 @@
 // or `AuthUnavailableError` (the Auth Worker couldn't answer, like `/api/me`'s
 // 503). It also owns the call's wide event (`assessor.rpc`), so signed-out
 // calls get one too; handlers add business context with `annotateWideEvent`.
+// The endpoint passes the error tags that are outcomes, not faults, for every
+// group it serves (logged at Info).
 import { AssessorAuth } from "@repo/contracts/assessor-auth";
 import { CurrentUser } from "@repo/contracts/current-user";
 import { AuthUnavailableError } from "@repo/domain/errors/auth-unavailable-error";
@@ -11,13 +13,11 @@ import {
   annotateWideEvent,
   withWideEvent,
 } from "@repo/observability/wide-event";
-import { Cause, Effect, ErrorReporter, Layer } from "effect";
+import { Cause, Effect, ErrorReporter, Layer, Option } from "effect";
+import { HttpServerRequest } from "effect/http";
 
 import type { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
-
-// Outcomes, not faults: logged at Info on the call's wide event.
-const expectedErrors = ["UnauthorizedError", "SubjectNotFoundError"] as const;
 
 // Reported with its cause; the client only learns to retry.
 const toAuthUnavailable = (error: AuthSessionError) =>
@@ -27,54 +27,49 @@ const toAuthUnavailable = (error: AuthSessionError) =>
     return yield* new AuthUnavailableError();
   });
 
-// RPC calls carry headers, not the request URL. Better Auth needs the public
-// origin (secure cookie names, origin checks), so the session lookup is
-// rebuilt from `Origin`, which browsers send on every same-origin POST.
-// A call without it (not from a browser page) is treated as signed out.
-const sessionRequest = (
-  headers: Readonly<Record<string, string | undefined>>
-) => {
-  const { cookie, origin } = headers;
+// The HTTP request this call came in on: `RpcServer.layerHttp` runs
+// middleware with it in context, and on Workers its source is the original
+// `Request` (public URL, cookies). Missing only outside HTTP (no such
+// transport here), which counts as signed out.
+const currentWebRequest = Effect.map(
+  Effect.serviceOption(HttpServerRequest.HttpServerRequest),
+  Option.flatMap((request) =>
+    Option.getSuccess(HttpServerRequest.toWebResult(request))
+  )
+);
 
-  if (cookie === undefined || origin === undefined || !URL.canParse(origin)) {
-    return null;
-  }
+export const makeAssessorAuthLayer = (expectedErrors: readonly string[]) =>
+  Layer.effect(
+    AssessorAuth,
+    Effect.gen(function* makeAssessorAuth() {
+      const sessions = yield* AuthSessions;
 
-  return new Request(new URL("/", origin), { headers: { cookie } });
-};
+      return AssessorAuth.of((handler, { rpc }) =>
+        Effect.gen(function* authenticateCall() {
+          const request = yield* currentWebRequest;
 
-export const AssessorAuthLive = Layer.effect(
-  AssessorAuth,
-  Effect.gen(function* makeAssessorAuth() {
-    const sessions = yield* AuthSessions;
-
-    return AssessorAuth.of((handler, { headers, rpc }) =>
-      Effect.gen(function* authenticateCall() {
-        const request = sessionRequest(headers);
-
-        const user =
-          request === null
+          const user = Option.isNone(request)
             ? null
             : yield* sessions
-                .currentUser(request)
+                .currentUser(request.value)
                 .pipe(Effect.catchTag("AuthSessionError", toAuthUnavailable));
 
-        yield* annotateWideEvent({
-          "auth.signed_in": user !== null,
-          "user.id": user?.id,
-        });
+          yield* annotateWideEvent({
+            "auth.signed_in": user !== null,
+            "user.id": user?.id,
+          });
 
-        if (user === null) {
-          return yield* new UnauthorizedError();
-        }
+          if (user === null) {
+            return yield* new UnauthorizedError();
+          }
 
-        return yield* handler.pipe(Effect.provideService(CurrentUser, user));
-      }).pipe(
-        withWideEvent("assessor.rpc", {
-          expectedErrors,
-          fields: { "rpc.method": rpc._tag },
-        })
-      )
-    );
-  })
-);
+          return yield* handler.pipe(Effect.provideService(CurrentUser, user));
+        }).pipe(
+          withWideEvent("assessor.rpc", {
+            expectedErrors: ["UnauthorizedError", ...expectedErrors],
+            fields: { "rpc.method": rpc._tag },
+          })
+        )
+      );
+    })
+  );

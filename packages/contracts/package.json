@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./assessor-auth": "./src/assessor-auth.ts",
+    "./assessor-rpc": "./src/assessor-rpc.ts",
     "./current-user": "./src/current-user.ts",
     "./notes-rpc": "./src/notes-rpc.ts",
     "./subjects-rpc": "./src/subjects-rpc.ts"
