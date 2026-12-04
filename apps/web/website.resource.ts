@@ -1,5 +1,6 @@
 // Infrastructure definition (deploy time only), composed by the root alchemy.run.ts.
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import AuthWorker from "@repo/auth";
 import { Database } from "@repo/db/resources";
 import {
   postHogProjectToken,
@@ -26,6 +27,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
       // Paths are resolved from the repo root, where `alchemy.run.ts` runs.
       rootDir: "apps/web",
       env: {
+        AUTH: AuthWorker,
         DB: Database,
         SERVICE_VERSION: yield* serviceVersion,
         SYNC: Sync,

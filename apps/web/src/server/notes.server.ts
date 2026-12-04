@@ -1,9 +1,11 @@
 // Server-only: `.server.ts` suffix opts this file into Start's import protection,
 // so it can never end up in the client bundle. Picks the live services: D1 for
-// `NotesRepo`, the Sync Worker's service binding for `SyncNotifier`, and the
+// `NotesRepo`, the Sync Worker's service binding for `SyncNotifier`, the Auth
+// Worker's for `AuthSessions`, and the
 // PostHog tracer (a no-op without `POSTHOG_PROJECT_TOKEN`).
 import * as D1Client from "@effect/sql-d1/D1Client";
 import { NotesRepo } from "@repo/db";
+import { AuthSessionSchema } from "@repo/domain/auth";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
 import { makeErrorReportingLayer } from "@repo/observability/errors";
@@ -28,6 +30,8 @@ import {
 } from "effect";
 import { OtlpExporter } from "effect/observability";
 
+import { AuthSessionError } from "./auth-session-error";
+import { AuthSessions } from "./auth-sessions";
 import { env } from "./env.server";
 import { SyncNotifier } from "./sync-notifier";
 
@@ -79,6 +83,58 @@ const notifySync = Effect.fn("notifySync")(
   withWideEvent("sync.notify"),
   (notification) => Effect.ignore(notification)
 );
+
+const decodeAuthSession = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(AuthSessionSchema)
+);
+
+// Better Auth's session lookup, on the Auth Worker. Same path as the browser
+// uses (the binding forwards it there), on the request's own origin.
+const getSessionPath = "/api/auth/get-session";
+
+const lookUpCurrentUser = Effect.fn("AuthSessions.currentUser")(
+  function* lookUpCurrentUser(request: Request) {
+    const cookie = request.headers.get("cookie");
+
+    // No cookies, no session: skip the hop.
+    if (cookie === null) {
+      return null;
+    }
+
+    const headers = new Headers({ cookie });
+    const traceparent = yield* currentTraceparent;
+
+    if (traceparent !== undefined) {
+      headers.set("traceparent", traceparent);
+    }
+
+    const body = yield* Effect.tryPromise({
+      catch: (cause) => new AuthSessionError({ cause }),
+      try: async () => {
+        const response = await env.AUTH.fetch(
+          new URL(getSessionPath, request.url),
+          { headers }
+        );
+
+        if (!response.ok) {
+          throw new Error(`Auth get-session answered ${response.status}`);
+        }
+
+        return response.text();
+      },
+    });
+
+    const session = yield* decodeAuthSession(body).pipe(
+      Effect.mapError((cause) => new AuthSessionError({ cause }))
+    );
+
+    return session?.user ?? null;
+  }
+);
+
+const AuthSessionsLive = Layer.succeed(AuthSessions, {
+  currentUser: lookUpCurrentUser,
+});
 
 // Read inside a request, like the D1 binding.
 const postHogSettings = () => ({
@@ -150,7 +206,8 @@ const WideEventEnvironmentLive = Layer.unwrap(
 
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
-  SyncNotifierLive
+  SyncNotifierLive,
+  AuthSessionsLive
 ).pipe(
   Layer.provideMerge(TelemetryLive),
   Layer.merge(ErrorReportingLive),
@@ -170,22 +227,26 @@ export const flushNotesTelemetryAfterResponse = () => {
 
 // Runs a server function as one unit of work: its own span and wide event
 // (`notes.server_fn`), and error reporting (there is no RPC boundary to do it).
+// Runs a request's work on the live services, then flushes its telemetry.
+// The caller owns its span, wide event and error reporting.
+export const runWithLiveServices = <A, Err>(
+  program: Effect.Effect<A, Err, AuthSessions | NotesRepo | SyncNotifier>
+) => notesRuntime.runPromise(program).finally(flushNotesTelemetryAfterResponse);
+
 export const runWithNotes = <A, Err>(
   name: string,
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, Err>
 ) =>
-  notesRuntime
-    .runPromise(
-      Effect.gen(function* withNotesRepo() {
-        const repo = yield* NotesRepo;
+  runWithLiveServices(
+    Effect.gen(function* withNotesRepo() {
+      const repo = yield* NotesRepo;
 
-        return yield* program(repo);
-      }).pipe(
-        withWideEvent("notes.server_fn", {
-          fields: { "server_fn.name": name },
-        }),
-        Effect.withErrorReporting,
-        Effect.withSpan(name)
-      )
+      return yield* program(repo);
+    }).pipe(
+      withWideEvent("notes.server_fn", {
+        fields: { "server_fn.name": name },
+      }),
+      Effect.withErrorReporting,
+      Effect.withSpan(name)
     )
-    .finally(flushNotesTelemetryAfterResponse);
+  );

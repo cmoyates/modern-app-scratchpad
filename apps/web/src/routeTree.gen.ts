@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ScratchRouteImport } from './routes/scratch'
+import { Route as ApiMeRouteImport } from './routes/api.me'
 import { Route as ApiRpcRouteImport } from './routes/api.rpc'
 import { Route as ApiSyncRouteImport } from './routes/api.sync'
+import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -30,6 +32,11 @@ const ScratchRoute = ScratchRouteImport.update({
   path: '/scratch',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMeRoute = ApiMeRouteImport.update({
+  id: '/api/me',
+  path: '/api/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiRpcRoute = ApiRpcRouteImport.update({
   id: '/api/rpc',
   path: '/api/rpc',
@@ -40,43 +47,78 @@ const ApiSyncRoute = ApiSyncRouteImport.update({
   path: '/api/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/notes' | '/scratch' | '/api/rpc' | '/api/sync'
+  fullPaths:
+    | '/'
+    | '/notes'
+    | '/scratch'
+    | '/api/me'
+    | '/api/rpc'
+    | '/api/sync'
+    | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/notes' | '/scratch' | '/api/rpc' | '/api/sync'
-  id: '__root__' | '/' | '/notes' | '/scratch' | '/api/rpc' | '/api/sync'
+  to:
+    | '/'
+    | '/notes'
+    | '/scratch'
+    | '/api/me'
+    | '/api/rpc'
+    | '/api/sync'
+    | '/api/auth/$'
+  id:
+    | '__root__'
+    | '/'
+    | '/notes'
+    | '/scratch'
+    | '/api/me'
+    | '/api/rpc'
+    | '/api/sync'
+    | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   NotesRoute: typeof NotesRoute
   ScratchRoute: typeof ScratchRoute
+  ApiMeRoute: typeof ApiMeRoute
   ApiRpcRoute: typeof ApiRpcRoute
   ApiSyncRoute: typeof ApiSyncRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -102,6 +144,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ScratchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/me': {
+      id: '/api/me'
+      path: '/api/me'
+      fullPath: '/api/me'
+      preLoaderRoute: typeof ApiMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/rpc': {
       id: '/api/rpc'
       path: '/api/rpc'
@@ -116,6 +165,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -123,8 +179,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   NotesRoute: NotesRoute,
   ScratchRoute: ScratchRoute,
+  ApiMeRoute: ApiMeRoute,
   ApiRpcRoute: ApiRpcRoute,
   ApiSyncRoute: ApiSyncRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

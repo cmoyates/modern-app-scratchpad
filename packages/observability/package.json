@@ -8,7 +8,8 @@
     "./logging": "./src/logging.ts",
     "./resources": "./src/observability.resource.ts",
     "./tracing": "./src/tracing.ts",
-    "./wide-event": "./src/wide-event.ts"
+    "./wide-event": "./src/wide-event.ts",
+    "./worker-environment": "./src/worker-environment.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

@@ -8,9 +8,8 @@ import {
   annotateWideEvent,
   withWideEvent,
 } from "@repo/observability/wide-event";
+import { withWorkerEnvironment } from "@repo/observability/worker-environment";
 import { Effect, Schema } from "effect";
-
-import { withSyncEnvironment } from "./sync-environment";
 
 const encodeNotification = Schema.encodeEffect(
   Schema.fromJsonString(SyncNotificationSchema)
@@ -52,7 +51,7 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
       },
       Effect.orDie,
       withWideEvent("sync.broadcast"),
-      withSyncEnvironment
+      withWorkerEnvironment
     );
 
     // `traceparent` links this call to the Sync Worker's request span.
@@ -75,7 +74,7 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
         yield* socket.close(replyCode, reason).pipe(Effect.ignoreCause);
       },
       withWideEvent("sync.socket_close"),
-      withSyncEnvironment
+      withWorkerEnvironment
     );
 
     return Effect.sync(() => ({
