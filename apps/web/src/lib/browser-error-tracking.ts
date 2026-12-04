@@ -25,7 +25,9 @@ const loadPostHog = async () => {
     persistence: "memory",
   });
   posthog.register({
-    "deployment.environment.name": import.meta.env.MODE,
+    // The browser can't see the Alchemy stage; `dev`/`live` match the stage
+    // prefixes (`dev_<user>`, `live_<user>`) on server events.
+    "deployment.environment.name": import.meta.env.DEV ? "dev" : "live",
     "service.name": "web-browser",
   });
 

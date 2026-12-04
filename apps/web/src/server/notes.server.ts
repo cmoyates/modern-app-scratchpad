@@ -136,10 +136,15 @@ const SyncNotifierLive = Layer.effect(
   })
 );
 
-// On every wide event, from the binding stamped at deploy.
+// On every wide event: the commit stamped at deploy, and the Alchemy stage
+// (`dev_<user>` under `alchemy dev`, `live_<user>` deployed) to tell dev
+// traffic apart in PostHog.
 const WideEventEnvironmentLive = Layer.unwrap(
   Effect.sync(() =>
-    layerWideEventEnvironment({ "service.version": env.SERVICE_VERSION })
+    layerWideEventEnvironment({
+      "deployment.environment.name": env.ALCHEMY_STAGE,
+      "service.version": env.SERVICE_VERSION,
+    })
   )
 );
 
