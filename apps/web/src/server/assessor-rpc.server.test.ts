@@ -4,9 +4,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
-import { makeTestSubjectsRepo } from "@repo/db/testing";
+import {
+  makeTestAssessmentLibraryRepo,
+  makeTestSubjectsRepo,
+} from "@repo/db/testing";
 import type { SignedInUser } from "@repo/domain/auth";
-import { Effect, ErrorReporter, Layer, Logger } from "effect";
+import { Effect, ErrorReporter, Layer, Logger, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import type { RpcClientError, RpcGroup } from "effect/rpc";
@@ -14,6 +17,7 @@ import type { RpcClientError, RpcGroup } from "effect/rpc";
 import { makeAssessorRpcHandler } from "./assessor-rpc.server";
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
+import { StimulusUrls } from "./stimulus-urls";
 
 type AssessorRpcClient = RpcClient.RpcClient<
   RpcGroup.Rpcs<typeof AssessorRpc>,
@@ -67,6 +71,8 @@ const makeHarness = (options?: { readonly authDown?: boolean }) => {
   const { dispose, handler } = makeAssessorRpcHandler(
     Layer.mergeAll(
       makeTestSubjectsRepo(),
+      makeTestAssessmentLibraryRepo(),
+      StimulusUrls.layer(Redacted.make("test-secret")),
       FakeSessions,
       ErrorReporter.layer([
         ErrorReporter.make(({ error }) =>
@@ -270,5 +276,82 @@ describe("SubjectsRpc handler", () => {
     for (const personal of ["Samantha", "CASE-SECRET", "alice@example.test"]) {
       expect(wire).not.toContain(personal);
     }
+  });
+});
+
+describe("LibraryRpc handler", () => {
+  const sample = { definitionId: "everyday-objects", version: 1 };
+
+  test("signed out, the library is closed", async () => {
+    const { runAs } = makeHarness();
+
+    const failures = await runAs(null, (client) =>
+      Effect.all([
+        client.listAssessments().pipe(Effect.flip),
+        client.getAssessment(sample).pipe(Effect.flip),
+      ])
+    );
+
+    expect(failures.map(({ _tag }) => _tag)).toEqual([
+      "UnauthorizedError",
+      "UnauthorizedError",
+    ]);
+  });
+
+  test("any assessor reads the seeded library, with a signed URL per stimulus", async () => {
+    const { runAs } = makeHarness();
+
+    const [summaries, result] = await runAs("session=bob", (client) =>
+      Effect.all([client.listAssessments(), client.getAssessment(sample)])
+    );
+
+    expect(summaries.map(({ id }) => id)).toEqual(["everyday-objects"]);
+
+    const { assessment, stimuli } = result;
+    const assetIds = assessment.assets.map(({ id }) => id).toSorted();
+
+    expect(assessment.definition.questions).toHaveLength(6);
+    expect(Object.keys(stimuli.urls).toSorted()).toEqual(assetIds);
+
+    for (const [assetId, url] of Object.entries(stimuli.urls)) {
+      expect(url).toStartWith(
+        `/api/stimuli/${assetId}?exp=${stimuli.expiresAt}&sig=`
+      );
+    }
+  });
+
+  test("an unknown version is an expected NotFound, at Info", async () => {
+    const { logged, reported, runAs } = makeHarness();
+
+    const failure = await runAs("session=alice", (client) =>
+      client.getAssessment({ ...sample, version: 99 }).pipe(Effect.flip)
+    );
+
+    expect(failure).toMatchObject({
+      _tag: "AssessmentNotFoundError",
+      definitionId: "everyday-objects",
+      version: 99,
+    });
+    expect(reported).toEqual([]);
+    expect(logged[0]).toMatchObject({
+      annotations: {
+        "assessment.definition_id": "everyday-objects",
+        "assessment.version": 99,
+        "rpc.method": "getAssessment",
+      },
+      level: "INFO",
+    });
+  });
+
+  test("the wide event counts URLs but never carries one", async () => {
+    const { logged, runAs } = makeHarness();
+
+    await runAs("session=alice", (client) => client.getAssessment(sample));
+
+    expect(logged[0]?.annotations).toMatchObject({
+      "stimulus.urls_issued": 6,
+      "user.id": "user-alice",
+    });
+    expect(JSON.stringify(logged)).not.toContain("sig=");
   });
 });
