@@ -30,7 +30,9 @@ const receiver = Bun.serve({
   port: 0,
 });
 
-afterAll(async () => await receiver.stop(true));
+afterAll(async () => {
+  await receiver.stop(true);
+});
 
 beforeEach(() => {
   capturedEvents.length = 0;

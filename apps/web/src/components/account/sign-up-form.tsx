@@ -43,10 +43,17 @@ export const SignUpForm = () => {
   const errorOn = (field: AuthFormError["field"]) =>
     serverError?.field === field ? serverError.message : undefined;
 
-  const clearServerError = () => setServerError(undefined);
+  const clearServerError = () => {
+    setServerError(undefined);
+  };
 
   return (
-    <form className="my-6 max-w-sm" onSubmit={signUp}>
+    <form
+      className="my-6 max-w-sm"
+      onSubmit={(event) => {
+        void signUp(event);
+      }}
+    >
       <FieldSet>
         <FieldLegend>Create an account</FieldLegend>
         <FieldGroup>

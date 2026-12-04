@@ -50,13 +50,13 @@ const NoteItem = ({
       <input
         checked={note.done}
         type="checkbox"
-        onChange={() =>
+        onChange={() => {
           onWrite(
             notesCollection.update(note.id, (draft) => {
               draft.done = !draft.done;
             })
-          )
-        }
+          );
+        }}
       />{" "}
       {note.done ? <s>{note.title}</s> : note.title}
     </label>{" "}
@@ -65,7 +65,9 @@ const NoteItem = ({
       variant="outline"
       size="sm"
       aria-label={`Delete ${note.title}`}
-      onClick={() => onWrite(notesCollection.delete(note.id))}
+      onClick={() => {
+        onWrite(notesCollection.delete(note.id));
+      }}
     >
       Delete
     </Button>
@@ -135,34 +137,36 @@ const NotesPage = () => {
 
       <form
         className="my-4 flex gap-2"
-        onSubmit={(event) => event.preventDefault()}
+        onSubmit={(event) => {
+          event.preventDefault();
+        }}
       >
         <Input
           aria-label="Filter notes"
           placeholder="Filter…"
           defaultValue={search.q ?? ""}
-          onValueChange={(value) =>
-            navigate({
+          onValueChange={(value) => {
+            void navigate({
               replace: true,
               search: (previous) => ({
                 ...previous,
                 q: value || undefined,
               }),
-            })
-          }
+            });
+          }}
         />
         <NativeSelect
           className="shrink-0"
           aria-label="Sort notes"
           value={search.sort}
-          onChange={(event) =>
-            navigate({
+          onChange={(event) => {
+            void navigate({
               search: (previous) => ({
                 ...previous,
                 sort: event.target.value === "oldest" ? "oldest" : "newest",
               }),
-            })
-          }
+            });
+          }}
         >
           <NativeSelectOption value="newest">Newest</NativeSelectOption>
           <NativeSelectOption value="oldest">Oldest</NativeSelectOption>

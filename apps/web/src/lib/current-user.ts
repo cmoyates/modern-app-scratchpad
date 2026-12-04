@@ -52,12 +52,16 @@ export const useCurrentUser = () => {
       }
     };
 
-    void load();
-    window.addEventListener(sessionChangeEvent, load);
+    const reload = () => {
+      void load();
+    };
+
+    reload();
+    window.addEventListener(sessionChangeEvent, reload);
 
     return () => {
       isMounted = false;
-      window.removeEventListener(sessionChangeEvent, load);
+      window.removeEventListener(sessionChangeEvent, reload);
     };
   }, []);
 

@@ -46,7 +46,9 @@ const disposers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    disposers.splice(0).map(async (dispose) => await dispose())
+    disposers.splice(0).map(async (dispose) => {
+      await dispose();
+    })
   );
 });
 
@@ -111,9 +113,9 @@ const makeHarness = (options?: {
       StimulusUrls.layer(Redacted.make("test-secret")),
       FakeSessions,
       ErrorReporter.layer([
-        ErrorReporter.make(({ error }) =>
-          reported.push(`${error.name}: ${error.message}`)
-        ),
+        ErrorReporter.make(({ error }) => {
+          reported.push(`${error.name}: ${error.message}`);
+        }),
       ]),
       Logger.layer([
         Logger.make((logOptions) => {
@@ -272,6 +274,7 @@ describe("SubjectsRpc handler", () => {
   test("blank names are rejected by the contract before sending", async () => {
     const { logged, runAs } = makeHarness();
 
+    // oxlint-disable-next-line typescript/await-thenable, typescript/no-confusing-void-expression -- bun-types types `rejects` matchers as sync; they return a promise to await
     await expect(
       runAs("session=alice", (client) =>
         client.createSubject({ displayName: "   " })

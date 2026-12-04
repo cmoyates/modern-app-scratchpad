@@ -23,7 +23,9 @@ const disposers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
   await Promise.all(
-    disposers.splice(0).map(async (dispose) => await dispose())
+    disposers.splice(0).map(async (dispose) => {
+      await dispose();
+    })
   );
 });
 
@@ -34,9 +36,9 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
   const reported: string[] = [];
 
   const RecordingReporter = ErrorReporter.layer([
-    ErrorReporter.make(({ error }) =>
-      reported.push(`${error.name}: ${error.message}`)
-    ),
+    ErrorReporter.make(({ error }) => {
+      reported.push(`${error.name}: ${error.message}`);
+    }),
   ]);
 
   // Every log line the handler writes, as Effect's structured records.

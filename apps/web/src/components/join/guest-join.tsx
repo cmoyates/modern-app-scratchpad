@@ -53,7 +53,7 @@ const JoinPrompt = ({ invitation }: { invitation: string }) => {
   // page shows the session.
   useEffect(() => {
     if (joined) {
-      navigate({ hash: "", replace: true, to: "." });
+      void navigate({ hash: "", replace: true, to: "." });
     }
   }, [joined, navigate]);
 
@@ -62,7 +62,9 @@ const JoinPrompt = ({ invitation }: { invitation: string }) => {
       <p>The assessor invited you to a live session in this browser.</p>
       <Button
         disabled={joinResult.waiting}
-        onClick={() => join(invitation)}
+        onClick={() => {
+          join(invitation);
+        }}
         size="lg"
       >
         {joinResult.waiting ? "Joining…" : "Join"}

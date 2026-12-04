@@ -113,7 +113,11 @@ const connect = Effect.fn("connect")(function* connect(
   const inbox = yield* Queue.unbounded<string>();
   const closed = yield* Deferred.make<number>();
   socket.accept();
-  yield* Effect.addFinalizer(() => Effect.sync(() => socket.close()));
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      socket.close();
+    })
+  );
   socket.addEventListener("message", (event) => {
     if (Predicate.isString(event.data) && event.data !== "pong") {
       Queue.offerUnsafe(inbox, event.data);
@@ -124,7 +128,9 @@ const connect = Effect.fn("connect")(function* connect(
   });
 
   const send = (message: SessionClientMessage) =>
-    Effect.sync(() => socket.send(encodeClientMessage(message)));
+    Effect.sync(() => {
+      socket.send(encodeClientMessage(message));
+    });
 
   const next = <T extends SessionServerMessage["_tag"]>(tag: T) =>
     Effect.gen(function* awaitMessage() {
@@ -205,7 +211,9 @@ it.live(
 
       // Hibernate: the object's instance is torn down, its sockets stay open.
       // The next message wakes it (a fresh activation replays the events).
-      yield* Effect.promise(async () => await evictAllDurableObjects());
+      yield* Effect.promise(async () => {
+        await evictAllDurableObjects();
+      });
       yield* presenter.send({ _tag: "Hello" });
       const afterWake = yield* presenter.next("PresenterView");
       expect(afterWake.view.revision).toBeGreaterThanOrEqual(accepted.revision);

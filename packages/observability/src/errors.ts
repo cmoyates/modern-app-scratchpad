@@ -37,16 +37,20 @@ const makePostHogReporter = (
       host: options.host ?? postHogHost,
     });
 
-    const send = client
-      .captureExceptionImmediate(error, {
-        properties: {
-          ...attributes,
-          "deployment.environment.name": options.environment ?? "unknown",
-          "service.name": options.serviceName,
-          ...traceContextOf(fiber.cache.span),
-        },
-      })
-      .finally(async () => await client.shutdown());
+    const send = (async () => {
+      try {
+        await client.captureExceptionImmediate(error, {
+          properties: {
+            ...attributes,
+            "deployment.environment.name": options.environment ?? "unknown",
+            "service.name": options.serviceName,
+            ...traceContextOf(fiber.cache.span),
+          },
+        });
+      } finally {
+        await client.shutdown();
+      }
+    })();
 
     options.schedule(send);
   });

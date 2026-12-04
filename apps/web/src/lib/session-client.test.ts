@@ -176,7 +176,7 @@ const tagsSent = (connection: FakeConnection) =>
   );
 
 describe("session client", () => {
-  test("says Hello, keeps the view and asks for its image once", async () =>
+  test("says Hello, keeps the view and asks for its image once", async () => {
     await runTest(
       Effect.gen(function* helloAndView() {
         const session = makeSession();
@@ -205,9 +205,10 @@ describe("session client", () => {
         expect(updated.stimuli.get("asset-1")?.expiresAt).toBe(300);
         expect(tagsSent(connection)).toEqual(["Hello", "StimulusRequest"]);
       })
-    ));
+    );
+  });
 
-  test("asks again for an image whose URL expired while on another", async () =>
+  test("asks again for an image whose URL expired while on another", async () => {
     await runTest(
       Effect.gen(function* stimulusExpiry() {
         const session = makeSession();
@@ -250,9 +251,10 @@ describe("session client", () => {
           "Connected"
         );
       })
-    ));
+    );
+  });
 
-  test("ignores a view older than the one it has", async () =>
+  test("ignores a view older than the one it has", async () => {
     await runTest(
       Effect.gen(function* newestViewWins() {
         const session = makeSession();
@@ -272,9 +274,10 @@ describe("session client", () => {
         const state = yield* SubscriptionRef.get(client.state);
         expect(state.view?.view.revision).toBe(5);
       })
-    ));
+    );
+  });
 
-  test("reconnects after a drop and resends what wasn't answered", async () =>
+  test("reconnects after a drop and resends what wasn't answered", async () => {
     await runTest(
       Effect.gen(function* reconnectAndResend() {
         const session = makeSession();
@@ -329,9 +332,10 @@ describe("session client", () => {
           "Connected"
         );
       })
-    ));
+    );
+  });
 
-  test("stops for good on a terminal close code", async () =>
+  test("stops for good on a terminal close code", async () => {
     await runTest(
       Effect.gen(function* terminalClose() {
         const session = makeSession();
@@ -351,9 +355,10 @@ describe("session client", () => {
         expect(state.view?.view.revision).toBe(1);
         expect(session.connections).toHaveLength(1);
       })
-    ));
+    );
+  });
 
-  test("treats a silent connection as lost and keeps a pinging one", async () =>
+  test("treats a silent connection as lost and keeps a pinging one", async () => {
     await runTest(
       Effect.gen(function* silenceWatchdog() {
         const session = makeSession();
@@ -370,9 +375,10 @@ describe("session client", () => {
         yield* advance(500);
         expect(session.connections).toHaveLength(2);
       })
-    ));
+    );
+  });
 
-  test("reconnects at once when the browser is back online", async () =>
+  test("reconnects at once when the browser is back online", async () => {
     await runTest(
       Effect.gen(function* backOnline() {
         const session = makeSession();
@@ -400,9 +406,10 @@ describe("session client", () => {
         yield* settle;
         expect(session.connections).toHaveLength(before + 1);
       })
-    ));
+    );
+  });
 
-  test("doesn't connect with an expired credential", async () =>
+  test("doesn't connect with an expired credential", async () => {
     await runTest(
       Effect.gen(function* expiredCredential() {
         const session = makeSession();
@@ -412,5 +419,6 @@ describe("session client", () => {
         expect(state.connection).toEqual({ _tag: "Closed", reason: "expired" });
         expect(session.connections).toHaveLength(0);
       })
-    ));
+    );
+  });
 });

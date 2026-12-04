@@ -230,7 +230,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
           writeChange(change);
         }
 
-        commit();
+        void commit();
       }
 
       advanceCursor(upTo);
@@ -247,7 +247,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
         syncedIds.add(note.id);
       }
 
-      commit();
+      void commit();
       advanceCursor(upTo);
       isReady = true;
       markReady();
@@ -342,7 +342,9 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
         continue;
       }
 
-      yield* Effect.sync(() => reportError(Cause.squash(pulled.cause)));
+      yield* Effect.sync(() => {
+        reportError(Cause.squash(pulled.cause));
+      });
       yield* Effect.raceFirst(sleepBeforeRetry, Queue.take(pullRequests));
       requestPull();
     }
@@ -369,7 +371,9 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
     if (snapshot._tag === "Failure") {
       // Give up: the collection shows the error until reloaded, and ending
       // the run releases its socket and waiters.
-      yield* Effect.sync(() => fail(snapshot.failure));
+      yield* Effect.sync(() => {
+        fail(snapshot.failure);
+      });
 
       return;
     }
@@ -426,6 +430,8 @@ export const startNotesSyncRun = (
       sync.markStopped();
       fiber.interruptUnsafe();
     },
-    waitForSeq: async (seq) => await Effect.runPromise(sync.waitForSeq(seq)),
+    waitForSeq: async (seq) => {
+      await Effect.runPromise(sync.waitForSeq(seq));
+    },
   } satisfies NotesSyncRun;
 };

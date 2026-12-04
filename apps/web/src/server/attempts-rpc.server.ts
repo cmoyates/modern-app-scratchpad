@@ -125,9 +125,7 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
                 const liveSessionId =
                   attempt.status === "live" ? attempt.sessionId : null;
 
-                const sessionId =
-                  liveSessionId ??
-                  (yield* random.uuidV4());
+                const sessionId = liveSessionId ?? (yield* random.uuidV4());
 
                 // Refused unless `created`, by the repo and by D1.
                 if (liveSessionId === null) {

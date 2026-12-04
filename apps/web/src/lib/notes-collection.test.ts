@@ -39,7 +39,9 @@ class FakeWebSocket extends EventTarget {
     super();
     this.url = url;
     sockets.add(this);
-    queueMicrotask(() => this.dispatchEvent(new Event("open")));
+    queueMicrotask(() => {
+      this.dispatchEvent(new Event("open"));
+    });
   }
 
   receive(data: string) {
@@ -59,7 +61,9 @@ const writeFromElsewhere = (note: Note) => {
   notifyClients();
 };
 
-const tick = async () => await Bun.sleep(10);
+const tick = async () => {
+  await Bun.sleep(10);
+};
 
 // A title the fake client throws on synchronously, instead of rejecting.
 const throwingTitle = "throws synchronously";
@@ -71,7 +75,7 @@ interface SnapshotControl {
 
 const snapshotControl: SnapshotControl = { failuresLeft: 0 };
 
-mock.module("./notes-rpc-client", () => ({
+await mock.module("./notes-rpc-client", () => ({
   createNote: async (data: { id: string; title: string }) => {
     if (data.title.length === 0) {
       return await Promise.reject(new Error("Expected a non-empty title"));
@@ -266,6 +270,7 @@ describe("notesCollection", () => {
     });
 
     expect(notesCollection.has(rejectedId)).toBe(true);
+    // oxlint-disable-next-line typescript/await-thenable, typescript/no-confusing-void-expression -- bun-types types `rejects` matchers as sync; they return a promise to await
     await expect(transaction.when("settled")).rejects.toThrow(
       "non-empty title"
     );
@@ -282,6 +287,7 @@ describe("notesCollection", () => {
       title: throwingTitle,
     });
 
+    // oxlint-disable-next-line typescript/await-thenable, typescript/no-confusing-void-expression -- bun-types types `rejects` matchers as sync; they return a promise to await
     await expect(transaction.when("settled")).rejects.toThrow("blew up");
     expect(notesCollection.has(thrownId)).toBe(false);
   });

@@ -217,7 +217,7 @@ const lastSocket = (server: FakeServer) => {
 };
 
 describe("notes sync run", () => {
-  test("opens the socket before asking for the snapshot", async () =>
+  test("opens the socket before asking for the snapshot", async () => {
     await runTest(
       Effect.gen(function* socketFirst() {
         const server = makeServer();
@@ -226,9 +226,10 @@ describe("notes sync run", () => {
         expect(outcome.ready).toBe(true);
         yield* Fiber.interrupt(fiber);
       })
-    ));
+    );
+  });
 
-  test("reconnect delays grow, and reset once a connection was stable", async () =>
+  test("reconnect delays grow, and reset once a connection was stable", async () => {
     await runTest(
       Effect.gen(function* reconnectBackoff() {
         const server = makeServer();
@@ -258,9 +259,10 @@ describe("notes sync run", () => {
         expect(server.sockets).toHaveLength(4);
         yield* Fiber.interrupt(fiber);
       })
-    ));
+    );
+  });
 
-  test("a reconnect pulls what was missed while closed", async () =>
+  test("a reconnect pulls what was missed while closed", async () => {
     await runTest(
       Effect.gen(function* reconnectCatchUp() {
         const server = makeServer();
@@ -273,9 +275,10 @@ describe("notes sync run", () => {
         expect(server.pulls).toEqual([1]);
         yield* Fiber.interrupt(fiber);
       })
-    ));
+    );
+  });
 
-  test("stopping closes the socket, removes listeners, ends waits, and never reconnects", async () =>
+  test("stopping closes the socket, removes listeners, ends waits, and never reconnects", async () => {
     await runTest(
       Effect.gen(function* stopCleanup() {
         const server = makeServer();
@@ -298,9 +301,10 @@ describe("notes sync run", () => {
         // A wait after stop returns at once.
         yield* sync.waitForSeq(200);
       })
-    ));
+    );
+  });
 
-  test("a failing snapshot is retried, then given up after four attempts", async () =>
+  test("a failing snapshot is retried, then given up after four attempts", async () => {
     await runTest(
       Effect.gen(function* snapshotGiveUp() {
         const server = makeServer();
@@ -315,9 +319,10 @@ describe("notes sync run", () => {
         expect(lastSocket(server).isClosed).toBe(true);
         yield* sync.waitForSeq(100);
       })
-    ));
+    );
+  });
 
-  test("requests during a pull coalesce into one more round", async () =>
+  test("requests during a pull coalesce into one more round", async () => {
     await runTest(
       Effect.gen(function* coalescing() {
         const server = makeServer();
@@ -338,9 +343,10 @@ describe("notes sync run", () => {
         expect(server.pulls).toEqual([1, 4]);
         yield* Fiber.interrupt(fiber);
       })
-    ));
+    );
+  });
 
-  test("a write's ack doesn't wait out a failed pull's backoff", async () =>
+  test("a write's ack doesn't wait out a failed pull's backoff", async () => {
     await runTest(
       Effect.gen(function* ackCutsBackoff() {
         const server = makeServer();
@@ -360,5 +366,6 @@ describe("notes sync run", () => {
         yield* Fiber.join(acked);
         yield* Fiber.interrupt(fiber);
       })
-    ));
+    );
+  });
 });

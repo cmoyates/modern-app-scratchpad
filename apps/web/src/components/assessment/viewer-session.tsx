@@ -69,12 +69,13 @@ const ViewerStage = ({
           imageUrl={imageUrl}
           onTap={
             isConnected
-              ? (point) =>
+              ? (point) => {
                   sendCommand({
                     _tag: "Tap",
                     point,
                     questionId: view.question.id,
-                  })
+                  });
+                }
               : undefined
           }
           regions={regions}
