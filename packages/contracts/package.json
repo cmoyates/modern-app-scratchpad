@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./notes-rpc": "./src/notes-rpc.ts"
+    "./assessor-auth": "./src/assessor-auth.ts",
+    "./current-user": "./src/current-user.ts",
+    "./notes-rpc": "./src/notes-rpc.ts",
+    "./subjects-rpc": "./src/subjects-rpc.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

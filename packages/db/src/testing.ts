@@ -9,6 +9,7 @@ import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import { Layer } from "effect";
 
 import { NotesRepo } from "./notes-repo";
+import { SubjectsRepo } from "./subjects-repo";
 
 const migrationsDir = path.join(import.meta.dir, "../migrations");
 
@@ -33,6 +34,19 @@ const makeDatabaseFile = (migrate: boolean) => {
 // `migrate: false` for an empty database, where every query fails.
 export const makeTestNotesRepo = (options?: { readonly migrate?: boolean }) =>
   NotesRepo.layer.pipe(
+    Layer.provide(
+      SqliteClient.layer({
+        filename: makeDatabaseFile(options?.migrate ?? true),
+      })
+    )
+  );
+
+// `SubjectsRepo` on a fresh, migrated database (or an empty one with
+// `migrate: false`).
+export const makeTestSubjectsRepo = (options?: {
+  readonly migrate?: boolean;
+}) =>
+  SubjectsRepo.layer.pipe(
     Layer.provide(
       SqliteClient.layer({
         filename: makeDatabaseFile(options?.migrate ?? true),

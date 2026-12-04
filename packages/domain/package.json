@@ -9,6 +9,7 @@
     "./auth": "./src/auth.ts",
     "./errors/*": "./src/errors/*.ts",
     "./notes": "./src/notes.ts",
+    "./subjects": "./src/subjects.ts",
     "./sync": "./src/sync.ts"
   },
   "scripts": {
