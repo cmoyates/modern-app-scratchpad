@@ -22,5 +22,10 @@
     //   "**/generated/**"     // OpenAPI, Protobuf codegen
     // ]
   },
+  // shadcn primitives: each file's parts (FieldTitle, buttonVariants, ...)
+  // are the component's public API, used or not yet.
+  "ignoreExports": [
+    { "file": "**/src/design-system/components/*.tsx", "exports": ["*"] }
+  ],
   "rules": {}
 }

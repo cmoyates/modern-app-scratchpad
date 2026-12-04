@@ -40,7 +40,7 @@ export const SignInForm = () => {
   const clearServerError = () => setServerError(undefined);
 
   return (
-    <form onSubmit={signIn}>
+    <form className="my-6 max-w-sm" onSubmit={signIn}>
       <FieldSet>
         <FieldLegend>Sign in</FieldLegend>
         <FieldGroup>

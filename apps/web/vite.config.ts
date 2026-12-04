@@ -1,5 +1,6 @@
 import cloudflare from "@alchemy.run/cloudflare-runtime/vite";
 import postHogSourceMaps from "@posthog/rollup-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { redact } from "@tanstack/redact/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -48,6 +49,8 @@ export default defineConfig(({ command }) => ({
   envDir: "../..",
   envPrefix: ["VITE_", "POSTHOG_PROJECT_TOKEN"],
   server: { port: 3000 },
+  // `@/*` (shadcn components) from tsconfig `paths`.
+  resolve: { tsconfigPaths: true },
   // Hidden: generated for the upload, never referenced from the served JS.
   environments: {
     client: {
@@ -61,6 +64,7 @@ export default defineConfig(({ command }) => ({
     alchemyInjectsCloudflare
       ? null
       : cloudflare({ compatibilityFlags: ["nodejs_compat"] }),
+    tailwindcss(),
     tanstackStart(),
     browserSourceMaps(alchemyInjectsCloudflare && command === "build"),
     // must come after tanstackStart()

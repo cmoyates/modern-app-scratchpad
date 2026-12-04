@@ -1,6 +1,6 @@
 ---
 name: design-system
-description: How this repo's design system is structured (shared @repo/design-tokens, web primitives over native HTML, mobile primitives over Nitro UI), its conventions and its rules. Use when building or changing any UI in apps/web or apps/mobile.
+description: How this repo's design system is structured (shared @repo/design-tokens, web primitives from shadcn/ui on Base UI, mobile primitives over Nitro UI), its conventions and its rules. Use when building or changing any UI in apps/web or apps/mobile.
 ---
 
 # Design system
@@ -8,7 +8,7 @@ description: How this repo's design system is structured (shared @repo/design-to
 ## Structure
 
 - Tokens: `packages/design-tokens`, shared by both apps. Raw tokens in `src/tokens.ts` (Radix `gray`, `blue`, `red` scales plus `white`, `space`, `radius`, `fontSize`, `duration`). Semantic variables in `src/variables.ts` point at them.
-- Web primitives: `apps/web/src/design-system/components`, one file each, plain React over native elements (`<button>`, `<input>`). Each root sets `data-ds="<name>"`; its look lives in `apps/web/src/design-system/components.css` (in `:where()`, so placement classes win), imported by `theme.css`.
+- Web primitives: `apps/web/src/design-system/components`, one file each: shadcn/ui components (style `base-nova`, on `@base-ui/react`), added with `bunx shadcn@latest add <name>` from `apps/web` (`components.json` points `aliases.ui` there). They style with Tailwind v4 utilities and `cva` variants. `apps/web/src/design-system/theme.css` maps shadcn's color names (`--color-primary`, `--color-muted-foreground`, ...) onto our variables in `@theme inline` only; never paste shadcn's `:root`/`.dark` blocks, whose names collide with ours (`--primary-foreground` is body text here, text on a filled button in shadcn). Dark mode is Tailwind's default `prefers-color-scheme` `dark:` variant, not a `.dark` class. After `add`, convert `function` components to arrow functions and make the file pass `bun run check`; don't add overlays (Dialog, Popover, Select) while Redact stubs `portal`.
 - Mobile primitives: `apps/mobile/src/design-system/components`, one file each, built from Nitro UI views (`View`, `Text`, `LiquidGlassView`, gesture recognizers).
 - Composites: `src/components/<surface>` in each app (none yet; the first notes one would go in `apps/web/src/components/notes/`). Built from primitives, may hold product logic.
 - Imports go one way: `src/routes` (web) or screens (mobile) → `src/components` → `src/design-system`. A composite moves to the primitives once a second surface needs it.
@@ -26,8 +26,8 @@ description: How this repo's design system is structured (shared @repo/design-to
   - Lines: `border` (dividers, card edges), `border-strong` (focus rings, emphasized edges), `input` (form control edges).
   - Intent: `accent` + `accent-foreground` (primary call to action), `destructive` (delete, errors).
   - Radius: `control` (buttons, inputs), `surface` (cards, popovers), `pill` (chips; web only, see Rules).
-  - Size: `controlHeight` (44, the minimum tap target) for buttons and inputs; web `var(--control-height)`.
-- Web reads variables as CSS custom properties: `var(--secondary-foreground)`, `var(--space-4)`, `var(--radius-control)`.
+  - Size: `controlHeight` (44, the minimum tap target) for mobile buttons and inputs. Web primitives keep shadcn's sizes (`h-8` default).
+- Web reads variables through Tailwind utilities: shadcn color names (`bg-primary`, `text-muted-foreground`, `border-input`), the 4px spacing scale (`p-4` = `--space-4`), our radii (`rounded-md` = `--radius-md`) and type (`text-sm` = `--font-size-sm`). Plain CSS (`styles.css`, in `@layer base`) uses the variables directly: `var(--space-4)`.
 - Mobile reads colors and radii from `useTheme()` (`src/design-system/use-theme.ts`), which follows the system color scheme, and spacing and type from `@repo/design-tokens/tokens`:
 
 ```tsx
@@ -45,10 +45,10 @@ const theme = useTheme();
   <FieldSet>
     <FieldLegend>Sign in</FieldLegend>
     <FieldGroup>
-      <Field name="email">
-        <FieldLabel>Email</FieldLabel>
-        <Input type="email" autoComplete="email" required />
-        <FieldError />
+      <Field data-invalid={invalid}>
+        <FieldLabel htmlFor={emailId}>Email</FieldLabel>
+        <Input id={emailId} name="email" type="email" autoComplete="email" required aria-invalid={invalid} />
+        {invalid ? <FieldError>{message}</FieldError> : null}
       </Field>
       <Button type="submit">Sign in</Button>
     </FieldGroup>
@@ -58,7 +58,7 @@ const theme = useTheme();
 
 ## Rules
 
-- Not a raw `<input>` or form part in a route; import the primitive from `src/design-system/components`. If there's none, add it and its `INDEX.md` line first.
+- Not `@base-ui/react` or a raw `<input>`/`<select>` in a route; import the primitive from `src/design-system/components`. If there's none, add it and its `INDEX.md` line first.
 - Not `nitro-ui-glass` in a screen; use the mobile primitive.
 - Not a raw `<button>` on web; use `Button`. Not a `View` with a `TapGestureRecognizer` as a button on mobile; use `Button`.
 - Not a hex, `rgb()` or named color (`"white"`, `0x666666ff`); use a semantic variable. Raw tokens (`--gray-11`, `gray11`) only inside `packages/design-tokens`.

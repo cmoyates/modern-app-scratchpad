@@ -1,119 +1,229 @@
-import { createContext, useContext, useId, useMemo, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import { cva } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
+import { cn } from "cn";
+import { useMemo } from "react";
 
-interface FieldContextValue {
-  readonly name: string | undefined;
-  readonly controlId: string;
-  readonly descriptionId: string;
-  readonly validationId: string;
-  readonly errorId: string;
-  readonly invalid: boolean;
-  // The browser's message after a failed constraint check; "" when valid.
-  readonly validationMessage: string;
-  readonly setValidationMessage: (message: string) => void;
-}
+import { Label } from "@/design-system/components/label";
+import { Separator } from "@/design-system/components/separator";
 
-const FieldContext = createContext<FieldContextValue | null>(null);
+const FieldSet = ({
+  className,
+  ...props
+}: React.ComponentProps<"fieldset">) => (
+  <fieldset
+    data-slot="field-set"
+    className={cn(
+      "flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
+      className
+    )}
+    {...props}
+  />
+);
 
-// For controls (`Input`) to wire themselves to the surrounding `Field`.
-export const useFieldContext = () => useContext(FieldContext);
+const FieldLegend = ({
+  className,
+  variant = "legend",
+  ...props
+}: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) => (
+  <legend
+    data-slot="field-legend"
+    data-variant={variant}
+    className={cn(
+      "mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base",
+      className
+    )}
+    {...props}
+  />
+);
 
-interface FieldProps {
-  // The control's form name.
-  readonly name?: string;
-  // Marks the control invalid, e.g. for a server error shown in a `FieldError`.
-  readonly invalid?: boolean;
-  readonly className?: string;
-  readonly children: ReactNode;
-}
+const FieldGroup = ({ className, ...props }: React.ComponentProps<"div">) => (
+  <div
+    data-slot="field-group"
+    className={cn(
+      "group/field-group @container/field-group flex w-full flex-col gap-5 data-[slot=checkbox-group]:gap-3 *:data-[slot=field-group]:gap-4",
+      className
+    )}
+    {...props}
+  />
+);
 
-// Connects one control (an `Input`) to its label, description and errors.
-export const Field = ({ name, invalid, className, children }: FieldProps) => {
-  const baseId = useId();
-  const [validationMessage, setValidationMessage] = useState("");
+const fieldVariants = cva(
+  "group/field data-[invalid=true]:text-destructive flex w-full gap-2",
+  {
+    variants: {
+      orientation: {
+        vertical: "flex-col *:w-full [&>.sr-only]:w-auto",
+        horizontal:
+          "flex-row items-center has-[>[data-slot=field-content]]:items-start *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+        responsive:
+          "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+      },
+    },
+    defaultVariants: {
+      orientation: "vertical",
+    },
+  }
+);
 
-  const context = useMemo(
-    () => ({
-      controlId: `${baseId}-control`,
-      descriptionId: `${baseId}-description`,
-      errorId: `${baseId}-error`,
-      invalid: invalid === true || validationMessage !== "",
-      name,
-      setValidationMessage,
-      validationId: `${baseId}-validation`,
-      validationMessage,
-    }),
-    [baseId, invalid, name, validationMessage]
-  );
+const Field = ({
+  className,
+  orientation = "vertical",
+  ...props
+}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) => (
+  <div
+    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- shadcn's layout; a fieldset would add its own box
+    role="group"
+    data-slot="field"
+    data-orientation={orientation}
+    className={cn(fieldVariants({ orientation }), className)}
+    {...props}
+  />
+);
 
-  return (
-    <FieldContext value={context}>
-      <div
-        data-ds="field"
-        data-invalid={context.invalid ? "" : undefined}
-        className={className}
+const FieldContent = ({ className, ...props }: React.ComponentProps<"div">) => (
+  <div
+    data-slot="field-content"
+    className={cn(
+      "group/field-content flex flex-1 flex-col gap-0.5 leading-snug",
+      className
+    )}
+    {...props}
+  />
+);
+
+const FieldLabel = ({
+  className,
+  ...props
+}: React.ComponentProps<typeof Label>) => (
+  // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- callers pass htmlFor
+  <Label
+    data-slot="field-label"
+    // oxlint-disable-next-line design-system/layout-only-classname -- shadcn's field label: a sibling primitive styling Label as a choice card
+    className={cn(
+      // oxlint-disable-next-line design-system/no-reach-in-selectors -- same: pads a nested Field inside a choice card
+      "group/field-label peer/field-label has-data-checked:border-primary/30 has-data-checked:bg-primary/5 has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 dark:has-data-checked:border-primary/20 dark:has-data-checked:bg-primary/10 flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 *:data-[slot=field]:p-2.5",
+      "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
+      className
+    )}
+    {...props}
+  />
+);
+
+const FieldTitle = ({ className, ...props }: React.ComponentProps<"div">) => (
+  <div
+    data-slot="field-label"
+    className={cn(
+      "flex w-fit items-center gap-2 text-sm font-medium group-data-[disabled=true]/field:opacity-50",
+      className
+    )}
+    {...props}
+  />
+);
+
+const FieldDescription = ({
+  className,
+  ...props
+}: React.ComponentProps<"p">) => (
+  <p
+    data-slot="field-description"
+    className={cn(
+      "text-muted-foreground text-left text-sm leading-normal font-normal group-has-data-horizontal/field:text-balance [[data-variant=legend]+&]:-mt-1.5",
+      "last:mt-0 nth-last-2:-mt-1",
+      "[&>a:hover]:text-primary [&>a]:underline [&>a]:underline-offset-4",
+      className
+    )}
+    {...props}
+  />
+);
+
+const FieldSeparator = ({
+  children,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & {
+  children?: React.ReactNode;
+}) => (
+  <div
+    data-slot="field-separator"
+    data-content={!!children}
+    className={cn(
+      "relative -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2",
+      className
+    )}
+    {...props}
+  >
+    <Separator className="absolute inset-0 top-1/2" />
+    {children && (
+      <span
+        className="bg-background text-muted-foreground relative mx-auto block w-fit px-2"
+        data-slot="field-separator-content"
       >
         {children}
-      </div>
-    </FieldContext>
-  );
-};
-
-export const FieldLabel = (props: Omit<ComponentProps<"label">, "htmlFor">) => (
-  // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- htmlFor comes from the Field
-  <label
-    {...props}
-    data-ds="field-label"
-    htmlFor={useFieldContext()?.controlId}
-  />
+      </span>
+    )}
+  </div>
 );
 
-export const FieldDescription = (props: Omit<ComponentProps<"p">, "id">) => (
-  <p
-    {...props}
-    data-ds="field-description"
-    id={useFieldContext()?.descriptionId}
-  />
-);
-
-// Empty: shows the browser's message once a constraint check fails.
-// With children: always shows them (render it only when there's an error).
-export const FieldError = ({
+const FieldError = ({
   className,
   children,
-}: {
-  readonly className?: string;
-  readonly children?: ReactNode;
+  errors,
+  ...props
+}: React.ComponentProps<"div"> & {
+  errors?: ({ message?: string } | undefined)[];
 }) => {
-  const field = useFieldContext();
-  const isBrowserMessage = children === undefined;
-  const message = isBrowserMessage ? field?.validationMessage : children;
+  const content = useMemo(() => {
+    if (children) {
+      return children;
+    }
 
-  if (!message) {
+    if (!errors?.length) {
+      return null;
+    }
+
+    const uniqueErrors = [
+      ...new Map(errors.map((error) => [error?.message, error])).values(),
+    ];
+
+    if (uniqueErrors.length === 1) {
+      return uniqueErrors[0]?.message;
+    }
+
+    return (
+      <ul className="ml-4 flex list-disc flex-col gap-1">
+        {uniqueErrors.map(
+          (error, index) =>
+            error?.message && <li key={index}>{error.message}</li>
+        )}
+      </ul>
+    );
+  }, [children, errors]);
+
+  if (!content) {
     return null;
   }
 
   return (
-    <p
-      data-ds="field-error"
-      id={isBrowserMessage ? field?.validationId : field?.errorId}
-      className={className}
+    <div
+      role="alert"
+      data-slot="field-error"
+      className={cn("text-destructive text-sm font-normal", className)}
+      {...props}
     >
-      {message}
-    </p>
+      {content}
+    </div>
   );
 };
 
-// Groups related fields under a legend (a form's title), stacked in a column.
-export const FieldSet = (props: ComponentProps<"fieldset">) => (
-  <fieldset {...props} data-ds="field-set" />
-);
-
-export const FieldLegend = (props: ComponentProps<"legend">) => (
-  <legend {...props} data-ds="field-legend" />
-);
-
-// Stacks a field set's fields (and its submit button) with even spacing.
-export const FieldGroup = (props: ComponentProps<"div">) => (
-  <div {...props} data-ds="field-group" />
-);
+export {
+  Field,
+  FieldLabel,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldContent,
+  FieldTitle,
+};

@@ -28,6 +28,24 @@ export default defineConfig({
       "error",
       { layers: ["src/design-system", "src/components", "src/routes"] },
     ],
+    // Base UI is what the shadcn primitives wrap; routes import the primitives.
+    "design-system/wrapped-libraries": [
+      "error",
+      { libraries: ["@base-ui/react"] },
+    ],
   },
+  overrides: [
+    {
+      // As the shadcn preset's `**/components/ui/**` override: primitives own
+      // their look, need structural arbitrary values, and pass their own
+      // variant functions as classes.
+      files: ["src/design-system/components/**"],
+      rules: {
+        "shadcn/no-arbitrary-values": "off",
+        "shadcn/no-restyle": "off",
+        "shadcn/require-static-classes": "off",
+      },
+    },
+  ],
   settings: { "design-system": { primitives: "src/design-system/components" } },
 });

@@ -104,7 +104,7 @@ Per Alchemy's guide (https://alchemy.run/better-auth/), on an Effect-native Work
 
 Code is the source of truth. Both apps share `@repo/design-tokens`; each has its own primitives.
 
-- Web primitives: `apps/web/src/design-system/components` (native HTML, styled in `src/design-system/components.css` by `data-ds`). Index: `apps/web/src/design-system/INDEX.md`.
+- Web primitives: `apps/web/src/design-system/components` (shadcn/ui, `base-nova` on Base UI, Tailwind v4; add with `bunx shadcn@latest add <name>` from `apps/web`). Index: `apps/web/src/design-system/INDEX.md`.
 - Mobile primitives: `apps/mobile/src/design-system/components` (wrap Nitro UI views). Index: `apps/mobile/src/design-system/INDEX.md`.
 - Composites (product-specific, built from primitives): `src/components/<surface>` in each app.
 - Read the app's `INDEX.md` before building or choosing a component, and the `design-system` skill before building any UI.
@@ -112,9 +112,9 @@ Code is the source of truth. Both apps share `@repo/design-tokens`; each has its
 Rules:
 
 - Imports go one way: routes/screens → `src/components` → `src/design-system`. A primitive never imports a composite.
-- Not `nitro-ui-glass` in a screen, or a raw `<button>`/`<input>` on web; use the primitive (add one first if missing).
+- Not `@base-ui/react` or a raw `<button>`/`<input>`/`<select>` in a web route, nor `nitro-ui-glass` in a screen; use the primitive (add one first if missing).
 - `className` (web) or `layout` (mobile) on a primitive is placement only: margin, size, position, flex/grid placement. A new look is a typed prop or variant in the component file.
-- Not a hex/rgb color; use a semantic variable (web `var(--secondary-foreground)`, mobile `useTheme().color["secondary-foreground"]`).
+- Not a hex/rgb color; use a semantic variable (web: shadcn utility like `text-muted-foreground`, mapped in `apps/web/src/design-system/theme.css`; mobile `useTheme().color["secondary-foreground"]`).
 - Not a raw length; use the spacing scale (web `var(--space-4)`, mobile `space[4]`, 4px steps).
 - A new or changed component, token or rule updates its `INDEX.md` line and the `design-system` skill in the same change.
 - Exceptions: image/asset dimensions (e.g. the mobile logo), the web page `max-width`.
@@ -123,6 +123,16 @@ Looking at the result:
 
 - After a visual change, look at it running: web with `agent-browser` at 390 and 1280 wide; mobile with argent on the iOS simulator (and Android when the change is platform-specific).
 - Report what was verified and what was never seen running as two separate things. If it wasn't looked at, the word is "unverified".
+
+## shadcn/ui (web UI components)
+
+`apps/web` only, Tailwind v4 (`@tailwindcss/vite`). `components.json` (style `base-nova`, base Base UI) sends `bunx shadcn@latest add <name>` (run from `apps/web`) to `src/design-system/components`; `@/*` = `apps/web/src/*` (tsconfig `paths`, Vite `resolve.tsconfigPaths`).
+
+- `src/styles.css`: `tailwindcss`, `tw-animate-css`, `shadcn/tailwind.css`, then `design-system/theme.css`. Page-wide element rules go in `@layer base` (unlayered rules beat every utility); preflight is on.
+- Theme: `theme.css` maps shadcn's names onto `@repo/design-tokens` in `@theme inline` (`--color-*: initial` drops Tailwind's palette). Never add shadcn's `:root`/`.dark` variables: they collide with ours. `dark:` follows `prefers-color-scheme`.
+- After `add`: arrow functions, pass `bun run check` (scoped `// oxlint-disable-next-line` with a reason only where shadcn's structure needs it), `INDEX.md` line. Re-running `add --overwrite` undoes those edits.
+- Redact stubs `portal`: no overlay components (Dialog, Popover, Select, Tooltip, DropdownMenu) until it's enabled. Use `NativeSelect` for choices.
+- Web only: `apps/mobile` has no DOM.
 
 ## Learning more about Effect
 

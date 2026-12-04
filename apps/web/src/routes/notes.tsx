@@ -12,6 +12,10 @@ import { useState } from "react";
 
 import { Button } from "../design-system/components/button";
 import { Input } from "../design-system/components/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "../design-system/components/native-select";
 import { notesCollection } from "../lib/notes-collection";
 
 const routeApi = getRouteApi("/notes");
@@ -58,6 +62,8 @@ const NoteItem = ({
     </label>{" "}
     <small>{note.createdAt}</small>{" "}
     <Button
+      variant="outline"
+      size="sm"
       aria-label={`Delete ${note.title}`}
       onClick={() => onWrite(notesCollection.delete(note.id))}
     >
@@ -98,6 +104,7 @@ const NotesPage = () => {
       <h1>Notes</h1>
 
       <form
+        className="my-4 flex gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           const trimmedTitle = title.trim();
@@ -126,7 +133,10 @@ const NotesPage = () => {
         <Button type="submit">Add</Button>
       </form>
 
-      <form onSubmit={(event) => event.preventDefault()}>
+      <form
+        className="my-4 flex gap-2"
+        onSubmit={(event) => event.preventDefault()}
+      >
         <Input
           aria-label="Filter notes"
           placeholder="Filter…"
@@ -141,7 +151,8 @@ const NotesPage = () => {
             })
           }
         />
-        <select
+        <NativeSelect
+          className="shrink-0"
           aria-label="Sort notes"
           value={search.sort}
           onChange={(event) =>
@@ -153,9 +164,9 @@ const NotesPage = () => {
             })
           }
         >
-          <option value="newest">Newest</option>
-          <option value="oldest">Oldest</option>
-        </select>
+          <NativeSelectOption value="newest">Newest</NativeSelectOption>
+          <NativeSelectOption value="oldest">Oldest</NativeSelectOption>
+        </NativeSelect>
       </form>
 
       {writeError ? <p role="alert">Change not saved: {writeError}</p> : null}

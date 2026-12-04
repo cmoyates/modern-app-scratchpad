@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { ComponentProps } from "react";
 
 import {
@@ -33,20 +34,37 @@ export const AuthField = ({
   minLength,
   serverError,
   onEdit,
-}: AuthFieldProps) => (
-  <Field name={name} invalid={serverError === undefined ? undefined : true}>
-    <FieldLabel>{label}</FieldLabel>
-    <Input
-      type={type}
-      autoComplete={autoComplete}
-      minLength={minLength}
-      required
-      onValueChange={onEdit}
-    />
-    {description === undefined ? null : (
-      <FieldDescription>{description}</FieldDescription>
-    )}
-    <FieldError />
-    {serverError === undefined ? null : <FieldError>{serverError}</FieldError>}
-  </Field>
-);
+}: AuthFieldProps) => {
+  const inputId = useId();
+  const descriptionId = `${inputId}-description`;
+  const errorId = `${inputId}-error`;
+  const invalid = serverError !== undefined;
+
+  const describedBy = [
+    description === undefined ? undefined : descriptionId,
+    invalid ? errorId : undefined,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <Field data-invalid={invalid}>
+      <FieldLabel htmlFor={inputId}>{label}</FieldLabel>
+      <Input
+        id={inputId}
+        name={name}
+        type={type}
+        autoComplete={autoComplete}
+        minLength={minLength}
+        required
+        aria-invalid={invalid}
+        aria-describedby={describedBy || undefined}
+        onValueChange={onEdit}
+      />
+      {description === undefined ? null : (
+        <FieldDescription id={descriptionId}>{description}</FieldDescription>
+      )}
+      {invalid ? <FieldError id={errorId}>{serverError}</FieldError> : null}
+    </Field>
+  );
+};

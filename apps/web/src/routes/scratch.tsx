@@ -1,16 +1,16 @@
 import { RegistryProvider, useAtom } from "@effect/atom-react";
 import { createFileRoute } from "@tanstack/react-router";
 
+import { Textarea } from "../design-system/components/textarea";
 import { scratchDraftAtom } from "../lib/scratch-draft-atom";
 
 const ScratchDraft = () => {
   const [draft, setDraft] = useAtom(scratchDraftAtom);
 
   return (
-    <textarea
+    <Textarea
       aria-label="Scratch draft"
-      rows={10}
-      cols={60}
+      className="mt-2 min-h-60"
       value={draft}
       onChange={(event) => setDraft(event.target.value)}
     />

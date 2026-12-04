@@ -1,2 +1,38 @@
 @import "@repo/design-tokens/tokens.css";
-@import "./components.css";
+
+/* shadcn's utilities (`bg-primary`, `text-muted-foreground`, ...) mapped onto
+   our semantic variables, by shadcn's meaning. Only Tailwind's `--color-*` and
+   `--text-*` names are defined here: shadcn's own `:root` variables would
+   collide with ours (`--primary-foreground` is body text here, text on a
+   filled button there). Radius and spacing need no mapping: `tokens.css`
+   (unlayered) wins over Tailwind's `--radius-*`, and Tailwind's 4px
+   `--spacing` is our scale. Dark mode is Tailwind's default
+   `prefers-color-scheme` variant, matching the tokens' `light-dark()`. */
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--primary-foreground);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--primary-foreground);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--primary-foreground);
+  --color-primary: var(--primary-foreground);
+  --color-primary-foreground: var(--background);
+  --color-secondary: var(--surface);
+  --color-secondary-foreground: var(--primary-foreground);
+  --color-muted: var(--surface);
+  --color-muted-foreground: var(--secondary-foreground);
+  --color-accent: var(--surface-hover);
+  --color-accent-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--border-strong);
+
+  --text-xs: var(--font-size-xs);
+  --text-sm: var(--font-size-sm);
+  --text-base: var(--font-size-md);
+  --text-lg: var(--font-size-lg);
+  --text-xl: var(--font-size-xl);
+  --text-2xl: var(--font-size-2xl);
+}
