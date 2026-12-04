@@ -205,6 +205,51 @@ describe("session client", () => {
       })
     ));
 
+  test("asks again for an image whose URL expired while on another", () =>
+    runTest(
+      Effect.gen(function* stimulusExpiry() {
+        const session = makeSession();
+        const client = yield* startClient(session);
+        const connection = lastConnection(session);
+
+        const stimulusRequests = () =>
+          connection.sent.filter(
+            (message) =>
+              message !== sessionPing && message._tag === "StimulusRequest"
+          );
+
+        yield* deliver(connection, {
+          _tag: "Stimulus",
+          assetId: "asset-1",
+          expiresAt: 300,
+          url: "/api/stimuli/asset-1?sig=x",
+        });
+        yield* deliver(connection, {
+          _tag: "ViewerView",
+          view: viewerView(2, "asset-2"),
+        });
+        yield* settle;
+        expect(stimulusRequests()).toHaveLength(2);
+
+        // Five minutes on the second image, then back to the first.
+        yield* advance(301_000);
+        yield* deliver(connection, {
+          _tag: "ViewerView",
+          view: viewerView(3, "asset-1"),
+        });
+        yield* settle;
+
+        expect(stimulusRequests()).toHaveLength(3);
+        expect(stimulusRequests().at(-1)).toEqual({
+          _tag: "StimulusRequest",
+          assetId: "asset-1",
+        });
+        expect((yield* SubscriptionRef.get(client.state)).connection._tag).toBe(
+          "Connected"
+        );
+      })
+    ));
+
   test("ignores a view older than the one it has", () =>
     runTest(
       Effect.gen(function* newestViewWins() {

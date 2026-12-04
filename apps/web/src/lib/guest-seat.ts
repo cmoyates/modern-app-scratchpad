@@ -19,7 +19,11 @@ import {
 import { KeyValueStore } from "effect/persistence";
 import { Atom } from "effect/reactivity";
 
-import { makeSessionAtoms } from "./session-atoms";
+import {
+  sessionClientAtom,
+  sessionCommandAtom,
+  sessionStateAtom,
+} from "./session-atoms";
 import { SessionTransport } from "./session-client";
 
 const joinPath = "/api/join";
@@ -91,10 +95,14 @@ export const joinAtom = runtime.fn(
 );
 
 // The viewer's session client over the stored seat; nothing before joining.
-export const viewerSessionAtoms = makeSessionAtoms(runtime, (get) => {
+const viewerClientAtom = sessionClientAtom(runtime, (get) => {
   const seat = get(guestSeatAtom);
 
   return Effect.succeed(
     seat === null ? null : { ...seat, role: "viewer" as const }
   );
 });
+
+export const viewerStateAtom = sessionStateAtom(runtime, viewerClientAtom);
+
+export const viewerCommandAtom = sessionCommandAtom(runtime, viewerClientAtom);

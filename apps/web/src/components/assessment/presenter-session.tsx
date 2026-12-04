@@ -30,7 +30,8 @@ import { Button } from "../../design-system/components/button";
 import { Input } from "../../design-system/components/input";
 import {
   inviteViewerAtom,
-  presenterSessionAtoms,
+  presenterCommandAtom,
+  presenterStateAtom,
   startSessionAtom,
 } from "../../lib/presenter-session";
 import type {
@@ -188,7 +189,7 @@ const PresenterStage = ({
   imageUrl: string | null;
   view: PresenterView;
 }) => {
-  const sendCommand = useAtomSet(presenterSessionAtoms(attemptId).command);
+  const sendCommand = useAtomSet(presenterCommandAtom(attemptId));
   const isConnected = connection._tag === "Connected";
   const { question } = view;
   const isLast = view.questionIndex === view.questionCount - 1;
@@ -278,7 +279,7 @@ const BackToAccount = () => (
 );
 
 export const PresenterSession = ({ attemptId }: { attemptId: string }) => {
-  const result = useAtomValue(presenterSessionAtoms(attemptId).state);
+  const result = useAtomValue(presenterStateAtom(attemptId));
   // A fresh credential: `startAttemptSession` re-enters a live session.
   const restart = useAtomRefresh(startSessionAtom(attemptId));
 

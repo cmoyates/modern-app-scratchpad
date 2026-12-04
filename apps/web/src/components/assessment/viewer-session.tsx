@@ -4,7 +4,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { ViewerView } from "@repo/domain/assessment-session";
 import { AsyncResult } from "effect/reactivity";
 
-import { viewerSessionAtoms } from "../../lib/guest-seat";
+import { viewerCommandAtom, viewerStateAtom } from "../../lib/guest-seat";
 import type {
   SessionClosedReason,
   SessionConnection,
@@ -43,7 +43,7 @@ const ViewerStage = ({
   imageUrl: string | null;
   view: ViewerView;
 }) => {
-  const sendCommand = useAtomSet(viewerSessionAtoms.command);
+  const sendCommand = useAtomSet(viewerCommandAtom);
   const isConnected = connection._tag === "Connected";
 
   const regions = view.question.regions.map((rect, index) => ({
@@ -86,7 +86,7 @@ const ViewerStage = ({
 };
 
 export const ViewerSession = () => {
-  const result = useAtomValue(viewerSessionAtoms.state);
+  const result = useAtomValue(viewerStateAtom);
 
   if (!AsyncResult.isSuccess(result)) {
     return <SessionNotice title="Connecting…" />;

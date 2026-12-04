@@ -131,11 +131,13 @@ const sessionSocketUrl = (sessionId: string) => {
   return url.toString();
 };
 
-// A `ping` goes out this often; a connection that has heard nothing (not even
-// the runtime's `pong`) for `silenceLimit` is treated as lost. A half-open
-// socket after a network cut never closes on its own.
+// A `ping` goes out this often; a connection that hears nothing back (not
+// even the runtime's `pong`) within `pongWithin` is treated as lost. A
+// half-open socket after a network cut never closes on its own. Judged per
+// ping, not by wall time since the last frame: a throttled background tab's
+// late timer would otherwise drop a healthy socket.
 const pingEvery = Duration.seconds(15);
-const silenceLimitMs = 25_000;
+const pongWithin = Duration.seconds(10);
 
 // A connection open this long counts as stable and resets the backoff.
 const stableConnectionMs = 5000;
@@ -201,38 +203,39 @@ export const makeSessionClient = Effect.fnUntraced(function* makeSessionClient(
   // A new question's image, unless this connection already asked for it.
   // While the asset stays the same, its URL stays too, so the `<img>` never
   // reloads; a URL comes again only for another asset or a new connection.
-  const requestStimulus = (view: SessionView, previous: SessionView | null) =>
-    Effect.gen(function* requestStimulusUrl() {
-      const { assetId } = view.view.question.stimulus;
-      const sameAsset = previous?.view.question.stimulus.assetId === assetId;
-      const cached = (yield* SubscriptionRef.get(state)).stimuli.get(assetId);
-      const nowSeconds = (yield* Clock.currentTimeMillis) / 1000;
-      const isFresh = cached !== undefined && cached.expiresAt > nowSeconds;
+  const requestStimulus = Effect.fnUntraced(function* requestStimulus(
+    view: SessionView,
+    previous: SessionView | null
+  ) {
+    const { assetId } = view.view.question.stimulus;
+    const sameAsset = previous?.view.question.stimulus.assetId === assetId;
+    const cached = (yield* SubscriptionRef.get(state)).stimuli.get(assetId);
+    const nowSeconds = (yield* Clock.currentTimeMillis) / 1000;
+    const isFresh = cached !== undefined && cached.expiresAt > nowSeconds;
 
-      if ((sameAsset && cached !== undefined) || isFresh) {
-        return;
-      }
+    if ((sameAsset && cached !== undefined) || isFresh) {
+      return;
+    }
 
-      if (requestedStimuli.has(assetId)) {
-        return;
-      }
+    if (requestedStimuli.has(assetId)) {
+      return;
+    }
 
-      requestedStimuli.add(assetId);
-      yield* write({ _tag: "StimulusRequest", assetId });
-    });
+    requestedStimuli.add(assetId);
+    yield* write({ _tag: "StimulusRequest", assetId });
+  });
 
-  const onView = (view: SessionView) =>
-    Effect.gen(function* onSessionView() {
-      const previous = (yield* SubscriptionRef.get(state)).view;
+  const onView = Effect.fnUntraced(function* onView(view: SessionView) {
+    const previous = (yield* SubscriptionRef.get(state)).view;
 
-      // Views can cross on the wire: the highest revision wins.
-      if (previous !== null && previous.view.revision > view.view.revision) {
-        return;
-      }
+    // Views can cross on the wire: the highest revision wins.
+    if (previous !== null && previous.view.revision > view.view.revision) {
+      return;
+    }
 
-      yield* update((current) => ({ ...current, view }));
-      yield* requestStimulus(view, previous);
-    });
+    yield* update((current) => ({ ...current, view }));
+    yield* requestStimulus(view, previous);
+  });
 
   const onMessage = (message: SessionServerMessage) => {
     switch (message._tag) {
@@ -249,6 +252,8 @@ export const makeSessionClient = Effect.fnUntraced(function* makeSessionClient(
 
       case "Stimulus": {
         const { assetId, expiresAt, url } = message;
+        // Answered: a later visit to this image may ask again once it expires.
+        requestedStimuli.delete(assetId);
 
         return update((current) => ({
           ...current,
@@ -263,20 +268,21 @@ export const makeSessionClient = Effect.fnUntraced(function* makeSessionClient(
     }
   };
 
-  // Ends the connection once it has heard nothing for too long.
-  const watchSilence = (lastHeardAt: () => number) =>
-    Effect.gen(function* watchConnectionSilence() {
-      for (;;) {
-        yield* Effect.sleep(pingEvery);
-        const now = yield* Clock.currentTimeMillis;
+  // Ends the connection once a ping goes unanswered.
+  const watchSilence = Effect.fnUntraced(function* watchSilence(
+    lastHeardAt: () => number
+  ) {
+    for (;;) {
+      yield* Effect.sleep(pingEvery);
+      const pingedAt = yield* Clock.currentTimeMillis;
+      yield* write(sessionPing);
+      yield* Effect.sleep(pongWithin);
 
-        if (now - lastHeardAt() > silenceLimitMs) {
-          return;
-        }
-
-        yield* write(sessionPing);
+      if (lastHeardAt() < pingedAt) {
+        return;
       }
-    });
+    }
+  });
 
   // One connection, from open to close. Fails only to say it ended for good.
   const runConnection = Effect.gen(function* runConnection() {

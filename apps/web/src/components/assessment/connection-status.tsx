@@ -44,7 +44,9 @@ export const ConnectionStatus = ({
       aria-hidden
       className={cn(
         "size-2 rounded-full",
-        connection._tag === "Connected" ? "bg-selection" : "bg-destructive"
+        connection._tag === "Connected"
+          ? "bg-muted-foreground"
+          : "bg-destructive"
       )}
     />
     {connectionText(connection)}

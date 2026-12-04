@@ -7,7 +7,11 @@ import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
 
 import { AssessorClient } from "./assessor-client";
-import { makeSessionAtoms } from "./session-atoms";
+import {
+  sessionClientAtom,
+  sessionCommandAtom,
+  sessionStateAtom,
+} from "./session-atoms";
 import { SessionTransport } from "./session-client";
 
 const runtime = Atom.runtime(SessionTransport.layer);
@@ -17,8 +21,8 @@ const runtime = Atom.runtime(SessionTransport.layer);
 export const startSessionAtom = (attemptId: string) =>
   AssessorClient.query("startAttemptSession", { id: attemptId });
 
-export const presenterSessionAtoms = Atom.family((attemptId: string) =>
-  makeSessionAtoms(runtime, (get) =>
+const presenterClientAtom = Atom.family((attemptId: string) =>
+  sessionClientAtom(runtime, (get) =>
     get.result(startSessionAtom(attemptId)).pipe(
       Effect.map((session) => ({
         credential: session.presenterCredential,
@@ -28,6 +32,14 @@ export const presenterSessionAtoms = Atom.family((attemptId: string) =>
       }))
     )
   )
+);
+
+export const presenterStateAtom = Atom.family((attemptId: string) =>
+  sessionStateAtom(runtime, presenterClientAtom(attemptId))
+);
+
+export const presenterCommandAtom = Atom.family((attemptId: string) =>
+  sessionCommandAtom(runtime, presenterClientAtom(attemptId))
 );
 
 // A new viewer link; it revokes the current seat and any older link. The
