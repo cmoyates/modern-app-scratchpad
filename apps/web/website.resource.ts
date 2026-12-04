@@ -33,6 +33,11 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
         SYNC: Sync,
         ...postHogEnv,
       },
+      // A fixed dev origin (http://localhost:3000): Google's OAuth client
+      // matches redirect URIs exactly, port included. Strict, so a busy port
+      // fails loudly instead of moving. Sync and Auth keep Alchemy's
+      // default ports (1337 and up).
+      dev: { port: 3000, strictPort: true },
       observability: yield* workerObservability,
       // Rebuild when the workspace packages this app bundles change.
       memo: {

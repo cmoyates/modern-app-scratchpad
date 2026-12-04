@@ -3,31 +3,31 @@ import { useState } from "react";
 import { Button } from "../../design-system/components/button";
 import { getAuthClient } from "../../lib/auth-client";
 
-// Leaves for GitHub and comes back to the account page. Fails, with a
-// message, when the server has no GitHub credentials (see `.env.example`).
-export const GithubSignIn = () => {
+// Leaves for Google and comes back to the account page. Fails, with a
+// message, when the server has no Google credentials (see `.env.example`).
+export const GoogleSignIn = () => {
   const [failure, setFailure] = useState<string>();
 
-  const signInWithGithub = async () => {
+  const signInWithGoogle = async () => {
     setFailure(undefined);
 
     const { error } = await getAuthClient().signIn.social({
       callbackURL: "/account",
-      provider: "github",
+      provider: "google",
     });
 
     if (error) {
       setFailure(
         error.code === "PROVIDER_NOT_FOUND"
-          ? "GitHub sign-in isn't set up on this server."
-          : (error.message ?? "Couldn't reach GitHub. Try again.")
+          ? "Google sign-in isn't set up on this server."
+          : (error.message ?? "Couldn't reach Google. Try again.")
       );
     }
   };
 
   return (
-    <section aria-label="Sign in with GitHub">
-      <Button onClick={signInWithGithub}>Continue with GitHub</Button>
+    <section aria-label="Sign in with Google">
+      <Button onClick={signInWithGoogle}>Continue with Google</Button>
       {failure === undefined ? null : <p role="alert">{failure}</p>}
     </section>
   );
