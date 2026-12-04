@@ -79,7 +79,5 @@ export const makeTestAttemptsServices = () =>
     SubjectsRepo.layer,
     AssessmentLibraryRepo.layer
   ).pipe(
-    Layer.provideMerge(
-      SqliteClient.layer({ filename: makeDatabaseFile(true) })
-    )
+    Layer.provideMerge(SqliteClient.layer({ filename: makeDatabaseFile(true) }))
   );

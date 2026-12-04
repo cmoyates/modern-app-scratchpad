@@ -4,7 +4,12 @@
 // Worker's for `AuthSessions`, and the
 // PostHog tracer (a no-op without `POSTHOG_PROJECT_TOKEN`).
 import * as D1Client from "@effect/sql-d1/D1Client";
-import { AssessmentLibraryRepo, NotesRepo, SubjectsRepo } from "@repo/db";
+import {
+  AssessmentLibraryRepo,
+  AttemptsRepo,
+  NotesRepo,
+  SubjectsRepo,
+} from "@repo/db";
 import { stimulusObjectKey } from "@repo/domain/assessment-library";
 import { AuthSessionSchema } from "@repo/domain/auth";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
@@ -236,6 +241,7 @@ export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
   SubjectsRepo.layer.pipe(Layer.provide(SqlLive)),
   AssessmentLibraryRepo.layer.pipe(Layer.provide(SqlLive)),
+  AttemptsRepo.layer.pipe(Layer.provide(SqlLive)),
   StimulusStoreLive,
   StimulusUrlsLive,
   SyncNotifierLive,

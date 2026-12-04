@@ -4,10 +4,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
-import {
-  makeTestAssessmentLibraryRepo,
-  makeTestSubjectsRepo,
-} from "@repo/db/testing";
+import { makeTestAttemptsServices } from "@repo/db/testing";
 import type { SignedInUser } from "@repo/domain/auth";
 import { Effect, ErrorReporter, Layer, Logger, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
@@ -70,8 +67,7 @@ const makeHarness = (options?: { readonly authDown?: boolean }) => {
 
   const { dispose, handler } = makeAssessorRpcHandler(
     Layer.mergeAll(
-      makeTestSubjectsRepo(),
-      makeTestAssessmentLibraryRepo(),
+      makeTestAttemptsServices(),
       StimulusUrls.layer(Redacted.make("test-secret")),
       FakeSessions,
       ErrorReporter.layer([
@@ -351,6 +347,143 @@ describe("LibraryRpc handler", () => {
     expect(logged[0]?.annotations).toMatchObject({
       "stimulus.urls_issued": 6,
       "user.id": "user-alice",
+    });
+    expect(JSON.stringify(logged)).not.toContain("sig=");
+  });
+});
+
+describe("AttemptsRpc handler", () => {
+  const pinned = { definitionId: "everyday-objects", definitionVersion: 1 };
+
+  // One of Alice's subjects with one attempt on it.
+  const aliceWithAttempt = (runAs: ReturnType<typeof makeHarness>["runAs"]) =>
+    runAs("session=alice", (client) =>
+      Effect.gen(function* createSubjectAndAttempt() {
+        const subject = yield* client.createSubject({ displayName: "Sam" });
+
+        const attempt = yield* client.createAttempt({
+          ...pinned,
+          subjectId: subject.id,
+        });
+
+        return { attempt, subject };
+      })
+    );
+
+  test("an assessor pins a subject and a version, and lists it", async () => {
+    const { runAs } = makeHarness();
+    const { attempt, subject } = await aliceWithAttempt(runAs);
+
+    expect(attempt).toMatchObject({
+      ...pinned,
+      status: "created",
+      subjectId: subject.id,
+    });
+
+    const listed = await runAs("session=alice", (client) =>
+      client.listAttempts({ subjectId: subject.id })
+    );
+
+    expect(listed).toEqual([attempt]);
+  });
+
+  test("another assessor's attempt and subject are not found", async () => {
+    const { runAs } = makeHarness();
+    const { attempt, subject } = await aliceWithAttempt(runAs);
+
+    const results = await runAs("session=bob", (client) =>
+      Effect.gen(function* crossOwner() {
+        const errors = yield* Effect.all([
+          client.getAttempt({ id: attempt.id }).pipe(Effect.flip),
+          client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
+          client.getAttemptAssessment({ id: attempt.id }).pipe(Effect.flip),
+          client
+            .createAttempt({ ...pinned, subjectId: subject.id })
+            .pipe(Effect.flip),
+        ]);
+
+        return {
+          errors: errors.map(({ _tag }) => _tag),
+          list: yield* client.listAttempts({ subjectId: subject.id }),
+        };
+      })
+    );
+
+    expect(results).toEqual({
+      errors: [
+        "AttemptNotFoundError",
+        "AttemptNotFoundError",
+        "AttemptNotFoundError",
+        "SubjectNotFoundError",
+      ],
+      list: [],
+    });
+  });
+
+  test("an unknown version can't be pinned", async () => {
+    const { runAs } = makeHarness();
+
+    const failure = await runAs("session=alice", (client) =>
+      Effect.gen(function* pinMissingVersion() {
+        const subject = yield* client.createSubject({ displayName: "Sam" });
+
+        return yield* client
+          .createAttempt({
+            ...pinned,
+            definitionVersion: 9,
+            subjectId: subject.id,
+          })
+          .pipe(Effect.flip);
+      })
+    );
+
+    expect(failure).toMatchObject({
+      _tag: "AssessmentNotFoundError",
+      version: 9,
+    });
+  });
+
+  test("cancel discards once; a second cancel is rejected with the status", async () => {
+    const { logged, reported, runAs } = makeHarness();
+    const { attempt } = await aliceWithAttempt(runAs);
+
+    const [cancelled, again] = await runAs("session=alice", (client) =>
+      Effect.all([
+        client.cancelAttempt({ id: attempt.id }),
+        client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
+      ])
+    );
+
+    expect(cancelled.status).toBe("discarded");
+    expect(again).toMatchObject({
+      _tag: "AttemptTransitionRejectedError",
+      status: "discarded",
+      to: "discarded",
+    });
+    expect(reported).toEqual([]);
+    expect(logged.at(-1)).toMatchObject({
+      annotations: { "error.type": "AttemptTransitionRejectedError" },
+      level: "INFO",
+    });
+  });
+
+  test("the owner gets the pinned version with signed stimulus URLs", async () => {
+    const { logged, runAs } = makeHarness();
+    const { attempt } = await aliceWithAttempt(runAs);
+
+    const { assessment, stimuli } = await runAs("session=alice", (client) =>
+      client.getAttemptAssessment({ id: attempt.id })
+    );
+
+    expect(assessment.definition).toMatchObject({
+      id: "everyday-objects",
+      version: 1,
+    });
+    expect(Object.keys(stimuli.urls)).toHaveLength(assessment.assets.length);
+    expect(logged.at(-1)?.annotations).toMatchObject({
+      "attempt.id": attempt.id,
+      "rpc.method": "getAttemptAssessment",
+      "stimulus.urls_issued": assessment.assets.length,
     });
     expect(JSON.stringify(logged)).not.toContain("sig=");
   });

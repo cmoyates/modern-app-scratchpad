@@ -9,6 +9,7 @@ import { AssessmentLibraryUnavailableError } from "@repo/domain/errors/assessmen
 import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Cause, Effect, ErrorReporter } from "effect";
 
+import { withStimulusUrls } from "./assessment-stimuli.server";
 import { StimulusUrls } from "./stimulus-urls";
 
 // The cause goes on the call's wide event and to error tracking, and is never
@@ -43,24 +44,7 @@ export const LibraryRpcHandlers = LibraryRpc.toLayer(
 
           const assessment = yield* repo.get(ref);
 
-          const issued = yield* Effect.all(
-            assessment.assets.map(({ id }) =>
-              stimulusUrls
-                .issue(id)
-                .pipe(Effect.map((signed) => ({ id, ...signed })))
-            )
-          );
-
-          yield* annotateWideEvent({ "stimulus.urls_issued": issued.length });
-
-          return {
-            assessment,
-            stimuli: {
-              // The earliest, in case the clock ticked between signatures.
-              expiresAt: Math.min(...issued.map(({ expiresAt }) => expiresAt)),
-              urls: Object.fromEntries(issued.map(({ id, url }) => [id, url])),
-            },
-          };
+          return yield* withStimulusUrls(stimulusUrls, assessment);
         }).pipe(Effect.catchTag("AssessmentLibraryRepoError", toUnavailable)),
       listAssessments: () =>
         repo.list().pipe(
