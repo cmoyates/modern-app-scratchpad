@@ -8,6 +8,7 @@ import {
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 
+import { SessionLink } from "../components/account/session-link";
 import { startBrowserErrorTracking } from "../lib/browser-error-tracking";
 
 import appCss from "../styles.css?url";
@@ -33,6 +34,7 @@ const RootComponent = () => {
         <Link to="/">Home</Link>
         <Link to="/notes">Notes</Link>
         <Link to="/scratch">Scratch</Link>
+        <SessionLink />
       </nav>
       <Outlet />
     </RootDocument>

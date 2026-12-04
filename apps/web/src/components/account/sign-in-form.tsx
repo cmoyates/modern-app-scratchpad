@@ -1,0 +1,68 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+
+import { Button } from "../../design-system/components/button";
+import {
+  FieldGroup,
+  FieldLegend,
+  FieldSet,
+} from "../../design-system/components/field";
+import { getAuthClient } from "../../lib/auth-client";
+import { announceSessionChange } from "../../lib/current-user";
+import { AuthField } from "./auth-field";
+import { toAuthFormError } from "./auth-form-error";
+import type { AuthFormError } from "./auth-form-error";
+
+export const SignInForm = () => {
+  const [serverError, setServerError] = useState<AuthFormError>();
+
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+
+    const { error } = await getAuthClient().signIn.email({
+      email: String(form.get("email")),
+      password: String(form.get("password")),
+    });
+
+    if (error) {
+      setServerError(toAuthFormError(error, "Couldn't sign in. Try again."));
+
+      return;
+    }
+
+    announceSessionChange();
+  };
+
+  const errorOn = (field: AuthFormError["field"]) =>
+    serverError?.field === field ? serverError.message : undefined;
+
+  const clearServerError = () => setServerError(undefined);
+
+  return (
+    <form onSubmit={signIn}>
+      <FieldSet>
+        <FieldLegend>Sign in</FieldLegend>
+        <FieldGroup>
+          <AuthField
+            name="email"
+            label="Email"
+            type="email"
+            autoComplete="email"
+            serverError={errorOn("email")}
+            onEdit={clearServerError}
+          />
+          <AuthField
+            name="password"
+            label="Password"
+            type="password"
+            autoComplete="current-password"
+            serverError={errorOn("password")}
+            onEdit={clearServerError}
+          />
+          <Button type="submit">Sign in</Button>
+        </FieldGroup>
+      </FieldSet>
+    </form>
+  );
+};

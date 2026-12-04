@@ -11,6 +11,7 @@ import { Schema } from "effect";
 import { useState } from "react";
 
 import { Button } from "../design-system/components/button";
+import { Input } from "../design-system/components/input";
 import { notesCollection } from "../lib/notes-collection";
 
 const routeApi = getRouteApi("/notes");
@@ -116,26 +117,26 @@ const NotesPage = () => {
           setTitle("");
         }}
       >
-        <input
+        <Input
           aria-label="New note title"
           placeholder="New note…"
           value={title}
-          onChange={(event) => setTitle(event.target.value)}
+          onValueChange={setTitle}
         />
         <Button type="submit">Add</Button>
       </form>
 
       <form onSubmit={(event) => event.preventDefault()}>
-        <input
+        <Input
           aria-label="Filter notes"
           placeholder="Filter…"
           defaultValue={search.q ?? ""}
-          onChange={(event) =>
+          onValueChange={(value) =>
             navigate({
               replace: true,
               search: (previous) => ({
                 ...previous,
-                q: event.target.value || undefined,
+                q: value || undefined,
               }),
             })
           }
