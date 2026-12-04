@@ -40,14 +40,26 @@ Reused as patterns from notes: the scoped socket `Stream`, `Schedule` backoff wi
 2. Starting the session initializes its Durable Object.
 3. The assessor gets the presenter credential and an invitation link; the viewer exchanges the link for a guest credential.
 4. Accepted interactions are stored as append-only events in DO SQLite. There are no per-interaction D1 writes.
-5. **Finalize** (explicit, by the assessor): one idempotent D1 batch with every response, the scores and the completed status.
-6. After D1 confirms: the DO marks itself finalized, rejects all commands, and invalidates guest access.
-7. Then it releases the sockets, cancels its alarms and clears its storage.
+5. **The session ends one of four ways**, and every ending is final:
 
-Recovery, abandonment and stale access:
+   | Ending | D1 gets |
+   | --- | --- |
+   | **Completed**: the presenter advances past the last question (a tap on it doesn't count, so the answer stays replaceable) | responses + scores, `completed` |
+   | **Save and exit**: the presenter chooses it, with a confirm step | responses so far + scores, `incomplete` |
+   | **Exit without saving**: the presenter chooses it, with a confirm step | status `discarded` only |
+   | **Timed out**: the resume window or the absolute cap ran out | as save and exit, `incomplete` (assumed safe default; user can veto) |
 
-- An interrupted (not finalized) session can be resumed within a recovery window.
-- An alarm finalizes abandoned sessions as abandoned and then cleans up. No shutdown callback is relied on.
+6. **Finalize**: one idempotent D1 batch. After D1 confirms, the DO records the outcome, rejects all commands, invalidates guest access, releases sockets, cancels alarms and clears its storage.
+
+Recovery and stale access:
+
+- **Network blips**: clients reconnect automatically.
+- **Resume window**: 60 minutes, starting when the **last** participant disconnects and cancelled on reconnect.
+  - The assessor resumes from the attempt.
+  - The viewer rejoins **only from the same browser**, which is defined by its stored guest credential. A different browser needs a new link from the presenter, which revokes the old seat.
+- **Absolute cap**: 4 hours. Both numbers are named constants.
+- **Where the numbers come from**: video-room defaults, not an assessment standard. Twilio closes an empty room after 5 minutes by default (60 maximum) and caps a participant at 4 hours; LiveKit examples use a 300 s grace. 60 minutes was picked because a hibernating session costs almost nothing.
+- Alarms drive the window and the cap. No shutdown callback is relied on.
 - Stale links and commands are refused by both the DO and the attempt status.
 
 Details and required tests: #40.
@@ -86,7 +98,7 @@ Source: `@alchemy.run/cloudflare/src/Workers/RpcDurableObject.ts`, `alchemy/src/
   - a managed SDK on web and native.
 - To verify in #21: billing requirements on this Free account, overage behaviour (hard stop or bill), and spending controls. A free account isn't a guarantee of zero charges.
 
-### Mobile (Nitro UI 0.3.0, Hermes; #23)
+### Mobile (Nitro UI 0.3.0, Hermes; #23, deferred)
 
 - `nitro-networking` installs a global `fetch`, `Headers`, `AbortController` and `ReadableStream`; `TextEncoder`/`TextDecoder` are Hermes-native.
 - Its `WebSocket` isn't DOM-shaped and isn't a global, and its documented constructor takes only a URL, so an Effect `Socket` adapter is needed.
@@ -96,12 +108,21 @@ Source: `@alchemy.run/cloudflare/src/Workers/RpcDurableObject.ts`, `alchemy/src/
 
 Retained:
 
-- **Viewer access (#17)**: an invitation link; the viewer needs no account. Refined by the revision: **browser-only** (no native app, no deep link). The mechanics are in #39: hashed, expiring, revocable, a single seat bound to the first browser, reconnection allowed, revocation checked by the DO, invalidated at finalize.
+- **Viewer access (#17)**: an invitation link; the viewer needs no account. Refined by the revision: **browser-only** (no native app, no deep link). The mechanics are in #39:
+  - the link is hashed, expiring and revocable;
+  - it is redeemed only by an explicit Join POST, so link-preview bots can't take the seat, and the token travels in the URL fragment;
+  - one seat, bound to the first browser's stored credential;
+  - reconnection is allowed from that browser;
+  - the presenter can issue a new link, which revokes the old seat;
+  - revocation is checked by the DO, and access ends with the session.
 - **Response protocol (#18)**:
   - a tap is the answer; either role can replace it (latest wins, full history kept);
   - the presenter controls progression and can go back to an earlier question;
   - no manual scoring in slice 1;
-  - selection feedback: faint region borders (~5% grey), with the selected region turning green on both screens. Green means selected, not correct. **The revision conflicts with this; see the open questions.**
+  - selection feedback: faint region borders (~5% grey), with the selected region turning green on both screens. Green means selected, not correct. **The user kept this over the revision's "invisible regions"** (2026-12-04). The viewer gets region geometry and the selection, never correctness or scores. Every tappable option needs a region, so the borders can't reveal the answer (#27).
+- **Endings and resume** (2026-12-04): four terminal endings, a 60-minute resume window and a 4-hour cap, as described under "Live session lifecycle" (#40).
+- **Assessment library**: global, seeded and read-only (#27, #36); per assessor only if this becomes a product.
+- **Web only** (2026-12-04): no native assessor or desktop app. #22 and #23 are deferred (label `deferred`). The viewer still has to work in phone browsers.
 - **DO-first persistence (#19, revised)**: DO SQLite is the live authority; "accepted" means committed there; events are append-only with stable ids; commands are idempotent.
 - **Session auth**: the per-call/per-message signed credential; never trust a client-supplied role.
 - **No team or shared ownership model.**
@@ -110,18 +131,15 @@ Superseded:
 
 - #19's alarm-driven, continuous copy to D1 during the session, and its "silent for 30 s" warning. Replaced by finalize-at-end (#40).
 - RealtimeKit as the chosen media path, which made #21, #31 and #32 RealtimeKit-specific. Now P2P WebRTC + TURN is provisional, and #21 compares all three.
-- The mobile viewer (deep link, native RealtimeKit SDK). Native is now for the assessor only, with native WebRTC (#22, #23).
+- The mobile viewer (deep link, native RealtimeKit SDK), and then any native app: the app is web-only, with #22 and #23 deferred.
 - "Viewer = any signed-in account" framing (gone since #17); per-user notes (#14).
 
 **The RealtimeKit app exists and is unused.** `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`) was created by `infra/realtimekit.run.ts` (stage `shared`). It can't be deleted and costs nothing unless it's used. It stays only in case #21 picks RealtimeKit; otherwise the stack file can go, but the app will remain on the account.
 
 ## Open questions (user)
 
-1. **Viewer region feedback vs "invisible regions"**: #18 chose visible faint borders, with the selected region in green, which sends region geometry to the viewer. The revision says regions are invisible and hidden from guests. Which one wins? (#26 builds the projection so it's one switch.)
-2. **Abandoned sessions**: are partial responses kept (attempt marked abandoned, with its data) or discarded?
-3. **Resume**: how long is the recovery window, and can only the same viewer browser rejoin?
-4. **Native assessor app**: is it in scope at all, or is the assessor web-only for now (#22)?
-5. **Assessment library**: global (seeded, read-only) or per assessor? The default is global-seeded.
+- **Timeout default**: a session nobody ends explicitly is saved as `incomplete`. This is assumed, because discarding is irreversible; the user can veto it.
+- Whether to close #22 and #23 instead of leaving them deferred.
 
 ## Sequence
 
@@ -129,7 +147,7 @@ Two slices run in parallel, alongside the spikes:
 
 1. **Assessor management** (#34), which can start now: #35 subjects + auth middleware → #36 library + attempts (← #27 stimuli) → #37 management UI → #38 history (← #40).
 2. **Live session, web to web** (#16): #25 geometry and #26 state machine (no blockers) → #28 session DO (← #20) → #29 lifecycle (← #36) → #39 guest access → #30 web UI → #40 finalization; media: #21 → #31 signaling + TURN → #32 web media.
-3. **Native assessor** (#22): after #23 and open question 4.
+3. **Native assessor** (#22): deferred; the app is web only.
 4. **Production readiness** (#24); **retire notes** (#33) once #28, #30 and #37 carry its patterns.
 
 Deferred: authoring tools, recording, transcription, call notifications, group calls, screen sharing, other activity types.
@@ -155,8 +173,8 @@ Epic #15. `←` = blocked by.
 | Track | Issues |
 | --- | --- |
 | Decisions | #17 viewer access, #18 response protocol, #19 DO ↔ D1 (revised) |
-| Spikes | #20 transport + hibernation, #21 media options, #23 native assessor |
+| Spikes | #20 transport + hibernation, #21 media options |
 | Assessor management (#34) | #35 subjects + auth middleware, #27 stimuli + definitions, #36 library + attempts (← #27, #35), #37 management UI (← #35, #36), #38 history (← #36, #37, #40) |
 | Live session (#16) | #25 geometry, #26 state machine, #28 session DO (← #19, #20, #26, #27), #29 lifecycle (← #28, #36), #39 guest access (← #20, #29), #30 web UI (← #25, #29, #39), #40 finalization (← #28, #36), #31 signaling + TURN (← #21, #28, #39), #32 web media (← #30, #31) |
-| Native (#22) | #23, then sub-issues |
+| Native (#22, deferred) | #23 (deferred) |
 | Later | #24 production readiness, #33 retire notes (← #28, #30, #37) |
