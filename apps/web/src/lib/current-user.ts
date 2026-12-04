@@ -24,8 +24,9 @@ const fetchCurrentUser = async () => {
     throw new Error(`/api/me answered ${response.status}`);
   }
 
-  // SAFETY: `/api/me` encodes `SignedInUserSchema` on a 200.
-  return (await response.json()) as SignedInUser;
+  // Trusted, not decoded: `/api/me` encodes `SignedInUserSchema` on a 200,
+  // and Schema would land in the entry chunk.
+  return await response.json<SignedInUser>();
 };
 
 export const announceSessionChange = () => {
@@ -52,12 +53,16 @@ export const useCurrentUser = () => {
       }
     };
 
-    void load();
-    window.addEventListener(sessionChangeEvent, load);
+    const reload = () => {
+      void load();
+    };
+
+    reload();
+    window.addEventListener(sessionChangeEvent, reload);
 
     return () => {
       isMounted = false;
-      window.removeEventListener(sessionChangeEvent, load);
+      window.removeEventListener(sessionChangeEvent, reload);
     };
   }, []);
 

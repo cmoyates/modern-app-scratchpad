@@ -12,7 +12,9 @@ const ScratchDraft = () => {
       aria-label="Scratch draft"
       className="mt-2 min-h-60"
       value={draft}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+      }}
     />
   );
 };

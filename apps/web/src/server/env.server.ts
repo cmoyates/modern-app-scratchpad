@@ -11,8 +11,10 @@ interface AlchemyRuntimeEnv {
 }
 
 // SAFETY: the target is never read; every access goes through `get`.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see SAFETY above
 export const env = new Proxy({} as WebsiteEnv & AlchemyRuntimeEnv, {
   get: (_target, property) =>
     // SAFETY: an unknown key reads undefined, as on any env object.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see SAFETY above
     cloudflare.env[property as keyof typeof cloudflare.env],
 });

@@ -4,10 +4,10 @@ import { taggedErrorClass } from "./tagged-error-class";
 
 // No such subject for this assessor. Also the answer for another assessor's
 // subject, so ids never reveal that a record exists.
-export class SubjectNotFoundError extends taggedErrorClass<SubjectNotFoundError>()(
-  "SubjectNotFoundError",
-  { id: Schema.String }
-) {
+export class SubjectNotFoundError extends taggedErrorClass<
+  SubjectNotFoundError,
+  { readonly brand: unique symbol }
+>()("SubjectNotFoundError", { id: Schema.String }) {
   // An expected outcome (a stale screen or a foreign id), not a fault.
   readonly [ErrorReporter.ignore] = true;
 

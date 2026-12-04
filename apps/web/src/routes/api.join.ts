@@ -28,34 +28,37 @@ const redeemUrl = "https://session/redeem";
 const decodeJoined = Schema.decodeUnknownOption(RedeemInvitationResponseSchema);
 const decodeRefused = Schema.decodeUnknownOption(RedeemRefusedResponseSchema);
 
-const joinResponse = (request: Request) =>
-  Effect.gen(function* forwardJoin() {
-    const response = yield* Effect.promise(() =>
-      env.SESSION.fetch(new Request(redeemUrl, request))
-    );
+const joinResponse = Effect.fn("api.join")(function* forwardJoin(
+  request: Request
+) {
+  const response = yield* Effect.promise(
+    async () => await env.SESSION.fetch(new Request(redeemUrl, request))
+  );
 
-    // A copy: the original goes to the browser unread.
-    const body = yield* Effect.promise(() =>
-      response
+  // A copy: the original goes to the browser unread.
+  const body = yield* Effect.promise(
+    async () =>
+      await response
         .clone()
         .json()
         .catch(() => null)
-    );
+  );
 
-    yield* annotateWideEvent({
-      "http.response.status_code": response.status,
-      "join.outcome": response.ok ? "joined" : "refused",
-      "session.id": Option.getOrUndefined(decodeJoined(body))?.sessionId,
-      "session.refusal": Option.getOrUndefined(decodeRefused(body))?.refusal,
-    });
+  yield* annotateWideEvent({
+    "http.response.status_code": response.status,
+    "join.outcome": response.ok ? "joined" : "refused",
+    "session.id": Option.getOrUndefined(decodeJoined(body))?.sessionId,
+    "session.refusal": Option.getOrUndefined(decodeRefused(body))?.refusal,
+  });
 
-    return response;
-  }).pipe(withWideEvent("session.join"), Effect.withSpan("api.join"));
+  return response;
+}, withWideEvent("session.join"));
 
 export const Route = createFileRoute("/api/join")({
   server: {
     handlers: {
-      POST: ({ request }) => runWithLiveServices(joinResponse(request)),
+      POST: async ({ request }) =>
+        await runWithLiveServices(joinResponse(request)),
     },
   },
 });

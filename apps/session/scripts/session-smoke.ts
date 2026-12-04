@@ -1,3 +1,4 @@
+import { NodeRuntime } from "@effect/platform-node";
 // Two-participant check of a live session against a running web app (#28,
 // #39): signs in, starts a session on a new attempt, invites a viewer and
 // joins as one, opens both sockets and drives them. One line per check: ids,
@@ -35,7 +36,13 @@ import {
   Queue,
   Schema,
 } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { SecureRandom } from "effect/crypto";
+import {
+  Cookies,
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+} from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import * as Socket from "effect/socket/Socket";
 
@@ -49,7 +56,7 @@ const firstPositional = process.argv
   .slice(2)
   .find(
     (arg: string, index: number, args: string[]) =>
-      !arg.startsWith("--") && !args[index - 1]?.startsWith("--")
+      !arg.startsWith("--") && args[index - 1]?.startsWith("--") !== true
   );
 
 const baseUrl = firstPositional ?? "http://localhost:3000";
@@ -75,6 +82,8 @@ const check = (name: string, passed: boolean, detail = "") => {
   );
 };
 
+const isOk = (status: number) => status >= 200 && status < 300;
+
 const signIn = Effect.gen(function* signIn() {
   const email = yield* Config.String("SMOKE_EMAIL").pipe(
     Config.withDefault("subjects-check@example.test")
@@ -84,43 +93,28 @@ const signIn = Effect.gen(function* signIn() {
     Config.withDefault("local-only-check-1")
   );
 
-  const response = yield* Effect.promise(() =>
-    fetch(`${baseUrl}/api/auth/sign-in/email`, {
-      body: JSON.stringify({ email, password }),
-      headers: { "content-type": "application/json", origin: baseUrl },
-      method: "POST",
-    })
+  const response = yield* HttpClient.execute(
+    HttpClientRequest.post(`${baseUrl}/api/auth/sign-in/email`).pipe(
+      HttpClientRequest.setHeader("origin", baseUrl),
+      HttpClientRequest.bodyJsonUnsafe({ email, password })
+    )
   );
 
-  if (!response.ok) {
+  if (!isOk(response.status)) {
     return yield* Effect.die(new Error(`Sign-in answered ${response.status}`));
   }
 
-  return response.headers
-    .getSetCookie()
-    .map((cookie) => cookie.split(";")[0])
-    .join("; ");
+  return Cookies.toCookieHeader(response.cookies);
 });
 
 // The signed-in assessor's RPC client (scoped).
 const makeAssessor = (cookie: string) => {
-  const fetchWithCookie: typeof fetch = Object.assign(
-    (input: RequestInfo | URL, init?: RequestInit) => {
-      const headers = new Headers(init?.headers);
-
-      headers.set("cookie", cookie);
-
-      return fetch(input, { ...init, headers });
-    },
-    { preconnect: fetch.preconnect }
-  );
-
   const transport = RpcClient.layerProtocolHttp({
+    transformClient: HttpClient.mapRequest(
+      HttpClientRequest.setHeader("cookie", cookie)
+    ),
     url: `${baseUrl}${assessorRpcPath}`,
-  }).pipe(
-    Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]),
-    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchWithCookie))
-  );
+  }).pipe(Layer.provide(RpcSerialization.layerJson));
 
   return RpcClient.make(AssessorRpc).pipe(Effect.provide(transport));
 };
@@ -159,17 +153,15 @@ const decodeRefused = Schema.decodeUnknownEffect(RedeemRefusedResponseSchema);
 
 // The join page's Join button: the credential, or the refusal.
 const join = Effect.fn("join")(function* join(invitation: string) {
-  const response = yield* Effect.promise(() =>
-    fetch(`${baseUrl}/api/join`, {
-      body: JSON.stringify({ invitation }),
-      headers: { "content-type": "application/json" },
-      method: "POST",
-    })
+  const response = yield* HttpClient.execute(
+    HttpClientRequest.post(`${baseUrl}/api/join`).pipe(
+      HttpClientRequest.bodyJsonUnsafe({ invitation })
+    )
   );
 
-  const body = yield* Effect.promise(() => response.json());
+  const body = yield* response.json;
 
-  return response.ok
+  return isOk(response.status)
     ? { _tag: "Joined" as const, seat: yield* decodeJoined(body) }
     : {
         _tag: "Refused" as const,
@@ -188,6 +180,12 @@ const joinedSeat = Effect.fn("joinedSeat")(function* joinedSeat(
 
   return joined.seat;
 });
+
+const hasTag = <T extends SessionServerMessage["_tag"]>(
+  message: SessionServerMessage,
+  tag: T
+): message is Extract<SessionServerMessage, { _tag: T }> =>
+  message._tag === tag;
 
 // One participant's socket: decoded messages in a queue, read in order.
 const connect = Effect.fn("connect")(function* connect(
@@ -246,9 +244,8 @@ const connect = Effect.fn("connect")(function* connect(
       for (;;) {
         const message = yield* Queue.take(inbox);
 
-        if (message._tag === tag) {
-          // SAFETY: matched on `_tag` just above.
-          return message as Extract<SessionServerMessage, { _tag: T }>;
+        if (hasTag(message, tag)) {
+          return message;
         }
       }
     }).pipe(Effect.timeout(replyTimeout));
@@ -306,20 +303,17 @@ const program = Effect.gen(function* smoke() {
   });
 
   // What a link previewer does: fetch the join URL. Nothing is redeemed.
-  const preview = yield* Effect.promise(() =>
-    fetch(`${baseUrl}/join#${invitation}`)
-  );
-
-  const getJoin = yield* Effect.promise(() => fetch(`${baseUrl}/api/join`));
+  const preview = yield* HttpClient.get(`${baseUrl}/join#${invitation}`);
+  const getJoin = yield* HttpClient.get(`${baseUrl}/api/join`);
 
   // `/api/join` handles POST only: a GET falls through to the app's HTML
   // shell, never a credential. The Join below still succeeds, so neither GET
   // used the invitation up.
-  const getJoinType = getJoin.headers.get("content-type") ?? "";
+  const getJoinType = getJoin.headers["content-type"] ?? "";
 
   yield* check(
     "a GET of the link or the join endpoint binds nothing",
-    preview.ok && !getJoinType.includes("json"),
+    isOk(preview.status) && !getJoinType.includes("json"),
     `page ${preview.status}, GET /api/join ${getJoin.status} ${getJoinType}`
   );
 
@@ -330,10 +324,10 @@ const program = Effect.gen(function* smoke() {
     seat.sessionId === session.sessionId
   );
 
-  const [secondBrowser, forgedInvitation] = yield* Effect.all([
-    join(invitation),
-    join(`${invitation}x`),
-  ]);
+  const [secondBrowser, forgedInvitation] = yield* Effect.all(
+    [join(invitation), join(`${invitation}x`)],
+    { concurrency: 1 }
+  );
 
   yield* check(
     "a second browser is refused",
@@ -383,13 +377,11 @@ const program = Effect.gen(function* smoke() {
 
   const stimulus = yield* viewer.next("Stimulus");
 
-  const image = yield* Effect.promise(() =>
-    fetch(new URL(stimulus.url, baseUrl))
-  );
+  const image = yield* HttpClient.get(new URL(stimulus.url, baseUrl));
 
   yield* check(
     "a session stimulus URL is issued and serves the image",
-    image.ok && image.headers.get("content-type") === "image/webp",
+    isOk(image.status) && image.headers["content-type"] === "image/webp",
     `${image.status}`
   );
 
@@ -400,9 +392,11 @@ const program = Effect.gen(function* smoke() {
   const { question } = presenterHello.view;
   const [firstRegion] = question.regions;
 
+  const random = yield* SecureRandom.SecureRandom;
+
   const tap = {
     _tag: "Tap",
-    commandId: crypto.randomUUID(),
+    commandId: yield* random.uuidV4(),
     point: firstRegion ? centerOf(firstRegion.rect) : { x: 0.5, y: 0.5 },
     // The viewer names the question from its own view.
     questionId: viewerHello.view.question.id,
@@ -437,7 +431,7 @@ const program = Effect.gen(function* smoke() {
 
   const next = {
     _tag: "Next",
-    commandId: crypto.randomUUID(),
+    commandId: yield* random.uuidV4(),
     questionId: question.id,
   } as const;
 
@@ -500,7 +494,7 @@ const program = Effect.gen(function* smoke() {
           _tag: "Command",
           command: {
             ...tap,
-            commandId: crypto.randomUUID(),
+            commandId: yield* random.uuidV4(),
             questionId: current.view.question.id,
           },
         })
@@ -517,7 +511,7 @@ const program = Effect.gen(function* smoke() {
   // Ending the session puts the guest out for good.
   yield* presenter.send({
     _tag: "Command",
-    command: { _tag: "SaveAndExit", commandId: crypto.randomUUID() },
+    command: { _tag: "SaveAndExit", commandId: yield* random.uuidV4() },
   });
 
   yield* check(
@@ -525,24 +519,32 @@ const program = Effect.gen(function* smoke() {
     (yield* newViewer.closeCode) === 4410
   );
 
-  const [afterEnd, inviteAfterEnd] = yield* Effect.all([
-    deadSeatCloseCode(url, newSeat.credential),
-    assessor.inviteAttemptViewer({ id: session.attemptId }).pipe(Effect.flip),
-  ]);
+  const [afterEnd, inviteAfterEnd] = yield* Effect.all(
+    [
+      deadSeatCloseCode(url, newSeat.credential),
+      assessor.inviteAttemptViewer({ id: session.attemptId }).pipe(Effect.flip),
+    ],
+    { concurrency: 1 }
+  );
 
   yield* check(
     "after the end, the guest credential gets 4410 and new links are refused",
     afterEnd === 4410 && inviteAfterEnd._tag === "AttemptNotLiveError"
   );
 
-  if (failures > 0) {
-    return yield* Effect.die(new Error(`${failures} check(s) failed`));
-  }
+  return yield* failures > 0
+    ? Effect.die(new Error(`${failures} check(s) failed`))
+    : Effect.void;
 });
 
-Effect.runPromise(
+// `runMain` reports a failure and sets the exit code.
+NodeRuntime.runMain(
   program.pipe(
     Effect.scoped,
-    Effect.provide(Socket.layerWebSocketConstructorGlobal)
+    Effect.provide([
+      Socket.layerWebSocketConstructorGlobal,
+      FetchHttpClient.layer,
+      SecureRandom.layerWebCrypto,
+    ])
   )
 );

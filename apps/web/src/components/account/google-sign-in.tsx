@@ -27,7 +27,12 @@ export const GoogleSignIn = () => {
 
   return (
     <section aria-label="Sign in with Google">
-      <Button variant="outline" onClick={signInWithGoogle}>
+      <Button
+        variant="outline"
+        onClick={() => {
+          void signInWithGoogle();
+        }}
+      >
         Continue with Google
       </Button>
       {failure === undefined ? null : <p role="alert">{failure}</p>}

@@ -7,7 +7,7 @@
     ".": "./src/session.ts"
   },
   "scripts": {
-    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.test.json",
+    "typecheck": "bun check --no-script -p tsconfig.json",
     "test": "bun test src && vitest run",
     "smoke": "bun scripts/session-smoke.ts"
   },

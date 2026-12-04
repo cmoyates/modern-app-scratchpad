@@ -4,10 +4,10 @@ import { taggedErrorClass } from "./tagged-error-class";
 
 // No such attempt for this assessor. Also the answer for another assessor's
 // attempt, so ids never reveal that a record exists.
-export class AttemptNotFoundError extends taggedErrorClass<AttemptNotFoundError>()(
-  "AttemptNotFoundError",
-  { id: Schema.String }
-) {
+export class AttemptNotFoundError extends taggedErrorClass<
+  AttemptNotFoundError,
+  { readonly brand: unique symbol }
+>()("AttemptNotFoundError", { id: Schema.String }) {
   // An expected outcome (a stale screen or a foreign id), not a fault.
   readonly [ErrorReporter.ignore] = true;
 

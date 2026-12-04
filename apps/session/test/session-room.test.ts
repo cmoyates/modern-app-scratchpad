@@ -3,11 +3,13 @@
 import { expect, it } from "@effect/vitest";
 import {
   InviteViewerResponseSchema,
+  RedeemInvitationRequestSchema,
   RedeemInvitationResponseSchema,
   StartSessionRequestSchema,
   StartSessionResponseSchema,
 } from "@repo/contracts/session-control";
 import {
+  SessionClientMessageJson,
   SessionServerMessageJson,
   sessionCloseCodes,
   sessionSubprotocol,
@@ -51,14 +53,15 @@ const control = <Reply extends Schema.Top>(
   body: string,
   reply: Reply
 ) =>
-  Effect.promise(() =>
-    worker
-      .fetch(`https://session${path}`, {
-        body,
-        headers: { "content-type": "application/json" },
-        method: "POST",
-      })
-      .then((response) => response.text())
+  Effect.promise(
+    async () =>
+      await worker
+        .fetch(`https://session${path}`, {
+          body,
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        })
+        .then(async (response) => await response.text())
   ).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(reply))),
     Effect.orDie
@@ -67,6 +70,18 @@ const control = <Reply extends Schema.Top>(
 const encodeStartRequest = Schema.encodeSync(
   Schema.fromJsonString(StartSessionRequestSchema)
 );
+
+const encodeRedeemRequest = Schema.encodeSync(
+  Schema.fromJsonString(RedeemInvitationRequestSchema)
+);
+
+const encodeClientMessage = Schema.encodeSync(SessionClientMessageJson);
+
+const hasTag = <T extends SessionServerMessage["_tag"]>(
+  message: SessionServerMessage,
+  tag: T
+): message is Extract<SessionServerMessage, { _tag: T }> =>
+  message._tag === tag;
 
 const decodeServerMessage = Schema.decodeUnknownEffect(
   SessionServerMessageJson
@@ -78,13 +93,14 @@ const connect = Effect.fn("connect")(function* connect(
   sessionId: string,
   credential: string
 ) {
-  const response = yield* Effect.promise(() =>
-    worker.fetch(`https://session/sessions/${sessionId}/connect`, {
-      headers: {
-        "sec-websocket-protocol": `${sessionSubprotocol}, ${credential}`,
-        upgrade: "websocket",
-      },
-    })
+  const response = yield* Effect.promise(
+    async () =>
+      await worker.fetch(`https://session/sessions/${sessionId}/connect`, {
+        headers: {
+          "sec-websocket-protocol": `${sessionSubprotocol}, ${credential}`,
+          upgrade: "websocket",
+        },
+      })
   );
 
   expect(response.status).toBe(101);
@@ -103,7 +119,11 @@ const connect = Effect.fn("connect")(function* connect(
   const inbox = yield* Queue.unbounded<string>();
   const closed = yield* Deferred.make<number>();
   socket.accept();
-  yield* Effect.addFinalizer(() => Effect.sync(() => socket.close()));
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      socket.close();
+    })
+  );
   socket.addEventListener("message", (event) => {
     if (Predicate.isString(event.data) && event.data !== "pong") {
       Queue.offerUnsafe(inbox, event.data);
@@ -114,7 +134,9 @@ const connect = Effect.fn("connect")(function* connect(
   });
 
   const send = (message: SessionClientMessage) =>
-    Effect.sync(() => socket.send(JSON.stringify(message)));
+    Effect.sync(() => {
+      socket.send(encodeClientMessage(message));
+    });
 
   const next = <T extends SessionServerMessage["_tag"]>(tag: T) =>
     Effect.gen(function* awaitMessage() {
@@ -124,9 +146,8 @@ const connect = Effect.fn("connect")(function* connect(
           Effect.orDie
         );
 
-        if (message._tag === tag) {
-          // SAFETY: matched on `_tag` just above.
-          return message as Extract<SessionServerMessage, { _tag: T }>;
+        if (hasTag(message, tag)) {
+          return message;
         }
       }
     });
@@ -136,16 +157,17 @@ const connect = Effect.fn("connect")(function* connect(
 
 it.live("refuses a forged credential at the Worker gate", () =>
   Effect.gen(function* test() {
-    const response = yield* Effect.promise(() =>
-      worker.fetch("https://session/sessions/s-forged/connect", {
-        headers: {
-          "sec-websocket-protocol": `${sessionSubprotocol}, not-a-credential`,
-          upgrade: "websocket",
-        },
-      })
+    const response = yield* Effect.promise(
+      async () =>
+        await worker.fetch("https://session/sessions/s-forged/connect", {
+          headers: {
+            "sec-websocket-protocol": `${sessionSubprotocol}, not-a-credential`,
+            upgrade: "websocket",
+          },
+        })
     );
 
-    yield* Effect.promise(() => response.text());
+    yield* Effect.promise(async () => await response.text());
     expect(response.status).toBe(403);
   })
 );
@@ -170,7 +192,7 @@ it.live(
 
       const redeemed = yield* control(
         "/redeem",
-        JSON.stringify({ invitation: invited.invitation }),
+        encodeRedeemRequest({ invitation: invited.invitation }),
         RedeemInvitationResponseSchema
       );
 
@@ -194,7 +216,9 @@ it.live(
 
       // Hibernate: the object's instance is torn down, its sockets stay open.
       // The next message wakes it (a fresh activation replays the events).
-      yield* Effect.promise(() => evictAllDurableObjects());
+      yield* Effect.promise(async () => {
+        await evictAllDurableObjects();
+      });
       yield* presenter.send({ _tag: "Hello" });
       const afterWake = yield* presenter.next("PresenterView");
       expect(afterWake.view.revision).toBeGreaterThanOrEqual(accepted.revision);

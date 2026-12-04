@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { Effect, Option, Redacted } from "effect";
+import { Base64Url } from "effect/encoding";
 
 import { SessionCredentials } from "./session-credentials";
 
@@ -10,11 +11,11 @@ const claims = {
   sessionId: "session-1",
 } as const;
 
-const withCredentials = <A>(
+const withCredentials = async <A>(
   program: (credentials: SessionCredentials["Service"]) => Effect.Effect<A>,
   secret = "test-secret"
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.service(SessionCredentials).pipe(
       Effect.flatMap(program),
       Effect.provide(SessionCredentials.layer(Redacted.make(secret)))
@@ -55,12 +56,12 @@ describe("SessionCredentials", () => {
     const [payload = "", signature = ""] = issued.credential.split(".");
 
     // The presenter's role on the viewer's signature.
-    const swappedRole = Buffer.from(
+    const swappedRole = Base64Url.encode(
       JSON.stringify({ ...claims, exp: issued.expiresAt, role: "presenter" })
-    ).toString("base64url");
+    );
 
     const results = await withCredentials((credentials) =>
-      Effect.all(
+      Effect.forEach(
         [
           `${swappedRole}.${signature}`,
           fromOtherSecret.credential,
@@ -68,7 +69,9 @@ describe("SessionCredentials", () => {
           `${payload}.${signature}.extra`,
           payload,
           "",
-        ].map((candidate) => credentials.verify(candidate))
+        ],
+        (candidate) => credentials.verify(candidate),
+        { concurrency: 1 }
       )
     );
 

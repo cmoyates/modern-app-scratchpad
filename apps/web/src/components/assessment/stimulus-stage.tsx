@@ -65,7 +65,9 @@ const useElementSize = () => {
 
     observer.observe(element);
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   return { ref, size };
@@ -194,15 +196,15 @@ export const StimulusStage = ({
           alt="Assessment"
           className="pointer-events-none absolute inset-0 size-full object-contain"
           draggable={false}
-          onLoad={(event) =>
+          onLoad={(event) => {
             setLoaded({
               size: {
                 height: event.currentTarget.naturalHeight,
                 width: event.currentTarget.naturalWidth,
               },
               url: imageUrl,
-            })
-          }
+            });
+          }}
           src={imageUrl}
         />
       )}

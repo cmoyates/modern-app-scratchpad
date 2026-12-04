@@ -8,11 +8,11 @@ import { makeTestSubjectsRepo } from "./testing";
 const alice = "user-alice";
 const bob = "user-bob";
 
-const runWithRepo = <A, E>(
+const runWithRepo = async <A, E>(
   program: (repo: SubjectsRepo["Service"]) => Effect.Effect<A, E>,
   options?: { readonly migrate?: boolean }
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.gen(function* withSubjectsRepo() {
       const repo = yield* SubjectsRepo;
 
@@ -47,15 +47,18 @@ describe("SubjectsRepo", () => {
       Effect.gen(function* crossOwner() {
         const { id } = yield* repo.create(alice, { displayName: "Sam" });
 
-        return yield* Effect.all([
-          repo.get(bob, id).pipe(Effect.flip),
-          repo.update(bob, { displayName: "Hacked", id }).pipe(Effect.flip),
-          repo.archive(bob, id).pipe(Effect.flip),
-          repo.restore(bob, id).pipe(Effect.flip),
-          repo
-            .get(alice, id)
-            .pipe(Effect.map(({ displayName }) => displayName)),
-        ]);
+        return yield* Effect.all(
+          [
+            repo.get(bob, id).pipe(Effect.flip),
+            repo.update(bob, { displayName: "Hacked", id }).pipe(Effect.flip),
+            repo.archive(bob, id).pipe(Effect.flip),
+            repo.restore(bob, id).pipe(Effect.flip),
+            repo
+              .get(alice, id)
+              .pipe(Effect.map(({ displayName }) => displayName)),
+          ],
+          { concurrency: 1 }
+        );
       })
     );
 

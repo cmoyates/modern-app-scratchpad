@@ -39,7 +39,9 @@ class FakeWebSocket extends EventTarget {
     super();
     this.url = url;
     sockets.add(this);
-    queueMicrotask(() => this.dispatchEvent(new Event("open")));
+    queueMicrotask(() => {
+      this.dispatchEvent(new Event("open"));
+    });
   }
 
   receive(data: string) {
@@ -59,7 +61,9 @@ const writeFromElsewhere = (note: Note) => {
   notifyClients();
 };
 
-const tick = () => Bun.sleep(10);
+const tick = async () => {
+  await Bun.sleep(10);
+};
 
 // A title the fake client throws on synchronously, instead of rejecting.
 const throwingTitle = "throws synchronously";
@@ -71,10 +75,10 @@ interface SnapshotControl {
 
 const snapshotControl: SnapshotControl = { failuresLeft: 0 };
 
-mock.module("./notes-rpc-client", () => ({
-  createNote: (data: { id: string; title: string }) => {
+await mock.module("./notes-rpc-client", () => ({
+  createNote: async (data: { id: string; title: string }) => {
     if (data.title.length === 0) {
-      return Promise.reject(new Error("Expected a non-empty title"));
+      return await Promise.reject(new Error("Expected a non-empty title"));
     }
 
     if (data.title === throwingTitle) {
@@ -91,14 +95,14 @@ mock.module("./notes-rpc-client", () => ({
     server.notes.set(note.id, note);
 
     // Deliberately no notification: the ack must not depend on the socket.
-    return Promise.resolve({ note, seq: logChange(note.id) });
+    return await Promise.resolve({ note, seq: logChange(note.id) });
   },
-  deleteNote: (data: { id: string }) => {
+  deleteNote: async (data: { id: string }) => {
     server.notes.delete(data.id);
 
-    return Promise.resolve({ seq: logChange(data.id) });
+    return await Promise.resolve({ seq: logChange(data.id) });
   },
-  getChangesSince: (data: { after: number }) => {
+  getChangesSince: async (data: { after: number }) => {
     const latest = new Map<string, number>();
 
     for (const entry of server.log) {
@@ -111,7 +115,7 @@ mock.module("./notes-rpc-client", () => ({
       .map(([id, seq]) => ({ id, note: server.notes.get(id) ?? null, seq }))
       .toSorted((left, right) => left.seq - right.seq);
 
-    return Promise.resolve({
+    return await Promise.resolve({
       changes,
       upTo: changes.at(-1)?.seq ?? data.after,
     });
@@ -129,11 +133,11 @@ mock.module("./notes-rpc-client", () => ({
 
     return snapshot;
   },
-  updateNote: (data: { id: string; title?: string; done?: boolean }) => {
+  updateNote: async (data: { id: string; title?: string; done?: boolean }) => {
     const current = server.notes.get(data.id);
 
     if (!current) {
-      return Promise.reject(new Error(`Note ${data.id} not found`));
+      return await Promise.reject(new Error(`Note ${data.id} not found`));
     }
 
     const note = {
@@ -144,7 +148,7 @@ mock.module("./notes-rpc-client", () => ({
 
     server.notes.set(note.id, note);
 
-    return Promise.resolve({ note, seq: logChange(note.id) });
+    return await Promise.resolve({ note, seq: logChange(note.id) });
   },
 }));
 
@@ -266,6 +270,7 @@ describe("notesCollection", () => {
     });
 
     expect(notesCollection.has(rejectedId)).toBe(true);
+    // oxlint-disable-next-line typescript/await-thenable, typescript/no-confusing-void-expression -- bun-types types `rejects` matchers as sync; they return a promise to await
     await expect(transaction.when("settled")).rejects.toThrow(
       "non-empty title"
     );
@@ -282,6 +287,7 @@ describe("notesCollection", () => {
       title: throwingTitle,
     });
 
+    // oxlint-disable-next-line typescript/await-thenable, typescript/no-confusing-void-expression -- bun-types types `rejects` matchers as sync; they return a promise to await
     await expect(transaction.when("settled")).rejects.toThrow("blew up");
     expect(notesCollection.has(thrownId)).toBe(false);
   });

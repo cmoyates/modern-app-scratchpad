@@ -35,8 +35,9 @@ const loadPostHog = async () => {
       for (const key of pageUrlProperties) {
         const url: unknown = event.properties[key];
 
-        if (url !== undefined) {
-          event.properties[key] = withoutFragment(String(url));
+        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- PostHog types properties as any: this is the boundary parse, and a non-string is left alone
+        if (typeof url === "string") {
+          event.properties[key] = withoutFragment(url);
         }
       }
 
@@ -59,14 +60,14 @@ const loadPostHog = async () => {
   return posthog;
 };
 
-const postHog = () => {
+const postHog = async () => {
   if (postHogProjectToken === "" || typeof window === "undefined") {
     return;
   }
 
   loadedPostHog ??= loadPostHog();
 
-  return loadedPostHog;
+  return await loadedPostHog;
 };
 
 // Called once the app runs in the browser.
@@ -76,7 +77,7 @@ export const startBrowserErrorTracking = () => {
     console.error(missingTokenMessage);
   }
 
-  postHog();
+  void postHog();
 };
 
 // The router's error boundary catches render errors before `window.onerror`.

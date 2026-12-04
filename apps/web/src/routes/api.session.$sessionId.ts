@@ -10,7 +10,7 @@ import { env } from "../server/env.server";
 export const Route = createFileRoute("/api/session/$sessionId")({
   server: {
     handlers: {
-      GET: ({ params, request }) => {
+      GET: async ({ params, request }) => {
         if (request.headers.get("Upgrade") !== "websocket") {
           return new Response("Expected a WebSocket upgrade", { status: 426 });
         }
@@ -18,7 +18,7 @@ export const Route = createFileRoute("/api/session/$sessionId")({
         // The host is a placeholder: a service binding ignores it.
         const connectUrl = `https://session/sessions/${encodeURIComponent(params.sessionId)}/connect`;
 
-        return env.SESSION.fetch(new Request(connectUrl, request));
+        return await env.SESSION.fetch(new Request(connectUrl, request));
       },
     },
   },

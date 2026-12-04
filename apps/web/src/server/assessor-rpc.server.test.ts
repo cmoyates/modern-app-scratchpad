@@ -45,7 +45,11 @@ const users = new Map<string, SignedInUser>([
 const disposers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-  await Promise.all(disposers.splice(0).map((dispose) => dispose()));
+  await Promise.all(
+    disposers.splice(0).map(async (dispose) => {
+      await dispose();
+    })
+  );
 });
 
 const makeHarness = (options?: {
@@ -109,9 +113,9 @@ const makeHarness = (options?: {
       StimulusUrls.layer(Redacted.make("test-secret")),
       FakeSessions,
       ErrorReporter.layer([
-        ErrorReporter.make(({ error }) =>
-          reported.push(`${error.name}: ${error.message}`)
-        ),
+        ErrorReporter.make(({ error }) => {
+          reported.push(`${error.name}: ${error.message}`);
+        }),
       ]),
       Logger.layer([
         Logger.make((logOptions) => {
@@ -124,19 +128,19 @@ const makeHarness = (options?: {
   disposers.push(dispose);
 
   // Requests as a browser page sends them: with cookies.
-  const runAs = <A, E>(
+  const runAs = async <A, E>(
     cookie: string | null,
     program: (client: AssessorRpcClient) => Effect.Effect<A, E>
   ) => {
     const fetchFromHandler: typeof fetch = Object.assign(
-      (input: RequestInfo | URL, init?: RequestInit) => {
+      async (input: RequestInfo | URL, init?: RequestInit) => {
         const headers = new Headers(init?.headers);
 
         if (cookie !== null) {
           headers.set("cookie", cookie);
         }
 
-        return handler(new Request(input, { ...init, headers }));
+        return await handler(new Request(input, { ...init, headers }));
       },
       { preconnect: fetch.preconnect }
     );
@@ -145,7 +149,7 @@ const makeHarness = (options?: {
       url: `${origin}${assessorRpcPath}`,
     }).pipe(Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]));
 
-    return Effect.runPromise(
+    return await Effect.runPromise(
       Effect.scoped(
         Effect.flatMap(RpcClient.make(AssessorRpc), program).pipe(
           Effect.provide(ClientTransport),
@@ -222,10 +226,13 @@ describe("SubjectsRpc handler", () => {
     );
 
     const [missing, bobsList] = await runAs("session=bob", (client) =>
-      Effect.all([
-        client.getSubject({ id: created.id }).pipe(Effect.flip),
-        client.listSubjects({ q: "Sam" }),
-      ])
+      Effect.all(
+        [
+          client.getSubject({ id: created.id }).pipe(Effect.flip),
+          client.listSubjects({ q: "Sam" }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(missing).toMatchObject({
@@ -267,6 +274,7 @@ describe("SubjectsRpc handler", () => {
   test("blank names are rejected by the contract before sending", async () => {
     const { logged, runAs } = makeHarness();
 
+    // oxlint-disable-next-line typescript/await-thenable, typescript/no-confusing-void-expression -- bun-types types `rejects` matchers as sync; they return a promise to await
     await expect(
       runAs("session=alice", (client) =>
         client.createSubject({ displayName: "   " })
@@ -320,10 +328,13 @@ describe("LibraryRpc handler", () => {
     const { runAs } = makeHarness();
 
     const failures = await runAs(null, (client) =>
-      Effect.all([
-        client.listAssessments().pipe(Effect.flip),
-        client.getAssessment(sample).pipe(Effect.flip),
-      ])
+      Effect.all(
+        [
+          client.listAssessments().pipe(Effect.flip),
+          client.getAssessment(sample).pipe(Effect.flip),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(failures.map(({ _tag }) => _tag)).toEqual([
@@ -336,7 +347,9 @@ describe("LibraryRpc handler", () => {
     const { runAs } = makeHarness();
 
     const [summaries, result] = await runAs("session=bob", (client) =>
-      Effect.all([client.listAssessments(), client.getAssessment(sample)])
+      Effect.all([client.listAssessments(), client.getAssessment(sample)], {
+        concurrency: 1,
+      })
     );
 
     expect(summaries.map(({ id }) => id)).toEqual(["everyday-objects"]);
@@ -394,8 +407,10 @@ describe("AttemptsRpc handler", () => {
   const pinned = { definitionId: "everyday-objects", definitionVersion: 1 };
 
   // One of Alice's subjects with one attempt on it.
-  const aliceWithAttempt = (runAs: ReturnType<typeof makeHarness>["runAs"]) =>
-    runAs("session=alice", (client) =>
+  const aliceWithAttempt = async (
+    runAs: ReturnType<typeof makeHarness>["runAs"]
+  ) =>
+    await runAs("session=alice", (client) =>
       Effect.gen(function* createSubjectAndAttempt() {
         const subject = yield* client.createSubject({ displayName: "Sam" });
 
@@ -431,14 +446,17 @@ describe("AttemptsRpc handler", () => {
 
     const results = await runAs("session=bob", (client) =>
       Effect.gen(function* crossOwner() {
-        const errors = yield* Effect.all([
-          client.getAttempt({ id: attempt.id }).pipe(Effect.flip),
-          client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
-          client.getAttemptAssessment({ id: attempt.id }).pipe(Effect.flip),
-          client
-            .createAttempt({ ...pinned, subjectId: subject.id })
-            .pipe(Effect.flip),
-        ]);
+        const errors = yield* Effect.all(
+          [
+            client.getAttempt({ id: attempt.id }).pipe(Effect.flip),
+            client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
+            client.getAttemptAssessment({ id: attempt.id }).pipe(Effect.flip),
+            client
+              .createAttempt({ ...pinned, subjectId: subject.id })
+              .pipe(Effect.flip),
+          ],
+          { concurrency: 1 }
+        );
 
         return {
           errors: errors.map(({ _tag }) => _tag),
@@ -511,10 +529,13 @@ describe("AttemptsRpc handler", () => {
     const { attempt } = await aliceWithAttempt(runAs);
 
     const [cancelled, again] = await runAs("session=alice", (client) =>
-      Effect.all([
-        client.cancelAttempt({ id: attempt.id }),
-        client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
-      ])
+      Effect.all(
+        [
+          client.cancelAttempt({ id: attempt.id }),
+          client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(cancelled.status).toBe("discarded");
@@ -558,11 +579,14 @@ describe("AttemptsRpc handler", () => {
     const { attempt } = await aliceWithAttempt(runAs);
 
     const [first, again, live] = await runAs("session=alice", (client) =>
-      Effect.all([
-        client.startAttemptSession({ id: attempt.id }),
-        client.startAttemptSession({ id: attempt.id }),
-        client.getAttempt({ id: attempt.id }),
-      ])
+      Effect.all(
+        [
+          client.startAttemptSession({ id: attempt.id }),
+          client.startAttemptSession({ id: attempt.id }),
+          client.getAttempt({ id: attempt.id }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(first.presenterCredential).toBe(`presenter-${first.sessionId}`);
@@ -625,10 +649,13 @@ describe("AttemptsRpc handler", () => {
     const { attempt } = await aliceWithAttempt(runAs);
 
     const [{ sessionId }, invited] = await runAs("session=alice", (client) =>
-      Effect.all([
-        client.startAttemptSession({ id: attempt.id }),
-        client.inviteAttemptViewer({ id: attempt.id }),
-      ])
+      Effect.all(
+        [
+          client.startAttemptSession({ id: attempt.id }),
+          client.inviteAttemptViewer({ id: attempt.id }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(invited).toEqual({

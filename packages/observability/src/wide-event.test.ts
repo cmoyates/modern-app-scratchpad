@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 
-import { Data, Effect, Logger } from "effect";
+import { Data, Effect, Logger, Schema } from "effect";
 
 import { consoleJsonWithTrace } from "./logging";
 import {
@@ -14,18 +14,30 @@ const consoleLogSpy = spyOn(console, "log");
 
 afterEach(() => consoleLogSpy.mockClear());
 
+const decodeJson = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Unknown)
+);
+
+// The fields some tests read directly.
+const decodeUnitFields = Schema.decodeUnknownSync(
+  Schema.Struct({
+    annotations: Schema.Record(Schema.String, Schema.Unknown),
+    trace_id: Schema.optional(Schema.String),
+  })
+);
+
 const loggedRecords = () =>
-  consoleLogSpy.mock.calls.map(([line]) => JSON.parse(String(line)));
+  consoleLogSpy.mock.calls.map(([line]) => decodeJson(line));
 
 class StoreDown extends Data.TaggedError("StoreDown")<{
   readonly message: string;
 }> {}
 
-const runUnit = <A, E>(
+const runUnit = async <A, E>(
   work: Effect.Effect<A, E>,
   expectedErrors: readonly string[] = []
 ) =>
-  work.pipe(
+  await work.pipe(
     withWideEvent("test.unit", {
       expectedErrors,
       fields: { "rpc.method": "update" },
@@ -63,8 +75,10 @@ test("success: one Info event with start fields, handler fields, outcome and dur
     level: "INFO",
     message: "test.unit",
   });
-  expect(records[0].annotations.duration_ms).toBeGreaterThanOrEqual(0);
-  expect(records[0].trace_id).toBeString();
+  const first = decodeUnitFields(records[0]);
+
+  expect(first.annotations.duration_ms).toBeGreaterThanOrEqual(0);
+  expect(first.trace_id).toBeString();
 });
 
 test("an expected failure is an Info outcome with its type, no message", async () => {
@@ -78,7 +92,9 @@ test("an expected failure is an Info outcome with its type, no message", async (
     annotations: { "error.type": "StoreDown", outcome: "failure" },
     level: "INFO",
   });
-  expect(record.annotations).not.toHaveProperty("error.message");
+  expect(decodeUnitFields(record).annotations).not.toHaveProperty(
+    "error.message"
+  );
 });
 
 test("an unexpected failure is an Error with type and message", async () => {

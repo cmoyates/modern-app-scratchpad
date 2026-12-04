@@ -51,29 +51,16 @@ const outcomeTitles: Record<SessionOutcome, string> = {
   saved_incomplete: "Saved and exited",
 };
 
-const startFailureMessage = (
-  error: Option.Option<{ readonly _tag: string }>
-) => {
-  const tag = Option.getOrUndefined(error)?._tag;
+// By error tag; anything else (or no error) gets the generic message.
+const startFailureMessages = new Map([
+  ["AttemptNotFoundError", "There's no such attempt."],
+  ["AttemptTransitionRejectedError", "This attempt has already ended."],
+  ["UnauthorizedError", "Sign in to run this session."],
+]);
 
-  switch (tag) {
-    case "UnauthorizedError": {
-      return "Sign in to run this session.";
-    }
-
-    case "AttemptNotFoundError": {
-      return "There's no such attempt.";
-    }
-
-    case "AttemptTransitionRejectedError": {
-      return "This attempt has already ended.";
-    }
-
-    default: {
-      return "Couldn't start the session. Check your connection and try again.";
-    }
-  }
-};
+const startFailureMessage = (error: Option.Option<{ readonly _tag: string }>) =>
+  startFailureMessages.get(Option.getOrUndefined(error)?._tag ?? "") ??
+  "Couldn't start the session. Check your connection and try again.";
 
 interface ConfirmProps {
   readonly label: string;
@@ -142,7 +129,9 @@ const ViewerLink = ({
         disabled={disabled || invite.waiting}
         label={link === null ? "Viewer link" : "New viewer link"}
         look="outline"
-        onConfirm={() => issue({ payload: { id: attemptId } })}
+        onConfirm={() => {
+          issue({ payload: { id: attemptId } });
+        }}
         title="Issue a new viewer link?"
       />
       {link === null ? null : (
@@ -154,7 +143,9 @@ const ViewerLink = ({
             value={link}
           />
           <Button
-            onClick={() => navigator.clipboard.writeText(link)}
+            onClick={() => {
+              void navigator.clipboard.writeText(link);
+            }}
             variant="secondary"
           >
             Copy
@@ -193,7 +184,10 @@ const PresenterStage = ({
   const isConnected = connection._tag === "Connected";
   const { question } = view;
   const isLast = view.questionIndex === view.questionCount - 1;
-  const send = (command: SessionCommandInput) => sendCommand(command);
+
+  const send = (command: SessionCommandInput) => {
+    sendCommand(command);
+  };
 
   const regions = question.regions.map((region) => ({
     look:
@@ -209,14 +203,18 @@ const PresenterStage = ({
         <>
           <Button
             disabled={!isConnected || view.questionIndex === 0}
-            onClick={() => send({ _tag: "Previous", questionId: question.id })}
+            onClick={() => {
+              send({ _tag: "Previous", questionId: question.id });
+            }}
             variant="outline"
           >
             Previous
           </Button>
           <Button
             disabled={!isConnected}
-            onClick={() => send({ _tag: "Next", questionId: question.id })}
+            onClick={() => {
+              send({ _tag: "Next", questionId: question.id });
+            }}
           >
             {isLast ? "Finish" : "Next"}
           </Button>
@@ -226,7 +224,9 @@ const PresenterStage = ({
             disabled={!isConnected}
             label="Save and exit"
             look="outline"
-            onConfirm={() => send({ _tag: "SaveAndExit" })}
+            onConfirm={() => {
+              send({ _tag: "SaveAndExit" });
+            }}
             title="Save and exit?"
           />
           <ConfirmButton
@@ -235,7 +235,9 @@ const PresenterStage = ({
             disabled={!isConnected}
             label="Exit without saving"
             look="destructive"
-            onConfirm={() => send({ _tag: "ExitWithoutSaving" })}
+            onConfirm={() => {
+              send({ _tag: "ExitWithoutSaving" });
+            }}
             title="Exit without saving?"
           />
           <ViewerLink attemptId={attemptId} disabled={!isConnected} />
@@ -261,7 +263,9 @@ const PresenterStage = ({
           markers={markersOf(view)}
           onTap={
             isConnected
-              ? (point) => send({ _tag: "Tap", point, questionId: question.id })
+              ? (point) => {
+                  send({ _tag: "Tap", point, questionId: question.id });
+                }
               : undefined
           }
           regions={regions}

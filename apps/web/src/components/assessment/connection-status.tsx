@@ -1,5 +1,6 @@
 // The live connection's state, always on screen. Quiet while connected.
 import { cn } from "cn";
+import { absurd } from "effect/Function";
 
 import type { SessionConnection } from "../../lib/session-client";
 
@@ -19,8 +20,12 @@ const connectionText = (connection: SessionConnection) => {
         : "Reconnecting…";
     }
 
-    default: {
+    case "Closed": {
       return "Disconnected";
+    }
+
+    default: {
+      return absurd<string>(connection);
     }
   }
 };

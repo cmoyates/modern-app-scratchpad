@@ -5,6 +5,7 @@
 // object would be collected, and with it the client).
 // Route-local: imported only by the session screens' modules.
 import { Effect, Stream, SubscriptionRef } from "effect";
+import type { SecureRandom } from "effect/crypto";
 import type { AsyncResult, Atom } from "effect/reactivity";
 
 import { makeSessionClient } from "./session-client";
@@ -23,7 +24,10 @@ type SessionClientAtom<E> = Atom.Atom<
 // The client lives as long as the atom: the screen unmounting (or a new
 // target) closes its socket. `target` null = nothing to connect to yet.
 export const sessionClientAtom = <R, E, ER>(
-  runtime: Atom.AtomRuntime<R | SessionTransport, ER>,
+  runtime: Atom.AtomRuntime<
+    R | SessionTransport | SecureRandom.SecureRandom,
+    ER
+  >,
   target: (get: Atom.AtomContext) => Effect.Effect<SessionTarget | null, E>
 ) =>
   runtime.atom((get) =>

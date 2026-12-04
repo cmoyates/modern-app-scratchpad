@@ -16,7 +16,7 @@ export const openTestSessionDatabase = () => {
   const database = new Database(":memory:", { strict: true });
 
   for (const file of readdirSync(migrationsDir).toSorted()) {
-    database.exec(readFileSync(path.join(migrationsDir, file), "utf-8"));
+    database.run(readFileSync(path.join(migrationsDir, file), "utf-8"));
   }
 
   return database;

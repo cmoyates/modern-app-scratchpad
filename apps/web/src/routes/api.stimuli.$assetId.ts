@@ -9,8 +9,8 @@ import { stimulusResponse } from "../server/stimulus-delivery";
 export const Route = createFileRoute("/api/stimuli/$assetId")({
   server: {
     handlers: {
-      GET: ({ params, request }) =>
-        runWithLiveServices(stimulusResponse(request, params.assetId)),
+      GET: async ({ params, request }) =>
+        await runWithLiveServices(stimulusResponse(request, params.assetId)),
     },
   },
 });

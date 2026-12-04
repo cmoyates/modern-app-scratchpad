@@ -5,7 +5,9 @@ import { routeTree } from "./routeTree.gen";
 
 export const getRouter = () =>
   createRouter({
-    defaultOnCatch: reportBrowserError,
+    defaultOnCatch: (error) => {
+      void reportBrowserError(error);
+    },
     defaultPreload: "intent",
     routeTree,
     scrollRestoration: true,

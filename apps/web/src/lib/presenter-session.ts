@@ -3,7 +3,8 @@
 // Route-local: only the presenter screen imports this. Never call
 // `startAttemptSession` from a route loader: a preload on hover would take the
 // attempt live.
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { Atom } from "effect/reactivity";
 
 import { AssessorClient } from "./assessor-client";
@@ -14,7 +15,9 @@ import {
 } from "./session-atoms";
 import { SessionTransport } from "./session-client";
 
-const runtime = Atom.runtime(SessionTransport.layer);
+const runtime = Atom.runtime(
+  Layer.mergeAll(SessionTransport.layer, SecureRandom.layerWebCrypto)
+);
 
 // Takes the attempt live, or re-enters its session with a fresh credential.
 // Refresh it to get a new credential once the old one has expired.

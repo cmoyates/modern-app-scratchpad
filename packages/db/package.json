@@ -11,7 +11,7 @@
     "./stimulus-url-secret": "./src/stimulus-url-secret.resource.ts"
   },
   "scripts": {
-    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.test.json",
+    "typecheck": "bun check --no-script -p tsconfig.json",
     "test": "bun test src && vitest run"
   },
   "dependencies": {

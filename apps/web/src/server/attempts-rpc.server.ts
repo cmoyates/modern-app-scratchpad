@@ -15,6 +15,7 @@ import { AttemptNotLiveError } from "@repo/domain/errors/attempt-not-live-error"
 import { AttemptsUnavailableError } from "@repo/domain/errors/attempts-unavailable-error";
 import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Cause, Effect, ErrorReporter, Option } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 import { withStimulusUrls } from "./assessment-stimuli.server";
 import { SessionControl } from "./session-control";
@@ -63,6 +64,7 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
     const library = yield* AssessmentLibraryRepo;
     const stimulusUrls = yield* StimulusUrls;
     const sessions = yield* SessionControl;
+    const random = yield* SecureRandom.SecureRandom;
 
     return AttemptsRpc.of({
       cancelAttempt: ({ id }) =>
@@ -123,9 +125,7 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
                 const liveSessionId =
                   attempt.status === "live" ? attempt.sessionId : null;
 
-                const sessionId =
-                  liveSessionId ??
-                  (yield* Effect.sync(() => crypto.randomUUID()));
+                const sessionId = liveSessionId ?? (yield* random.uuidV4());
 
                 // Refused unless `created`, by the repo and by D1.
                 if (liveSessionId === null) {

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 
-import { Data, Effect, ErrorReporter, Option, Redacted } from "effect";
+import { Data, Effect, ErrorReporter, Option, Redacted, Schema } from "effect";
 
 import { makeErrorReportingLayer } from "./errors";
 
@@ -8,21 +8,30 @@ import { makeErrorReportingLayer } from "./errors";
 const capturedEvents: unknown[] = [];
 const pendingSends: Promise<unknown>[] = [];
 
+const decodeJson = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Unknown)
+);
+
 const decodeBody = async (request: Request) => {
   const bytes = new Uint8Array(await request.arrayBuffer());
   const isGzip = request.headers.get("content-encoding") === "gzip";
 
-  return JSON.parse(
+  return decodeJson(
     new TextDecoder().decode(isGzip ? Bun.gunzipSync(bytes) : bytes)
   );
 };
+
+// A batch request carries its events in `batch`; a single event is the body.
+const decodeBatch = Schema.decodeUnknownSync(
+  Schema.Struct({ batch: Schema.optional(Schema.Array(Schema.Unknown)) })
+);
 
 // A stand-in PostHog: records every event in each batch it receives.
 const receiver = Bun.serve({
   fetch: async (request) => {
     const body = await decodeBody(request);
 
-    capturedEvents.push(...(body.batch ?? [body]));
+    capturedEvents.push(...(decodeBatch(body).batch ?? [body]));
 
     // PostHog's v1 capture reply; no entry per event means accepted.
     return Response.json({ results: {} });
@@ -30,7 +39,9 @@ const receiver = Bun.serve({
   port: 0,
 });
 
-afterAll(() => receiver.stop(true));
+afterAll(async () => {
+  await receiver.stop(true);
+});
 
 beforeEach(() => {
   capturedEvents.length = 0;
@@ -42,7 +53,7 @@ const keepPending = (send: Promise<unknown>) => {
 };
 
 // Every send the reporter handed to `waitUntil`, as the Worker would await them.
-const settlePendingSends = () => Promise.all(pendingSends);
+const settlePendingSends = async () => await Promise.all(pendingSends);
 
 class StoreBroke extends Data.TaggedError("StoreBroke")<{
   readonly reason: string;

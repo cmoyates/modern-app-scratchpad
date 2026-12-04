@@ -66,8 +66,10 @@ const StimuliSeed = Alchemy.Action(
       return { total: input.images.length, uploaded };
     });
   }).pipe(
-    Effect.provide(Cloudflare.R2.WriteBucketLocal),
-    Effect.provide(Cloudflare.R2.ReadBucketLocal)
+    Effect.provide([
+      Cloudflare.R2.WriteBucketLocal,
+      Cloudflare.R2.ReadBucketLocal,
+    ])
   )
 );
 

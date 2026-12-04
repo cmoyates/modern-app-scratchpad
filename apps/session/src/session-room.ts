@@ -77,7 +77,7 @@ const decodeClientMessage = Schema.decodeUnknownEffect(
 // sees them too.
 // SAFETY: these exist on the Workers runtime, the only place this code runs;
 // Alchemy's `acceptWebSocketPair` types them the same way.
-// oxlint-disable-next-line anti-slop/no-chained-type-assertions -- Node's global types can't be narrowed to workerd's without passing through unknown
+// oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Node's global types can't be narrowed to workerd's without passing through unknown
 const workerd = globalThis as unknown as {
   readonly Response: typeof cf.Response;
   readonly WebSocketPair: typeof cf.WebSocketPair;
@@ -170,6 +170,7 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
       "apps/session/migrations"
     );
 
+    // oxlint-disable-next-line effecttsgo/return-effect-in-gen -- Alchemy's Durable Object shape: init returns the per-activation Effect.
     return Effect.gen(function* activate() {
       yield* migrations.apply().pipe(Effect.orDie);
       yield* state.setWebSocketAutoResponse(

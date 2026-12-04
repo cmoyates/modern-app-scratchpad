@@ -41,6 +41,7 @@ import {
   Redacted,
   Schema,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { OtlpExporter } from "effect/observability";
 
 import { AuthSessionError } from "./auth-session-error";
@@ -54,6 +55,7 @@ import { SyncNotifier } from "./sync-notifier";
 
 // The D1 binding is read when the layer is first built (inside a request),
 // never at module scope.
+// oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- a D1 binding is made by the runtime, never by its class's constructor
 const SqlLive = Layer.unwrap(Effect.sync(() => D1Client.layer({ db: env.DB })));
 
 // The host is a placeholder: a service binding ignores it.
@@ -63,10 +65,10 @@ const encodeNotification = Schema.encodeEffect(
   Schema.fromJsonString(SyncNotificationSchema)
 );
 
-class SyncNotifyError extends taggedErrorClass<SyncNotifyError>()(
-  "SyncNotifyError",
-  { cause: Schema.Defect() }
-) {}
+class SyncNotifyError extends taggedErrorClass<
+  SyncNotifyError,
+  { readonly brand: unique symbol }
+>()("SyncNotifyError", { cause: Schema.Defect() }) {}
 
 // Best effort: a failure is recorded on its wide event (`sync.notify`), then
 // dropped. Clients that miss it catch up on their next notification.
@@ -85,8 +87,8 @@ const notifySync = Effect.fn("notifySync")(
 
     const response = yield* Effect.tryPromise({
       catch: (cause) => new SyncNotifyError({ cause }),
-      try: () =>
-        env.SYNC.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
+      try: async () =>
+        await env.SYNC.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
     });
 
     yield* annotateWideEvent({ "http.response.status_code": response.status });
@@ -137,7 +139,7 @@ const lookUpCurrentUser = Effect.fn("AuthSessions.currentUser")(
           throw new Error(`Auth get-session answered ${response.status}`);
         }
 
-        return response.text();
+        return await response.text();
       },
     });
 
@@ -183,8 +185,8 @@ const postToSession = Effect.fnUntraced(function* postToSession(
 
   return yield* Effect.tryPromise({
     catch: (cause) => new SessionControlError({ cause }),
-    try: () =>
-      env.SESSION.fetch(`https://session${path}`, {
+    try: async () =>
+      await env.SESSION.fetch(`https://session${path}`, {
         body,
         headers,
         method: "POST",
@@ -200,7 +202,7 @@ const decodeOk = <A>(
   response.ok
     ? Effect.tryPromise({
         catch: (cause) => new SessionControlError({ cause }),
-        try: () => response.text(),
+        try: async () => await response.text(),
       }).pipe(
         Effect.flatMap(decode),
         Effect.mapError((cause) => new SessionControlError({ cause }))
@@ -285,7 +287,7 @@ const SyncNotifierLive = Layer.effect(
     return {
       notify: (upTo: number) =>
         Effect.gen(function* scheduleNotify() {
-          const context = yield* Effect.context<never>();
+          const context = yield* Effect.context();
 
           waitUntil(
             Effect.runPromiseWith(context)(
@@ -313,7 +315,7 @@ const StimulusStoreLive = Layer.succeed(StimulusStore, {
   get: (assetId: string) =>
     Effect.tryPromise({
       catch: (cause) => new StimulusStoreError({ cause }),
-      try: () => env.STIMULI.get(stimulusObjectKey(assetId)),
+      try: async () => await env.STIMULI.get(stimulusObjectKey(assetId)),
     }).pipe(
       Effect.map((object) =>
         Option.fromNullishOr(object).pipe(
@@ -344,6 +346,8 @@ export const NotesLive = Layer.mergeAll(
   SessionControlLive,
   AuthSessionsLive
 ).pipe(
+  // New ids (subjects, attempts, sessions).
+  Layer.provideMerge(SecureRandom.layerWebCrypto),
   Layer.provideMerge(TelemetryLive),
   Layer.merge(ErrorReportingLive),
   Layer.merge(WideEventEnvironmentLive)
@@ -364,7 +368,7 @@ export const flushNotesTelemetryAfterResponse = () => {
 // (`notes.server_fn`), and error reporting (there is no RPC boundary to do it).
 // Runs a request's work on the live services, then flushes its telemetry.
 // The caller owns its span, wide event and error reporting.
-export const runWithLiveServices = <A, Err>(
+export const runWithLiveServices = async <A, Err>(
   program: Effect.Effect<
     A,
     Err,
@@ -376,13 +380,16 @@ export const runWithLiveServices = <A, Err>(
     | SubjectsRepo
     | SyncNotifier
   >
-) => notesRuntime.runPromise(program).finally(flushNotesTelemetryAfterResponse);
+) =>
+  await notesRuntime
+    .runPromise(program)
+    .finally(flushNotesTelemetryAfterResponse);
 
-export const runWithNotes = <A, Err>(
+export const runWithNotes = async <A, Err>(
   name: string,
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, Err>
 ) =>
-  runWithLiveServices(
+  await runWithLiveServices(
     Effect.gen(function* withNotesRepo() {
       const repo = yield* NotesRepo;
 

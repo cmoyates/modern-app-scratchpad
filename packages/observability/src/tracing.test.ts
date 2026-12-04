@@ -33,7 +33,9 @@ const receiver = Bun.serve({
   port: 0,
 });
 
-afterAll(() => receiver.stop(true));
+afterAll(async () => {
+  await receiver.stop(true);
+});
 
 beforeEach(() => {
   receivedExports.length = 0;
@@ -41,7 +43,7 @@ beforeEach(() => {
 
 const syntheticToken = "phc_synthetic_test_token";
 
-const telemetryTo = (token: Option.Option<Redacted.Redacted<string>>) =>
+const telemetryTo = (token: Option.Option<Redacted.Redacted>) =>
   makeTelemetryLayer({
     environment: "test",
     serviceName: "observability-test",
@@ -62,7 +64,9 @@ test("exports nothing until flushed, then one authorized protobuf batch per sign
   await Effect.gen(function* exportOnce() {
     yield* tracedWork;
     // No export timer: spans and logs wait for an explicit flush.
-    yield* Effect.promise(() => Bun.sleep(50));
+    yield* Effect.promise(async () => {
+      await Bun.sleep(50);
+    });
     expect(receivedExports).toHaveLength(0);
 
     yield* flushTelemetry;

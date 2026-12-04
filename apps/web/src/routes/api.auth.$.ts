@@ -5,8 +5,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { env } from "../server/env.server";
 
-const forwardToAuth = ({ request }: { request: Request }) =>
-  env.AUTH.fetch(new Request(request, { redirect: "manual" }));
+const forwardToAuth = async ({ request }: { request: Request }) =>
+  await env.AUTH.fetch(new Request(request, { redirect: "manual" }));
 
 export const Route = createFileRoute("/api/auth/$")({
   server: {

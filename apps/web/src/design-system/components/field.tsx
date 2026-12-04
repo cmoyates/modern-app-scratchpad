@@ -145,7 +145,7 @@ const FieldSeparator = ({
 }) => (
   <div
     data-slot="field-separator"
-    data-content={!!children}
+    data-content={Boolean(children)}
     className={cn(
       "relative -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2",
       className
@@ -153,7 +153,7 @@ const FieldSeparator = ({
     {...props}
   >
     <Separator className="absolute inset-0 top-1/2" />
-    {children && (
+    {Boolean(children) && (
       <span
         className="bg-background text-muted-foreground relative mx-auto block w-fit px-2"
         data-slot="field-separator-content"
@@ -172,12 +172,15 @@ const FieldError = ({
 }: React.ComponentProps<"div"> & {
   errors?: ({ message?: string } | undefined)[];
 }) => {
+  // oxlint-disable-next-line typescript/promise-function-async -- returns a ReactNode, whose React 19 type includes Promise; never a promise here
   const content = useMemo(() => {
-    if (children) {
+    const hasChildren = Boolean(children);
+
+    if (hasChildren) {
       return children;
     }
 
-    if (!errors?.length) {
+    if (errors === undefined || errors.length === 0) {
       return null;
     }
 
@@ -193,13 +196,17 @@ const FieldError = ({
       <ul className="ml-4 flex list-disc flex-col gap-1">
         {uniqueErrors.map(
           (error, index) =>
-            error?.message && <li key={index}>{error.message}</li>
+            (error?.message ?? "") !== "" && (
+              <li key={index}>{error?.message}</li>
+            )
         )}
       </ul>
     );
   }, [children, errors]);
 
-  if (!content) {
+  const rendersSomething = Boolean(content);
+
+  if (!rendersSomething) {
     return null;
   }
 

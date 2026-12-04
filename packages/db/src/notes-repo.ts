@@ -98,7 +98,7 @@ export class NotesRepo extends Context.Service<
 
           return sql`
             SELECT ${noteColumns} FROM notes
-            ${query ? sql`WHERE title LIKE ${`%${query}%`}` : sql.literal("")}
+            ${query === undefined || query === "" ? sql.literal("") : sql`WHERE title LIKE ${`%${query}%`}`}
             ORDER BY created_at ${direction}, rowid ${direction}
           `;
         },

@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
 
 import { SessionSeats } from "./session-seats";
@@ -11,16 +11,19 @@ const invitationTtlSeconds = 60;
 
 // One activation of the session object (fresh memory) over `database`, with a
 // test clock starting at the epoch.
-const activation = <A>(
+const activation = async <A>(
   database: Database,
   program: (seats: SessionSeats["Service"]) => Effect.Effect<A>
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.service(SessionSeats).pipe(
       Effect.flatMap(program),
-      Effect.provide(SessionSeats.layer),
-      Effect.provide(testSessionSqlLayer(database)),
-      Effect.provide(TestClock.layer())
+      Effect.provide(
+        SessionSeats.layer.pipe(
+          Layer.provide(testSessionSqlLayer(database)),
+          Layer.provideMerge(TestClock.layer())
+        )
+      )
     )
   );
 
@@ -34,13 +37,13 @@ describe("SessionSeats", () => {
     const database = openTestSessionDatabase();
 
     const outcomes = await activation(database, (seats) =>
-      seats
-        .invite(invitation("first"))
-        .pipe(
-          Effect.andThen(
-            Effect.all([seats.redeem("first"), seats.redeem("first")])
-          )
+      seats.invite(invitation("first")).pipe(
+        Effect.andThen(
+          Effect.all([seats.redeem("first"), seats.redeem("first")], {
+            concurrency: 1,
+          })
         )
+      )
     );
 
     expect(outcomes).toEqual([
@@ -83,11 +86,14 @@ describe("SessionSeats", () => {
     const [newGeneration, oldLink, newLink] = await activation(
       database,
       (seats) =>
-        Effect.all([
-          seats.invite(invitation("new")),
-          seats.redeem("old"),
-          seats.redeem("new"),
-        ])
+        Effect.all(
+          [
+            seats.invite(invitation("new")),
+            seats.redeem("old"),
+            seats.redeem("new"),
+          ],
+          { concurrency: 1 }
+        )
     );
 
     expect(bound).toEqual({ _tag: "Redeemed", generation: 1 });
@@ -130,11 +136,15 @@ describe("SessionSeats", () => {
     const database = openTestSessionDatabase();
 
     const [before, revoked] = await activation(database, (seats) =>
-      Effect.all([seats.generation("viewer"), seats.revoke("viewer")])
+      Effect.all([seats.generation("viewer"), seats.revoke("viewer")], {
+        concurrency: 1,
+      })
     );
 
     const [after, presenter] = await activation(database, (seats) =>
-      Effect.all([seats.generation("viewer"), seats.generation("presenter")])
+      Effect.all([seats.generation("viewer"), seats.generation("presenter")], {
+        concurrency: 1,
+      })
     );
 
     expect([before, revoked, after, presenter]).toEqual([0, 1, 1, 0]);

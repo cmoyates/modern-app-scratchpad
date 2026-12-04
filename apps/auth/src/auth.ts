@@ -15,7 +15,7 @@ import {
   withWideEvent,
 } from "@repo/observability/wide-event";
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
@@ -70,8 +70,11 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
       ),
     };
   }).pipe(
-    Effect.provide(CloudflareD1(AuthDatabase)),
-    // Spans and logs to PostHog, per event.
-    Effect.provide(postHogTelemetry("auth"))
+    Effect.provide(
+      CloudflareD1(AuthDatabase).pipe(
+        // Spans and logs to PostHog, per event.
+        Layer.provideMerge(postHogTelemetry("auth"))
+      )
+    )
   )
 ) {}

@@ -11,10 +11,13 @@ export const withStimulusUrls = (
   assessment: LibraryAssessment
 ) =>
   Effect.gen(function* signStimuli() {
-    const issued = yield* Effect.all(
-      assessment.assets.map(({ id }) =>
-        stimulusUrls.issue(id).pipe(Effect.map((signed) => ({ id, ...signed })))
-      )
+    const issued = yield* Effect.forEach(
+      assessment.assets,
+      ({ id }) =>
+        stimulusUrls
+          .issue(id)
+          .pipe(Effect.map((signed) => ({ id, ...signed }))),
+      { concurrency: 1 }
     );
 
     yield* annotateWideEvent({ "stimulus.urls_issued": issued.length });

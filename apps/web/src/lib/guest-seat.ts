@@ -10,6 +10,7 @@ import {
 } from "@repo/contracts/session-control";
 import type { RedeemRefusal } from "@repo/contracts/session-control";
 import { Effect, Layer, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
 import {
   FetchHttpClient,
   HttpClient,
@@ -32,7 +33,8 @@ const runtime = Atom.runtime(
   Layer.mergeAll(
     KeyValueStore.layerStorage(() => localStorage),
     FetchHttpClient.layer,
-    SessionTransport.layer
+    SessionTransport.layer,
+    SecureRandom.layerWebCrypto
   )
 );
 
@@ -65,7 +67,7 @@ const decodeRefused = HttpClientResponse.schemaJson(
 // The Join button: exchanges the invitation once and stores the seat. A
 // failure (network, server) is the atom's failure: the page offers a retry.
 export const joinAtom = runtime.fn(
-  Effect.fnUntraced(function* join(invitation: string, get) {
+  Effect.fnUntraced(function* join(invitation: string, get: Atom.FnContext) {
     const client = yield* HttpClient.HttpClient;
 
     const response = yield* client.execute(

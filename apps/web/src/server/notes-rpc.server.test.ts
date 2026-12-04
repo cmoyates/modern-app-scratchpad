@@ -22,7 +22,11 @@ type NotesRpcClient = RpcClient.RpcClient<
 const disposers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-  await Promise.all(disposers.splice(0).map((dispose) => dispose()));
+  await Promise.all(
+    disposers.splice(0).map(async (dispose) => {
+      await dispose();
+    })
+  );
 });
 
 // A typed client whose requests go straight to the web handler.
@@ -32,9 +36,9 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
   const reported: string[] = [];
 
   const RecordingReporter = ErrorReporter.layer([
-    ErrorReporter.make(({ error }) =>
-      reported.push(`${error.name}: ${error.message}`)
-    ),
+    ErrorReporter.make(({ error }) => {
+      reported.push(`${error.name}: ${error.message}`);
+    }),
   ]);
 
   // Every log line the handler writes, as Effect's structured records.
@@ -62,8 +66,8 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
   disposers.push(dispose);
 
   const fetchFromHandler: typeof fetch = Object.assign(
-    (input: RequestInfo | URL, init?: RequestInit) =>
-      handler(new Request(input, init)),
+    async (input: RequestInfo | URL, init?: RequestInit) =>
+      await handler(new Request(input, init)),
     { preconnect: fetch.preconnect }
   );
 
@@ -71,10 +75,10 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
     url: `https://web.test${notesRpcPath}`,
   }).pipe(Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]));
 
-  const run = <A, E>(
+  const run = async <A, E>(
     program: (client: NotesRpcClient) => Effect.Effect<A, E>
   ) =>
-    Effect.runPromise(
+    await Effect.runPromise(
       Effect.scoped(
         Effect.flatMap(RpcClient.make(NotesRpc), program).pipe(
           Effect.provide(ClientTransport),
@@ -92,11 +96,14 @@ describe("NotesRpc handler", () => {
     const { logged, notified, run } = makeHarness();
 
     const [created, updated, snapshot] = await run((client) =>
-      Effect.all([
-        client.create({ id: noteId, title: "First" }),
-        client.update({ done: true, id: noteId }),
-        client.snapshot(),
-      ])
+      Effect.all(
+        [
+          client.create({ id: noteId, title: "First" }),
+          client.update({ done: true, id: noteId }),
+          client.snapshot(),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(created.seq).toBe(1);

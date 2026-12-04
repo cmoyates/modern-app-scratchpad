@@ -14,7 +14,12 @@ export const SignedInAccount = ({ user }: { readonly user: SignedInUser }) => (
     <p>
       Signed in as <strong>{user.name}</strong> ({user.email}).
     </p>
-    <Button variant="outline" onClick={signOut}>
+    <Button
+      variant="outline"
+      onClick={() => {
+        void signOut();
+      }}
+    >
       Sign out
     </Button>
   </section>

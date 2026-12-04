@@ -7,6 +7,7 @@ import type {
 } from "@repo/domain/subjects";
 import { SubjectSchema } from "@repo/domain/subjects";
 import { Context, Effect, Layer, Option, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
@@ -94,10 +95,12 @@ export class SubjectsRepo extends Context.Service<
   }
 >()("@repo/db/SubjectsRepo") {
   // Database-agnostic: needs any SqlClient (D1 in production, SQLite in tests).
+  // New ids come from SecureRandom.
   static readonly layer = Layer.effect(
     SubjectsRepo,
     Effect.gen(function* makeSubjectsRepo() {
       const sql = yield* SqlClient.SqlClient;
+      const random = yield* SecureRandom.SecureRandom;
 
       const columns = sql.literal(
         "id, display_name AS displayName, reference, archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt"
@@ -199,7 +202,7 @@ export class SubjectsRepo extends Context.Service<
         ownerId: string,
         input: CreateSubjectInput
       ) {
-        const id = yield* Effect.sync(() => crypto.randomUUID());
+        const id = yield* random.uuidV4();
 
         return yield* insertSubject({
           displayName: input.displayName,

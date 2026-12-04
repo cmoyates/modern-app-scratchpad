@@ -47,13 +47,13 @@ const makeHarness = (options?: { readonly storeDown?: boolean }) => {
     ])
   ).pipe(Layer.provideMerge(TestClock.layer()));
 
-  const run = <A, E>(
+  const run = async <A, E>(
     program: Effect.Effect<
       A,
       E,
       StimulusUrls | StimulusStore | TestClock.TestClock
     >
-  ) => Effect.runPromise(program.pipe(Effect.provide(services)));
+  ) => await Effect.runPromise(program.pipe(Effect.provide(services)));
 
   return { logged, run };
 };
@@ -128,11 +128,14 @@ describe("stimulus delivery", () => {
         const badSignature = url.replace(/sig=[^&]+/u, "sig=AAAA");
         const noSignature = url.replace(/&sig=[^&]+/u, "");
 
-        const responses = yield* Effect.all([
-          requestStimulus(later, stored),
-          requestStimulus(badSignature, stored),
-          requestStimulus(noSignature, stored),
-        ]);
+        const responses = yield* Effect.all(
+          [
+            requestStimulus(later, stored),
+            requestStimulus(badSignature, stored),
+            requestStimulus(noSignature, stored),
+          ],
+          { concurrency: 1 }
+        );
 
         return responses.map(({ status }) => status);
       })

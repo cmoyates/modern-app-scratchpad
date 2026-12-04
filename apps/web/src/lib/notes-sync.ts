@@ -114,14 +114,14 @@ const syncSocketUrl = () => {
 const request = <A>(call: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({
     catch: (cause) => new NotesSyncRequestError({ cause }),
-    try: (signal) => call(signal),
+    try: async (signal) => await call(signal),
   });
 
 const liveNotesSyncBackend = NotesSyncBackend.of({
   changesSince: (after) =>
-    request((signal) => getChangesSince({ after }, signal)),
+    request(async (signal) => await getChangesSince({ after }, signal)),
   connect: socketEvents(() => new WebSocket(syncSocketUrl())),
-  snapshot: request((signal) => getNotesSnapshot(signal)),
+  snapshot: request(async (signal) => await getNotesSnapshot(signal)),
 });
 
 // A socket open this long counts as stable and resets the reconnect backoff.
@@ -230,7 +230,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
           writeChange(change);
         }
 
-        commit();
+        void commit();
       }
 
       advanceCursor(upTo);
@@ -247,7 +247,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
         syncedIds.add(note.id);
       }
 
-      commit();
+      void commit();
       advanceCursor(upTo);
       isReady = true;
       markReady();
@@ -342,7 +342,9 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
         continue;
       }
 
-      yield* Effect.sync(() => reportError(Cause.squash(pulled.cause)));
+      yield* Effect.sync(() => {
+        reportError(Cause.squash(pulled.cause));
+      });
       yield* Effect.raceFirst(sleepBeforeRetry, Queue.take(pullRequests));
       requestPull();
     }
@@ -369,13 +371,16 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
     if (snapshot._tag === "Failure") {
       // Give up: the collection shows the error until reloaded, and ending
       // the run releases its socket and waiters.
-      yield* Effect.sync(() => fail(snapshot.failure));
+      yield* Effect.sync(() => {
+        fail(snapshot.failure);
+      });
 
       return;
     }
 
     yield* applySnapshot(snapshot.success);
-    yield* pullLoop;
+
+    return yield* pullLoop;
   }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(markStopped)));
 
   // Completes once the collection holds every change up to `seq`, or the run
@@ -426,6 +431,8 @@ export const startNotesSyncRun = (
       sync.markStopped();
       fiber.interruptUnsafe();
     },
-    waitForSeq: (seq) => Effect.runPromise(sync.waitForSeq(seq)),
+    waitForSeq: async (seq) => {
+      await Effect.runPromise(sync.waitForSeq(seq));
+    },
   } satisfies NotesSyncRun;
 };

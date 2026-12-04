@@ -29,15 +29,16 @@
     }
   },
   "scripts": {
-    "dev": "alchemy dev",
+    "build": "turbo run build",
+    "check": "ultracite check",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
-    "typecheck": "turbo run typecheck && bun check --no-script -p tsconfig.json",
-    "check": "ultracite check",
+    "dev": "alchemy dev",
     "fix": "ultracite fix",
-    "test": "turbo run test"
+    "lint": "turbo run lint",
+    "prepare": "effect-tsgo patch --oxlint --typescript",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck && bun check --no-script -p tsconfig.json"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
@@ -47,12 +48,14 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/tsgo": "0.74.4",
     "@interfere/landmines": "^0.1.1",
     "@shadcn/lint": "^0.2.5",
     "@types/node": "^26.6.11",
     "fallow": "^3.53.0",
     "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
     "turbo": "^2.11.13",
     "typescript": "^7.0.2",
     "ultracite": "8.3.2"
