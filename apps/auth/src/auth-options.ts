@@ -20,24 +20,26 @@ const optionalSecret = (name: string) =>
     )
   );
 
-// GitHub sign-in turns on only when both credentials are in the root `.env`,
+// Google sign-in turns on only when both credentials are in the root `.env`,
 // so fresh clones and CI deploy with email + password alone.
-const githubProvider = Effect.gen(function* readGithubProvider() {
-  const clientId = yield* optionalSetting("GITHUB_CLIENT_ID");
-  const clientSecret = yield* optionalSecret("GITHUB_CLIENT_SECRET");
+const googleProvider = Effect.gen(function* readGoogleProvider() {
+  const clientId = yield* optionalSetting("GOOGLE_CLIENT_ID");
+  const clientSecret = yield* optionalSecret("GOOGLE_CLIENT_SECRET");
 
   return Option.all({ clientId, clientSecret }).pipe(
     Option.map((credentials) => ({
-      github: {
+      google: {
         clientId: credentials.clientId,
         clientSecret: Redacted.value(credentials.clientSecret),
+        // Let people with several Google accounts pick one every time.
+        prompt: "select_account" as const,
       },
     }))
   );
 });
 
 export const authOptions = Effect.gen(function* makeAuthOptions() {
-  const socialProviders = yield* githubProvider;
+  const socialProviders = yield* googleProvider;
 
   return {
     basePath: authBasePath,

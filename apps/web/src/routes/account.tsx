@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { GithubSignIn } from "../components/account/github-sign-in";
+import { GoogleSignIn } from "../components/account/google-sign-in";
 import { SignInForm } from "../components/account/sign-in-form";
 import { SignUpForm } from "../components/account/sign-up-form";
 import { SignedInAccount } from "../components/account/signed-in-account";
@@ -22,7 +22,7 @@ const AccountBody = ({ current }: { readonly current: CurrentUserState }) => {
 
   return (
     <>
-      <GithubSignIn />
+      <GoogleSignIn />
       <SignInForm />
       <SignUpForm />
     </>
