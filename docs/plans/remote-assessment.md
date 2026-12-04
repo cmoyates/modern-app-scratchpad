@@ -139,7 +139,6 @@ Superseded:
 ## Open questions (user)
 
 - **Timeout default**: a session nobody ends explicitly is saved as `incomplete`. This is assumed, because discarding is irreversible; the user can veto it.
-- Whether to close #22 and #23 instead of leaving them deferred.
 
 ## Sequence
 
