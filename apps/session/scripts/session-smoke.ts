@@ -404,7 +404,8 @@ const program = Effect.gen(function* smoke() {
     _tag: "Tap",
     commandId: crypto.randomUUID(),
     point: firstRegion ? centerOf(firstRegion.rect) : { x: 0.5, y: 0.5 },
-    questionId: question.id,
+    // The viewer names the question from its own view.
+    questionId: viewerHello.view.question.id,
   } as const;
 
   const { millis, result: accepted } = yield* timed(

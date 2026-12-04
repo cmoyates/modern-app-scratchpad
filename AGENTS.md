@@ -150,7 +150,7 @@ Rules:
 - Not a hex/rgb color; use a semantic variable (web: shadcn utility like `text-muted-foreground`, mapped in `apps/web/src/design-system/theme.css`; mobile `useTheme().color["secondary-foreground"]`).
 - Not a raw length; use the spacing scale (web `var(--space-4)`, mobile `space[4]`, 4px steps).
 - A new or changed component, token or rule updates its `INDEX.md` line and the `design-system` skill in the same change.
-- Exceptions: image/asset dimensions (e.g. the mobile logo), the web page `max-width`.
+- Exceptions: image/asset dimensions (e.g. the mobile logo).
 
 Looking at the result:
 

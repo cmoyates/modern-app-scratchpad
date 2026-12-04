@@ -25,6 +25,7 @@
   --color-accent: var(--surface-hover);
   --color-accent-foreground: var(--primary-foreground);
   --color-destructive: var(--destructive);
+  --color-selection: var(--selection);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--border-strong);

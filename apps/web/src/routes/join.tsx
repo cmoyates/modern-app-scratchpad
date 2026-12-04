@@ -7,12 +7,9 @@ import { GuestJoin } from "../components/join/guest-join";
 // `/join#<invitation>`; the fragment never reaches a server. The registry is
 // here, not in `__root`, to keep the atom runtime out of the shared entry.
 const JoinPage = () => (
-  <main>
-    <h1>Join the session</h1>
-    <RegistryProvider>
-      <GuestJoin />
-    </RegistryProvider>
-  </main>
+  <RegistryProvider>
+    <GuestJoin />
+  </RegistryProvider>
 );
 
 // SSR mode: off. Everything here is browser state: the link's fragment, the
@@ -27,4 +24,5 @@ export const Route = createFileRoute("/join")({
     ],
   }),
   ssr: false,
+  staticData: { layout: "bare" },
 });

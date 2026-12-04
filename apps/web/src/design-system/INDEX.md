@@ -16,6 +16,32 @@ Not here yet? Check the catalog at https://ui.shadcn.com/docs/components (Base U
 - NativeSelect: a native `<select>` with the input look; parts `NativeSelectOption`, `NativeSelectOptGroup`. Prefer it for simple choices; it uses the platform picker on phones. `src/design-system/components/native-select.tsx`
 - Textarea: multi-line text; grows with its content (`field-sizing: content`), so give it a `min-h-*`. `src/design-system/components/textarea.tsx`
 
+## Overlays
+
+- AlertDialog: a confirm step before an action that can't be undone (Base UI `AlertDialog`, portaled, modal). Parts: `AlertDialog` (`open`/`onOpenChange` optional), `AlertDialogTrigger` (`render={<Button />}`), `AlertDialogContent` > `AlertDialogHeader` (`AlertDialogTitle`, `AlertDialogDescription`) + `AlertDialogFooter` (`AlertDialogCancel`, `AlertDialogAction`: runs its `onClick` and closes; `variant="destructive"` for a destructive confirm). `src/design-system/components/alert-dialog.tsx`
+
+```tsx
+<AlertDialog>
+  <AlertDialogTrigger render={<Button variant="outline" />}>
+    Exit
+  </AlertDialogTrigger>
+  <AlertDialogContent>
+    <AlertDialogHeader>
+      <AlertDialogTitle>Exit without saving?</AlertDialogTitle>
+      <AlertDialogDescription>
+        Nothing from this session is kept.
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <AlertDialogCancel>Keep going</AlertDialogCancel>
+      <AlertDialogAction variant="destructive" onClick={exit}>
+        Exit
+      </AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
+```
+
 ## Layout
 
 - Separator: a horizontal or vertical rule between groups (Base UI `Separator`). `src/design-system/components/separator.tsx`

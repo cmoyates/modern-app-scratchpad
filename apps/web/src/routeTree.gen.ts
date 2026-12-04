@@ -22,6 +22,7 @@ import { Route as ApiSyncRouteImport } from './routes/api.sync'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiSessionSessionIdRouteImport } from './routes/api.session.$sessionId'
 import { Route as ApiStimuliAssetIdRouteImport } from './routes/api.stimuli.$assetId'
+import { Route as AttemptsAttemptIdSessionRouteImport } from './routes/attempts.$attemptId.session'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -88,6 +89,12 @@ const ApiStimuliAssetIdRoute = ApiStimuliAssetIdRouteImport.update({
   path: '/api/stimuli/$assetId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AttemptsAttemptIdSessionRoute =
+  AttemptsAttemptIdSessionRouteImport.update({
+    id: '/attempts/$attemptId/session',
+    path: '/attempts/$attemptId/session',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -103,6 +110,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/session/$sessionId': typeof ApiSessionSessionIdRoute
   '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
+  '/attempts/$attemptId/session': typeof AttemptsAttemptIdSessionRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -118,6 +126,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/session/$sessionId': typeof ApiSessionSessionIdRoute
   '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
+  '/attempts/$attemptId/session': typeof AttemptsAttemptIdSessionRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -134,6 +143,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/session/$sessionId': typeof ApiSessionSessionIdRoute
   '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
+  '/attempts/$attemptId/session': typeof AttemptsAttemptIdSessionRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -151,6 +161,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/session/$sessionId'
     | '/api/stimuli/$assetId'
+    | '/attempts/$attemptId/session'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/session/$sessionId'
     | '/api/stimuli/$assetId'
+    | '/attempts/$attemptId/session'
   id:
     | '__root__'
     | '/'
@@ -181,6 +193,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/session/$sessionId'
     | '/api/stimuli/$assetId'
+    | '/attempts/$attemptId/session'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -197,6 +210,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiSessionSessionIdRoute: typeof ApiSessionSessionIdRoute
   ApiStimuliAssetIdRoute: typeof ApiStimuliAssetIdRoute
+  AttemptsAttemptIdSessionRoute: typeof AttemptsAttemptIdSessionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -292,6 +306,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiStimuliAssetIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/attempts/$attemptId/session': {
+      id: '/attempts/$attemptId/session'
+      path: '/attempts/$attemptId/session'
+      fullPath: '/attempts/$attemptId/session'
+      preLoaderRoute: typeof AttemptsAttemptIdSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -309,6 +330,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiSessionSessionIdRoute: ApiSessionSessionIdRoute,
   ApiStimuliAssetIdRoute: ApiStimuliAssetIdRoute,
+  AttemptsAttemptIdSessionRoute: AttemptsAttemptIdSessionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

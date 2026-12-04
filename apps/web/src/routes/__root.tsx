@@ -4,7 +4,7 @@ import {
   Outlet,
   Scripts,
   createRootRoute,
-  useLocation,
+  useMatches,
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { ReactNode } from "react";
@@ -39,15 +39,23 @@ const AppNav = () => (
 const RootComponent = () => {
   useEffect(startBrowserErrorTracking, []);
 
-  // The guest's page has no assessor chrome (#39): a guest has no account.
-  const isGuestPage = useLocation({
-    select: (location) => location.pathname === "/join",
+  // Bare routes (`staticData.layout`) fill the viewport with no nav: the
+  // live session screens, and the guest's page (#39), which has no account.
+  const isBare = useMatches({
+    select: (matches) =>
+      matches.some((match) => match.staticData.layout === "bare"),
   });
 
   return (
     <RootDocument>
-      {isGuestPage ? null : <AppNav />}
-      <Outlet />
+      {isBare ? (
+        <Outlet />
+      ) : (
+        <div className="mx-auto max-w-3xl p-6">
+          <AppNav />
+          <Outlet />
+        </div>
+      )}
     </RootDocument>
   );
 };

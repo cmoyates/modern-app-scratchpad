@@ -37,6 +37,18 @@
   --red-10: light-dark(#dc3e42, #ec5d5e);
   --red-11: light-dark(#ce2c31, #ff9592);
   --red-12: light-dark(#641723, #ffd1d9);
+  --green-1: light-dark(#fbfefc, #0e1512);
+  --green-2: light-dark(#f4fbf6, #121b17);
+  --green-3: light-dark(#e6f6eb, #132d21);
+  --green-4: light-dark(#d6f1df, #113b29);
+  --green-5: light-dark(#c4e8d1, #174933);
+  --green-6: light-dark(#adddc0, #20573e);
+  --green-7: light-dark(#8eceaa, #28684a);
+  --green-8: light-dark(#5bb98b, #2f7c57);
+  --green-9: light-dark(#30a46c, #30a46c);
+  --green-10: light-dark(#2b9a66, #33b074);
+  --green-11: light-dark(#218358, #3dd68c);
+  --green-12: light-dark(#193b2d, #b1f1cb);
   --white: light-dark(#ffffff, #ffffff);
   --space-0: 0px;
   --space-1: 4px;
@@ -76,6 +88,7 @@
   --input: var(--gray-8);
   --primary-foreground: var(--gray-12);
   --secondary-foreground: var(--gray-11);
+  --selection: var(--green-9);
   --surface: var(--gray-2);
   --surface-hover: var(--gray-3);
   --tertiary-foreground: var(--gray-9);
