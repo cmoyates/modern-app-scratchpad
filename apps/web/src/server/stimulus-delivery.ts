@@ -10,7 +10,7 @@ import {
 import { Effect, Option, Schema } from "effect";
 
 import { StimulusStore } from "./stimulus-store";
-import { StimulusUrls, stimulusUrlTtlSeconds } from "./stimulus-urls";
+import { StimulusUrls, nowInSeconds } from "./stimulus-urls";
 
 const isAssetId = Schema.is(StimulusAssetIdSchema);
 
@@ -28,7 +28,8 @@ export const stimulusResponse = (request: Request, assetId: string) =>
     yield* annotateWideEvent({ "stimulus.asset_id": assetId });
 
     const urls = yield* StimulusUrls;
-    const check = yield* urls.check(assetId, new URL(request.url).searchParams);
+    const query = new URL(request.url).searchParams;
+    const check = yield* urls.check(assetId, query);
 
     yield* annotateWideEvent({ "stimulus.url": check });
 
@@ -47,11 +48,13 @@ export const stimulusResponse = (request: Request, assetId: string) =>
 
     yield* annotateWideEvent({ "stimulus.bytes": size });
 
+    // A checked URL's `exp` is a valid, future Unix time.
+    const secondsLeft = Number(query.get("exp")) - (yield* nowInSeconds);
+
     return new Response(body, {
       headers: {
-        // The URL expires, so only this browser keeps a copy, and not past
-        // the URL's own lifetime.
-        "cache-control": `private, max-age=${stimulusUrlTtlSeconds}`,
+        // Only this browser keeps a copy, and not past the URL's expiry.
+        "cache-control": `private, max-age=${secondsLeft}`,
         "content-length": String(size),
         "content-type": contentType,
         "x-content-type-options": "nosniff",

@@ -110,6 +110,8 @@ describe("stimulus delivery", () => {
     );
 
     expect(justBefore.status).toBe(200);
+    // A cached copy never outlives the URL.
+    expect(justBefore.headers.get("cache-control")).toBe("private, max-age=1");
     expect(atExpiry.status).toBe(403);
   });
 

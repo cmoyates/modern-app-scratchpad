@@ -135,6 +135,7 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@repo/domain": "workspace:*",
+        "alchemy": "catalog:",
         "effect": "catalog:",
       },
       "devDependencies": {

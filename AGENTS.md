@@ -101,6 +101,7 @@ Global, seeded and read-only (#27). Plan and trade-offs: `docs/plans/remote-asse
 
 - **Images**: R2 bucket `StimuliBucket` (`@repo/db/stimuli-resources`), keys `stimuli/<sha256>`, bound to the Website as `STIMULI`. The `StimuliSeed` action uploads `packages/db/seed/stimuli/*.webp` at deploy and under `alchemy dev`. To add one: drop the WebP there, record its source and licence in `SOURCES.md`, and add a new migration with its `stimulus_assets` row (a test checks rows against files).
 - **Records**: `stimulus_assets` and `assessment_definition_versions` (JSON `{ options, questions }`) are immutable (triggers). A change is a new version in a new migration. `AssessmentLibraryRepo` decodes through `PublishedAssessmentDefinitionSchema` (at least 2 regions per question, unique ids, the correct region among them) and checks that every stimulus has a row.
+- **Teardown**: the bucket has no `forceDestroy`, so `bun run destroy` on a stage stops at `BucketNotEmpty`. Empty it first (dashboard or `wrangler r2 object delete`) on a throwaway stage only.
 - **Delivery**: never hand out a raw key or bucket URL. Issue `StimulusUrls.issue(assetId)` (`apps/web/src/server/stimulus-urls.ts`, 5-minute HMAC URLs) after an access check; `/api/stimuli/$assetId` only checks signature and expiry. Never log a stimulus URL or signature.
 
 ## Effect Atom (non-synced state)

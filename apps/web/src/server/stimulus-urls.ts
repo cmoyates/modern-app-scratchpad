@@ -21,7 +21,7 @@ const encoder = new TextEncoder();
 const signedPayload = (assetId: string, expiresAt: number) =>
   encoder.encode(`${assetId}.${expiresAt}`);
 
-const nowInSeconds = Clock.currentTimeMillis.pipe(
+export const nowInSeconds = Clock.currentTimeMillis.pipe(
   Effect.map((millis) => Math.floor(millis / millisPerSecond))
 );
 
