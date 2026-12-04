@@ -10,6 +10,8 @@ import { Layer } from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import { AssessmentLibraryRepo } from "./assessment-library-repo";
+import { AtomicWrites } from "./atomic-writes";
+import { AttemptResultsRepo } from "./attempt-results-repo";
 import { AttemptsRepo } from "./attempts-repo";
 import { NotesRepo } from "./notes-repo";
 import { SubjectsRepo } from "./subjects-repo";
@@ -72,13 +74,14 @@ export const makeTestAssessmentLibraryRepo = (options?: {
     )
   );
 
-// `AttemptsRepo`, `SubjectsRepo` and `AssessmentLibraryRepo` sharing one
-// fresh, migrated database (attempts need a subject and a seeded version),
-// plus its `SqlClient` and `SecureRandom`.
+// `AttemptsRepo`, `AttemptResultsRepo`, `SubjectsRepo` and
+// `AssessmentLibraryRepo` sharing one fresh, migrated database (attempts need
+// a subject and a seeded version), plus its `SqlClient` and `SecureRandom`.
 // oxlint-disable-next-line effecttsgo/lazy-effect -- each call makes a fresh database file; a constant would share one.
 export const makeTestAttemptsServices = () =>
   Layer.mergeAll(
     AttemptsRepo.layer,
+    AttemptResultsRepo.layer.pipe(Layer.provide(AtomicWrites.layerTransaction)),
     SubjectsRepo.layer,
     AssessmentLibraryRepo.layer
   ).pipe(

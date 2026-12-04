@@ -51,7 +51,7 @@ it.effect("D1 has every migration trigger, and they fire", () =>
         ).all<{ name: string }>()
     );
 
-    expect(triggers.results.map((row) => row.name)).toHaveLength(10);
+    expect(triggers.results.map((row) => row.name)).toHaveLength(16);
 
     const refused = yield* Effect.tryPromise(
       async () =>
