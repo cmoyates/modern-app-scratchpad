@@ -1,6 +1,6 @@
 # Plan: Remote interactive assessment
 
-Status: roadmap only, nothing built. Written 2026-12-04 from the "Remote Interactive Assessment — Project Direction and Architecture" brief. Issues: epic linked at the bottom. Each section points to its issue; this file holds the reasoning, the issues hold acceptance criteria.
+Status: roadmap only, nothing built. Written 2026-12-04 from the "Remote Interactive Assessment — Project Direction and Architecture" brief. Issues: epic #15, issue map at the bottom. This file holds the reasoning; the issues hold acceptance criteria.
 
 ## Goal
 
@@ -81,3 +81,17 @@ Deferred (brief section 17): authoring tools, recording, transcription, call not
 - DO duration: a pinned object (open stream) bills for the whole session. Measure in the transport spike.
 - Worker CPU (10 ms): signing/verifying the session credential (HMAC via WebCrypto is cheap), RealtimeKit API calls (I/O, not CPU), distilled module init.
 - RealtimeKit minutes: see above. Anything metered or paid goes to the user first.
+
+## Issue map
+
+Epic #15. Prerequisite: #14.
+
+| Track | Issues |
+| --- | --- |
+| Decisions | #17 viewer access, #18 response protocol, #19 DO ↔ D1 consistency |
+| Spikes | #20 session transport, #21 RealtimeKit, #23 mobile feasibility |
+| Slice 1 (#16) | #25 geometry → #26 state machine (← #18) → #27 stimuli → #28 coordinator (← #19, #20, #26, #27) → #29 lifecycle + authz (← #14, #17, #28) → #30 web UI (← #25, #29) → #31 RealtimeKit credentials (← #21, #29) → #32 web media (← #30, #31) |
+| Slice 2 | #22 mobile (decomposed after #23) |
+| Later | #24 production readiness |
+
+Brief section 17 slice bullets → issues: two authorized participants #29; distinct roles #26, #29; predefined assessment #27; presenter progression #26, #28, #30; direct taps by either #25, #30; real-time sync #28, #30; server hit testing and scoring #25, #28; durable responses #19, #28; disconnect and recovery #20, #28, #30; audio/video tiles #31, #32.
