@@ -11,7 +11,8 @@
     "./errors/*": "./src/errors/*.ts",
     "./notes": "./src/notes.ts",
     "./subjects": "./src/subjects.ts",
-    "./sync": "./src/sync.ts"
+    "./sync": "./src/sync.ts",
+    "./attempts": "./src/attempts.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
