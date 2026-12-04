@@ -63,7 +63,7 @@ Not reused: the notes `SyncHub` (global, notify-then-pull). Reused as patterns: 
 Decided (2026-12-04):
 
 - **Viewer access (#17, closed)**: single-session invitation link; the viewer needs no account. The presenter is signed in. Link is hashed, expiring, revocable, and bound to the first device that redeems it. A mobile viewer opens it as a deep link; only a mobile presenter needs sign-in.
-- **Response protocol (#18, partly decided)**: answers are replaceable (latest tap wins; full tap history kept). Every target region shows a faint border (~5% grey by default, configurable per definition). The region holding the current answer turns green on both screens. Green means selected, not correct: the viewer gets region geometry and selection, never correctness or scores. Proposed defaults for the rest (no confirmation, presenter can go back, no manual scoring in slice 1) await the user in #18.
+- **Response protocol (#18, closed)**: answers are replaceable (latest tap wins; full tap history kept). Every target region shows a faint border (~5% grey by default, configurable per definition). The region holding the current answer turns green on both screens. Green means selected, not correct: the viewer gets region geometry and selection, never correctness or scores. A tap is the answer (no confirmation); retries are replacements; the presenter can go back to an earlier question and its answer stays replaceable; a question is live once shown; no manual scoring in slice 1.
 - **RealtimeKit app (#21)**: one shared app, `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`), created by `infra/realtimekit.run.ts` (stage `shared`). Main-stack stages look it up by name. Creation succeeded, so RealtimeKit is enabled on the account.
 
 Open:
