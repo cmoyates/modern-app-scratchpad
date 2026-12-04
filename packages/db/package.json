@@ -11,8 +11,8 @@
     "./stimulus-url-secret": "./src/stimulus-url-secret.resource.ts"
   },
   "scripts": {
-    "typecheck": "bun check --no-script -p tsconfig.json",
-    "test": "bun test"
+    "typecheck": "bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.test.json",
+    "test": "bun test src && vitest run"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
@@ -21,7 +21,13 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare-runtime": "catalog:",
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
+    "@effect/sql-d1": "catalog:",
     "@effect/sql-sqlite-bun": "catalog:",
-    "@types/bun": "catalog:"
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "vitest": "catalog:"
   }
 }

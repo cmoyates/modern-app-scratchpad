@@ -21,7 +21,11 @@
       "@alchemy.run/cloudflare-runtime": "2.0.0-beta.88",
       "@alchemy.run/better-auth": "2.0.0-beta.88",
       "better-auth": "1.7.29",
-      "kysely": "^0.29.9"
+      "kysely": "^0.29.9",
+      "vitest": "^5.1.2",
+      "@effect/vitest": "4.2.0",
+      "@cloudflare/vitest-plugin": "^1.10.3",
+      "@alchemy.run/sql": "2.0.0-beta.88"
     }
   },
   "scripts": {

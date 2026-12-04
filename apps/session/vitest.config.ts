@@ -1,0 +1,73 @@
+// Workers Vitest pool for the Session Worker (#53 spike). Bindings mirror what
+// `session.ts` declares for Alchemy: the `SessionRoom` namespace and the env
+// values. Compatibility and the embedded DO migrations come from Alchemy's own
+// helpers, so they stay in step with a deploy.
+import path from "node:path";
+
+import {
+  DEFAULT_COMPATIBILITY_DATE,
+  withDefaultFlags,
+} from "@alchemy.run/cloudflare-runtime/core/internal/constants";
+import {
+  ALCHEMY_DEFAULT_TABLE,
+  readMigrationRecords,
+} from "@alchemy.run/sql/Migrations";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Effect } from "effect";
+import { defineConfig } from "vitest/config";
+
+const repoRoot = path.resolve(import.meta.dirname, "../..");
+
+// Same key `captureSqlMigrations` uses: the dir as written in `session-room.ts`.
+const migrationsDir = "apps/session/migrations";
+
+const records = await Effect.runPromise(
+  readMigrationRecords(path.join(repoRoot, migrationsDir)).pipe(
+    Effect.provide(NodeServices.layer)
+  )
+);
+
+const sqlMigrations = {
+  [`alchemy:sql-migrations:${JSON.stringify([migrationsDir, ALCHEMY_DEFAULT_TABLE])}`]:
+    { _tag: "Cloudflare.SqlMigrations", records, table: ALCHEMY_DEFAULT_TABLE },
+};
+
+// `import * as Cloudflare from "@alchemy.run/cloudflare"` loads the whole
+// barrel here: Alchemy's bundler trims it (namespace rewrite + lazy barrel),
+// Vite's module runner doesn't. One deploy-time module in it locates the
+// workerd binary at load, which can't run inside workerd: stub it.
+const stubDeployOnlyModules = {
+  enforce: "pre" as const,
+  load: (id: string) =>
+    id.endsWith("cloudflare-runtime/src/core/workerd/internal/workerd.ts")
+      ? 'export const bin = ""; export const compatibilityDate = ""; export const version = "";'
+      : undefined,
+  name: "stub-deploy-only-modules",
+};
+
+export default defineConfig({
+  define: {
+    __SESSION_SQL_MIGRATIONS__: JSON.stringify(sqlMigrations),
+    "globalThis.__ALCHEMY_RUNTIME__": "true",
+  },
+  plugins: [
+    stubDeployOnlyModules,
+    cloudflareTest({
+      main: "./test/worker-entry.ts",
+      miniflare: {
+        bindings: {
+          SERVICE_VERSION: "test",
+          SESSION_CREDENTIAL_SECRET: "test-session-credential-secret",
+          STIMULUS_URL_SECRET: "test-stimulus-url-secret",
+        },
+        compatibilityDate: DEFAULT_COMPATIBILITY_DATE,
+        compatibilityFlags: withDefaultFlags(undefined, { isExternal: false }),
+        durableObjects: {
+          SessionRoom: { className: "SessionRoom", useSQLite: true },
+        },
+      },
+    }),
+  ],
+  test: { include: ["test/**/*.test.ts"] },
+});
