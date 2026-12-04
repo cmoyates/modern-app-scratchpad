@@ -5,7 +5,9 @@
     "src/index.{ts,tsx,js,jsx}",
     "src/main.{ts,tsx,js,jsx}",
     // Per-workspace oxlint configs are loaded by oxlint itself.
-    "**/oxlint.config.{ts,mts}"
+    "**/oxlint.config.{ts,mts}",
+    // Throwaway spike stacks (spike branches only).
+    "spikes/**/*.run.ts"
   ],
   "workspaces": {
     "patterns": ["apps/*", "apps/mobile/Modules/*", "packages/*"]
