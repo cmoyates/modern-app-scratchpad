@@ -7,10 +7,10 @@ description: How this repo's design system is structured (shared @repo/design-to
 
 ## Structure
 
-- Tokens: `packages/design-tokens`, shared by both apps. Raw tokens in `src/tokens.ts` (Radix `gray`, `blue`, `red` scales plus `white`, `space`, `radius`, `fontSize`, `duration`). Semantic variables in `src/variables.ts` point at them.
+- Tokens: `packages/design-tokens`, shared by both apps. Raw tokens in `src/tokens.ts` (Radix `gray`, `blue`, `red`, `green` scales plus `white`, `space`, `radius`, `fontSize`, `duration`). Semantic variables in `src/variables.ts` point at them.
 - Web primitives: `apps/web/src/design-system/components`, one file each: shadcn/ui components (style `base-nova`, on `@base-ui/react`), added with `bunx shadcn@latest add <name>` from `apps/web` (`components.json` points `aliases.ui` there). They style with Tailwind v4 utilities and `cva` variants. `apps/web/src/design-system/theme.css` maps shadcn's color names (`--color-primary`, `--color-muted-foreground`, ...) onto our variables in `@theme inline` only; never paste shadcn's `:root`/`.dark` blocks, whose names collide with ours (`--primary-foreground` is body text here, text on a filled button in shadcn). Dark mode is Tailwind's default `prefers-color-scheme` `dark:` variant, not a `.dark` class. After `add`, convert `function` components to arrow functions and make the file pass `bun run check`. Overlays (Dialog, Popover, Select) portal out of the `isolate` root in `__root.tsx`; check them in the browser, since Redact runs only there.
 - Mobile primitives: `apps/mobile/src/design-system/components`, one file each, built from Nitro UI views (`View`, `Text`, `LiquidGlassView`, gesture recognizers).
-- Composites: `src/components/<surface>` in each app (none yet; the first notes one would go in `apps/web/src/components/notes/`). Built from primitives, may hold product logic.
+- Composites: `src/components/<surface>` in each app (web: `account/`, `join/`, `assessment/`: the live session screens, `StimulusStage`, `SessionLayout`). Built from primitives, may hold product logic. A route that fills the viewport sets `staticData: { layout: "bare" }` (no nav, no page column).
 - Imports go one way: `src/routes` (web) or screens (mobile) → `src/components` → `src/design-system`. A composite moves to the primitives once a second surface needs it.
 - The two apps don't share components; they share tokens and the component API shape. A primitive that exists on both platforms keeps the same name, the same variant names and values, and `children` as its label. Event props follow each platform: `onClick` on web, `onPress` on mobile.
 
@@ -24,7 +24,7 @@ description: How this repo's design system is structured (shared @repo/design-to
   - Text: `primary-foreground` (body, titles), `secondary-foreground` (supporting text), `tertiary-foreground` (hints, placeholders, disabled).
   - Surfaces: `background` (page), `surface` (cards, panels), `surface-hover` (hovered or pressed surface, and the glass fallback on mobile).
   - Lines: `border` (dividers, card edges), `border-strong` (focus rings, emphasized edges), `input` (form control edges).
-  - Intent: `accent` + `accent-foreground` (primary call to action), `destructive` (delete, errors).
+  - Intent: `accent` + `accent-foreground` (primary call to action), `destructive` (delete, errors), `selection` (a chosen item, e.g. the region holding the current answer; green means selected, never correct).
   - Radius: `control` (buttons, inputs), `surface` (cards, popovers), `pill` (chips; web only, see Rules).
   - Size: `controlHeight` (44, the minimum tap target) for mobile buttons and inputs. Web: Touch sizing goes by input device, not width: on a touch screen (`pointer-coarse:`) controls are 44px tall (`h-8 pointer-coarse:h-control`; `h-control` = `--control-height`) and fields use 16px text (`text-sm pointer-coarse:text-control`; `--control-font-size`), since iOS Safari zooms into smaller field text. Breakpoints (`sm` 640, `md` 768, `lg` 1024px, mobile-first, `max-*` for ranges) are for layout and other size-based styling. Smaller button variants scale too (`xs` 36px, `sm` 40px on touch).
 - Web reads variables through Tailwind utilities: shadcn color names (`bg-primary`, `text-muted-foreground`, `border-input`), the 4px spacing scale (`p-4` = `--space-4`), our radii (`rounded-md` = `--radius-md`) and type (`text-sm` = `--font-size-sm`). Plain CSS (`styles.css`, in `@layer base`) uses the variables directly: `var(--space-4)`.
@@ -71,7 +71,6 @@ const theme = useTheme();
 - Not a screen without a background on mobile once it holds content; set `theme.color.background` on the screen's root `View` (the starter screens still use the system default).
 - Exceptions:
   - Image and asset dimensions (the mobile logo's `width: 176, height: 80`).
-  - The web page `max-width: 48rem` in `apps/web/src/styles.css`.
   - Radix scale values inside `packages/design-tokens`.
 
 ## Where things live

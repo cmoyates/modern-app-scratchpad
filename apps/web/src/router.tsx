@@ -10,3 +10,11 @@ export const getRouter = () =>
     routeTree,
     scrollRestoration: true,
   });
+
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    // `bare`: the route fills the viewport, with no nav or page column (the
+    // live session screens). Default: a document page.
+    layout?: "bare";
+  }
+}

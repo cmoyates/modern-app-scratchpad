@@ -32,6 +32,7 @@ export const ImageHotspotQuestionSchema = Schema.TaggedStruct("ImageHotspot", {
   adminNotes: Schema.optional(Schema.String),
   // Presenter-only. Absent = no single correct region.
   correctRegionId: Schema.optional(IdSchema),
+  // Shown to the viewer (their taps name it): never let it name the answer.
   id: IdSchema,
   // Drawing order: on overlap, the later region wins the tap.
   regions: Schema.Array(HotspotRegionSchema),
@@ -423,10 +424,13 @@ export const presenterView = (state: AssessmentState) => {
 // Built from an allow-list, never by deleting fields from the presenter view:
 // no correct region, no admin notes, no region ids (an id could name the
 // answer), no taps or points. Regions are in drawing order; the selection is
-// an index into them.
+// an index into them. The question id is there so the viewer's taps can name
+// the question they were on; it's shown to the viewer, so it must never name
+// the answer.
 export const ViewerViewSchema = Schema.Struct({
   ...progressFields,
   question: Schema.TaggedStruct("ImageHotspot", {
+    id: IdSchema,
     regions: Schema.Array(NormalizedRectSchema),
     stimulus: Schema.Struct({ assetId: IdSchema }),
   }),
@@ -458,6 +462,7 @@ export const viewerView = (state: AssessmentState) => {
   const view: ViewerView = {
     question: {
       _tag: "ImageHotspot",
+      id: question.id,
       regions: question.regions.map((region) => region.rect),
       stimulus: { assetId: question.stimulus.assetId },
     },

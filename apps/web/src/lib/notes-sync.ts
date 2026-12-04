@@ -9,13 +9,11 @@ import {
   Cause,
   Clock,
   Context,
-  Duration,
   Effect,
   Exit,
   Latch,
   Option,
   Queue,
-  Random,
   Schedule,
   Schema,
   Stream,
@@ -23,6 +21,7 @@ import {
 
 import { getChangesSince, getNotesSnapshot } from "./notes-rpc-client";
 import { NotesSyncRequestError } from "./notes-sync-request-error";
+import { backoff, makeBackoffSleep } from "./reconnect-backoff";
 
 // Only the callbacks the run uses, so tests can supply just these.
 export type NotesSyncParams = Pick<
@@ -125,34 +124,11 @@ const liveNotesSyncBackend = NotesSyncBackend.of({
   snapshot: request((signal) => getNotesSnapshot(signal)),
 });
 
-const baseRetryDelay = Duration.millis(500);
-const maxRetryDelayMs = 30_000;
-
 // A socket open this long counts as stable and resets the reconnect backoff.
 const stableConnectionMs = 5000;
 
 // Before ready, a failing snapshot is tried this many times in total.
 const maxSnapshotAttempts = 4;
-
-// Exponential backoff, capped, with 50–100% jitter so reconnecting tabs
-// spread out. The first delay is at most `baseRetryDelay`.
-const backoff = Schedule.exponential(baseRetryDelay).pipe(
-  Schedule.modifyDelay(({ duration }) =>
-    Random.next.pipe(
-      Effect.map((random) =>
-        Duration.millis(
-          Math.min(Duration.toMillis(duration), maxRetryDelayMs) *
-            (0.5 + random / 2)
-        )
-      )
-    )
-  )
-);
-
-// Sleeps the next backoff delay; a fresh one starts over.
-const makeBackoffSleep = Effect.map(Schedule.toStepWithSleep(backoff), (step) =>
-  step(undefined).pipe(Effect.catchCause(() => Effect.void))
-);
 
 const decodeNotification = Schema.decodeUnknownOption(
   Schema.fromJsonString(SyncNotificationSchema)

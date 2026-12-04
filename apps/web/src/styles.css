@@ -15,9 +15,6 @@
   }
 
   body {
-    max-width: 48rem;
-    margin: 0 auto;
-    padding: var(--space-6);
     /* Base UI: iOS 26+ Safari backdrops are absolute and must cover the
        whole scrolled page. */
     position: relative;

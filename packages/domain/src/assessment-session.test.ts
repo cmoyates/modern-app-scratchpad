@@ -397,6 +397,7 @@ describe("viewer projection", () => {
     const { state } = run([[tapCommand("q1", right), "viewer"]]);
     const view = viewerView(state);
 
+    expect(view.question.id).toBe("q1");
     expect(view.question.regions).toHaveLength(2);
     expect(view.selectedRegionIndex).toBe(1);
   });

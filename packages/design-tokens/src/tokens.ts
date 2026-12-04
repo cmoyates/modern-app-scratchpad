@@ -1,4 +1,13 @@
-import { blue, blueDark, gray, grayDark, red, redDark } from "@radix-ui/colors";
+import {
+  blue,
+  blueDark,
+  gray,
+  grayDark,
+  green,
+  greenDark,
+  red,
+  redDark,
+} from "@radix-ui/colors";
 
 // Raw tokens: values only, no meaning. Components use the variables in
 // `variables.ts`, never these directly.
@@ -7,8 +16,8 @@ import { blue, blueDark, gray, grayDark, red, redDark } from "@radix-ui/colors";
 const white = { white: "#ffffff" };
 
 export const colorScales = {
-  dark: { ...grayDark, ...blueDark, ...redDark, ...white },
-  light: { ...gray, ...blue, ...red, ...white },
+  dark: { ...grayDark, ...blueDark, ...redDark, ...greenDark, ...white },
+  light: { ...gray, ...blue, ...red, ...green, ...white },
 };
 
 export type ColorToken = keyof typeof colorScales.light;

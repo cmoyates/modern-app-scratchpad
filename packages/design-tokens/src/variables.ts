@@ -12,6 +12,9 @@ export const colorVariables = {
   input: "gray8",
   "primary-foreground": "gray12",
   "secondary-foreground": "gray11",
+  // A chosen item, not a judgement: the region holding the current answer
+  // (green = selected, never "correct").
+  selection: "green9",
   surface: "gray2",
   "surface-hover": "gray3",
   "tertiary-foreground": "gray9",
