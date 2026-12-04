@@ -1,7 +1,6 @@
-// Spike (#21): serves the test page, hands out ICE servers, and forwards
-// `/signal/<room>` upgrades to a SignalRoom. STUN only: no TURN key is created
-// until it's known that TURN doesn't need a card on the account.
-// Throwaway: never merged to `main`.
+// Spike (#21): serves the test page, mints short-lived Cloudflare TURN
+// credentials (STUN + TURN ICE servers), and forwards `/signal/<room>`
+// upgrades to a SignalRoom. Throwaway: never merged to `main`.
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
@@ -10,18 +9,47 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { page } from "./page";
 import { SignalRoom } from "./signal-room";
 
+const iceTtlSeconds = 3600;
 const roomPattern = /^\/signal\/(?<room>[\w-]{1,64})$/u;
-
-// Cloudflare STUN: free and unlimited.
-const iceServers = JSON.stringify({
-  iceServers: [{ urls: ["stun:stun.cloudflare.com:3478"] }],
-});
 
 export default class SignalWorker extends Cloudflare.Worker<SignalWorker>()(
   "WebrtcSpike",
-  { main: import.meta.url },
+  Effect.gen(function* makeSignalWorkerProps() {
+    const turnKey = yield* Cloudflare.Calls.TurnKey("SpikeTurnKey", {});
+
+    return {
+      env: { TURN_KEY: turnKey.key, TURN_KEY_ID: turnKey.keyId },
+      main: import.meta.url,
+    };
+  }),
   Effect.gen(function* makeSignalWorker() {
     const rooms = yield* SignalRoom;
+
+    // Read at request time: init-phase `Config` resolves at plan time, before
+    // the TURN key exists.
+    const mintIceServers = Effect.tryPromise(async () => {
+      // Dynamic: Bun loads this module at plan time, where the Workers
+      // runtime module doesn't exist.
+      const workers: { env: unknown } = await import("cloudflare:workers");
+
+      // SAFETY: spike; TURN_KEY and TURN_KEY_ID are bound as strings above.
+      const bindings = workers.env as Record<string, string>;
+      const turnKeyId = bindings.TURN_KEY_ID;
+
+      const response = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${turnKeyId}/credentials/generate-ice-servers`,
+        {
+          body: JSON.stringify({ ttl: iceTtlSeconds }),
+          headers: {
+            Authorization: `Bearer ${bindings.TURN_KEY}`,
+            "Content-Type": "application/json",
+          },
+          method: "POST",
+        }
+      );
+
+      return { body: await response.text(), status: response.status };
+    });
 
     return {
       fetch: Effect.gen(function* handleRequest() {
@@ -33,8 +61,11 @@ export default class SignalWorker extends Cloudflare.Worker<SignalWorker>()(
         }
 
         if (path === "/ice") {
-          return HttpServerResponse.text(iceServers, {
+          const minted = yield* mintIceServers;
+
+          return HttpServerResponse.text(minted.body, {
             contentType: "application/json",
+            status: minted.status,
           });
         }
 
