@@ -11,6 +11,7 @@ import {
 } from "@repo/domain/attempts";
 import { AssessmentNotFoundError } from "@repo/domain/errors/assessment-not-found-error";
 import { AttemptNotFoundError } from "@repo/domain/errors/attempt-not-found-error";
+import { AttemptNotLiveError } from "@repo/domain/errors/attempt-not-live-error";
 import { AttemptTransitionRejectedError } from "@repo/domain/errors/attempt-transition-rejected-error";
 import { AttemptsUnavailableError } from "@repo/domain/errors/attempts-unavailable-error";
 import { SubjectArchivedError } from "@repo/domain/errors/subject-archived-error";
@@ -20,7 +21,10 @@ import { Rpc, RpcGroup } from "effect/rpc";
 
 import { AssessorAuth } from "./assessor-auth";
 import { AssessmentWithStimuliSchema } from "./library-rpc";
-import { StartSessionResponseSchema } from "./session-control";
+import {
+  InviteViewerResponseSchema,
+  StartSessionResponseSchema,
+} from "./session-control";
 
 // A live attempt's session: open it at `/api/session/<sessionId>` with a
 // credential (`session-socket.ts`).
@@ -75,7 +79,7 @@ export class AttemptsRpc extends RpcGroup.make(
     success: AssessmentWithStimuliSchema,
   }),
   // Takes a created attempt live in a new session, or re-enters the session
-  // of a live one, and returns the participants' credentials (#28). An ended
+  // of a live one, and returns the presenter's credential (#28). An ended
   // attempt is refused.
   Rpc.make("startAttemptSession", {
     error: Schema.Union([
@@ -85,5 +89,18 @@ export class AttemptsRpc extends RpcGroup.make(
     ]),
     payload: AttemptIdInputSchema,
     success: AttemptSessionSchema,
+  }),
+  // A single-use invitation for the viewer seat of a live attempt's session
+  // (#39), for the join link `/join#<invitation>`. Calling it again is "issue
+  // a new link": the previous link stops working and the browser it bound
+  // is disconnected.
+  Rpc.make("inviteAttemptViewer", {
+    error: Schema.Union([
+      AttemptNotFoundError,
+      AttemptNotLiveError,
+      AttemptsUnavailableError,
+    ]),
+    payload: AttemptIdInputSchema,
+    success: InviteViewerResponseSchema,
   })
 ).middleware(AssessorAuth) {}

@@ -3,13 +3,16 @@
 // tampering, another asset's signature, and what the wide event records.
 import { describe, expect, test } from "bun:test";
 
+import {
+  StimulusUrls,
+  stimulusUrlTtlSeconds,
+} from "@repo/contracts/stimulus-urls";
 import { Effect, Layer, Logger, Option, Redacted } from "effect";
 import { TestClock } from "effect/testing";
 
 import { stimulusResponse } from "./stimulus-delivery";
 import { StimulusStore } from "./stimulus-store";
 import { StimulusStoreError } from "./stimulus-store-error";
-import { StimulusUrls, stimulusUrlTtlSeconds } from "./stimulus-urls";
 
 const origin = "https://web.test";
 const stored = "a".repeat(64);

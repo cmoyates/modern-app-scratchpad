@@ -89,6 +89,12 @@ export class SessionEngine extends Context.Service<
     readonly initialize: (
       input: SessionIdentity & { readonly definition: AssessmentDefinition }
     ) => Effect.Effect<void, SessionAttemptMismatchError>;
+    // The stimulus images this session's assessment shows: the only ones its
+    // participants may get URLs for.
+    readonly stimulusAssetIds: Effect.Effect<
+      ReadonlySet<string>,
+      SessionNotInitializedError
+    >;
     // Which session this is, as pinned by `initialize`.
     readonly identity: Effect.Effect<
       SessionIdentity,
@@ -103,10 +109,6 @@ export class SessionEngine extends Context.Service<
       actor: ActorRole,
       command: AssessmentCommand
     ) => Effect.Effect<SessionCommandOutcome, SessionNotInitializedError>;
-    readonly generation: (role: SessionRole) => Effect.Effect<number>;
-    // Bumps the role's generation, so its current credential stops working;
-    // returns the new one.
-    readonly revoke: (role: SessionRole) => Effect.Effect<number>;
   }
 >()("@repo/session/SessionEngine") {
   static readonly layer = Layer.effect(
@@ -219,33 +221,22 @@ export class SessionEngine extends Context.Service<
         });
       });
 
-      const generation = (role: SessionRole) =>
-        Effect.sync(() => {
-          const [row] = sql.exec(
-            "SELECT generation FROM credential_generations WHERE role = ?",
-            role
-          );
-
-          return Number(row?.generation ?? 0);
-        });
-
-      const revoke = (role: SessionRole) =>
-        Effect.sync(() => {
-          sql.exec(
-            `INSERT INTO credential_generations (role, generation) VALUES (?, 1)
-             ON CONFLICT (role) DO UPDATE SET generation = generation + 1`,
-            role
-          );
-        }).pipe(Effect.andThen(generation(role)));
-
       return SessionEngine.of({
         identity: requireLoaded.pipe(
           Effect.map(({ attemptId, sessionId }) => ({ attemptId, sessionId }))
         ),
-        generation,
         handle,
         initialize,
-        revoke,
+        stimulusAssetIds: requireLoaded.pipe(
+          Effect.map(
+            ({ state }) =>
+              new Set(
+                state.definition.questions.map(
+                  (question) => question.stimulus.assetId
+                )
+              )
+          )
+        ),
         view: (role) =>
           requireLoaded.pipe(
             Effect.map((session) => viewFor(session.state, role))

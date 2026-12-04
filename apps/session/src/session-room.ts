@@ -1,15 +1,20 @@
 // One live session (#28): a Durable Object holding the participants'
-// hibernatable WebSockets in front of `SessionEngine`. Transport decided by the
+// hibernatable WebSockets in front of `SessionEngine`, and the seats they hold
+// (`SessionSeats`: credential generations, the viewer's invitation, #39). Transport decided by the
 // #20 spike: sockets are accepted with a role tag, identity rides in a Schema
 // attachment (so it survives hibernation), each message is decoded with
 // Schema, and views are pushed per role by tag. Pings are answered by the
 // runtime, so an idle session sleeps.
 //
 // Telemetry is Workers Logs only (see `session.ts`): ids, tags, counts and
-// outcomes, never points, regions, signaling payloads or credentials.
+// outcomes, never points, regions, signaling payloads, credentials,
+// invitations or stimulus URLs.
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import type * as cf from "@cloudflare/workers-types";
-import type { StartSessionRequest } from "@repo/contracts/session-control";
+import type {
+  RedeemRefusal,
+  StartSessionRequest,
+} from "@repo/contracts/session-control";
 import {
   SessionClientMessageJson,
   SessionRoleSchema,
@@ -23,6 +28,7 @@ import type {
   SessionRole,
   SessionServerMessage,
 } from "@repo/contracts/session-socket";
+import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import type { AssessmentCommand } from "@repo/domain/assessment-session";
 import {
   annotateWideEvent,
@@ -34,9 +40,15 @@ import * as HttpBody from "effect/http/HttpBody";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { SessionCredentials, nowInSeconds } from "./session-credentials";
+import {
+  SessionCredentials,
+  invitationHash,
+  nowInSeconds,
+  offeredCredential,
+} from "./session-credentials";
 import type { SessionClaims } from "./session-credentials";
 import { SessionEngine } from "./session-engine";
+import { SessionSeats } from "./session-seats";
 import { SessionSql } from "./session-sql";
 
 // What a socket is, kept with it through hibernation. Only seated sockets
@@ -76,17 +88,6 @@ const workerd = globalThis as unknown as {
 const reservedCloseCodes = new Set([1005, 1006, 1015]);
 const normalClosure = 1000;
 
-// The offered subprotocols: `session.v1` and the credential.
-const offeredCredential = (header: string | undefined) => {
-  const offered = (header ?? "").split(",").map((value) => value.trim());
-
-  return offered.includes(sessionSubprotocol)
-    ? Option.fromNullishOr(
-        offered.find((value) => value !== sessionSubprotocol)
-      )
-    : Option.none();
-};
-
 // The protocol is text frames; a binary frame is decoded and then fails the
 // message Schema like any other bad input.
 const textOf = (raw: string | ArrayBuffer) =>
@@ -103,6 +104,28 @@ const send = (socket: Cloudflare.WebSocket, message: SessionServerMessage) =>
 const refuseUpgrade = (reason: string, status: number) =>
   annotateWideEvent({ "session.refusal": reason }).pipe(
     Effect.as(HttpServerResponse.text("Forbidden", { status }))
+  );
+
+type InviteOutcome =
+  | {
+      readonly _tag: "Invited";
+      readonly expiresAt: number;
+      readonly invitation: string;
+    }
+  | { readonly _tag: "SessionEnded" };
+
+type RedeemResult =
+  | {
+      readonly _tag: "Redeemed";
+      readonly credential: string;
+      readonly expiresAt: number;
+      readonly sessionId: string;
+    }
+  | { readonly _tag: "Refused"; readonly refusal: RedeemRefusal };
+
+const refusedRedeem = (refusal: RedeemRefusal) =>
+  annotateWideEvent({ "session.refusal": refusal }).pipe(
+    Effect.as({ _tag: "Refused", refusal } satisfies RedeemResult)
   );
 
 type SeatCheck =
@@ -129,6 +152,10 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
         Effect.orDie
       );
 
+      const stimulusUrlSecret = yield* Config.Redacted(
+        "STIMULUS_URL_SECRET"
+      ).pipe(Effect.orDie);
+
       // The engine needs synchronous SQL (see `SessionSql`): the native API.
       const sql = Layer.succeed(
         SessionSql,
@@ -140,12 +167,16 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
       );
 
       const services = Layer.mergeAll(
-        SessionEngine.layer.pipe(Layer.provide(sql)),
-        SessionCredentials.layer(secret)
-      );
+        SessionEngine.layer,
+        SessionSeats.layer,
+        SessionCredentials.layer(secret),
+        StimulusUrls.layer(stimulusUrlSecret)
+      ).pipe(Layer.provide(sql));
 
       return yield* Effect.gen(function* makeHandlers() {
         const engine = yield* SessionEngine;
+        const seats = yield* SessionSeats;
+        const stimulusUrls = yield* StimulusUrls;
         // Messages this activation has handled: 0 marks the first after a
         // wake (hibernation or eviction), the costly one to watch in
         // `wrangler tail`.
@@ -165,6 +196,23 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           }
 
           yield* annotateWideEvent({ "session.pushed_sockets": sockets });
+        });
+
+        // Closes every socket of a role (a revoked or ended seat). Their next
+        // connect is refused by the same checks.
+        const closeSeats = Effect.fnUntraced(function* closeSeats(
+          role: SessionRole,
+          closeCode: number
+        ) {
+          const sockets = yield* state.getWebSockets(roleTag(role));
+
+          for (const socket of sockets) {
+            yield* socket.close(closeCode, "seat").pipe(Effect.ignore);
+          }
+
+          yield* annotateWideEvent({
+            "session.closed_sockets": sockets.length,
+          });
         });
 
         // Ids on the current wide event, from what `start` pinned. Nothing
@@ -193,7 +241,11 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
             return "expired" as const;
           }
 
-          if (claims.gen !== (yield* engine.generation(claims.role))) {
+          if (claims.role === "viewer" && (yield* seats.guestAccessEnded)) {
+            return "session_ended" as const;
+          }
+
+          if (claims.gen !== (yield* seats.generation(claims.role))) {
             return "revoked" as const;
           }
 
@@ -286,7 +338,14 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
             } satisfies SeatCheck;
           }
 
-          if (seat.gen !== (yield* engine.generation(seat.role))) {
+          if (seat.role === "viewer" && (yield* seats.guestAccessEnded)) {
+            return {
+              _tag: "Refused",
+              closeCode: sessionCloseCodes.sessionEnded,
+            } satisfies SeatCheck;
+          }
+
+          if (seat.gen !== (yield* seats.generation(seat.role))) {
             return {
               _tag: "Refused",
               closeCode: sessionCloseCodes.credentialRevoked,
@@ -326,8 +385,19 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
             revision: outcome.revision,
           });
 
-          if (outcome.changed) {
-            yield* pushViews();
+          if (!outcome.changed) {
+            return;
+          }
+
+          yield* pushViews();
+
+          // The command ended the session: the guest is out for good. The
+          // presenter stays, to see the outcome (finalization, #40).
+          const { status } = (yield* engine.view("presenter")).view;
+
+          if (status !== "active" && (yield* seats.endGuestAccess)) {
+            yield* annotateWideEvent({ "session.guest_access_ended": true });
+            yield* closeSeats("viewer", sessionCloseCodes.sessionEnded);
           }
         });
 
@@ -342,6 +412,32 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           }
 
           yield* annotateWideEvent({ "session.signal_peers": peers.length });
+        });
+
+        // A stimulus URL, only for an image of this session's assessment.
+        const sendStimulus = Effect.fnUntraced(function* sendStimulus(
+          socket: Cloudflare.WebSocket,
+          assetId: string
+        ) {
+          const allowed = (yield* engine.stimulusAssetIds).has(assetId);
+
+          yield* annotateWideEvent({
+            "stimulus.allowed": allowed,
+            "stimulus.asset_id": allowed ? assetId : undefined,
+          });
+
+          if (!allowed) {
+            return yield* send(socket, { _tag: "BadMessage" });
+          }
+
+          const { expiresAt, url } = yield* stimulusUrls.issue(assetId);
+
+          return yield* send(socket, {
+            _tag: "Stimulus",
+            assetId,
+            expiresAt,
+            url,
+          });
         });
 
         const onMessage = Effect.fnUntraced(function* onMessage(
@@ -394,6 +490,10 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
             return yield* relaySignal(role, decoded.payload);
           }
 
+          if (decoded._tag === "StimulusRequest") {
+            return yield* sendStimulus(socket, decoded.assetId);
+          }
+
           return yield* runCommand(socket, role, decoded.command);
         });
 
@@ -402,23 +502,15 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           Effect.gen(function* startSession() {
             yield* engine.initialize({ ...input, sessionId });
 
-            const [presenter, viewer] = yield* Effect.all([
-              credentials.issue({
-                gen: yield* engine.generation("presenter"),
-                role: "presenter",
-                sessionId,
-              }),
-              credentials.issue({
-                gen: yield* engine.generation("viewer"),
-                role: "viewer",
-                sessionId,
-              }),
-            ]);
+            const presenter = yield* credentials.issue({
+              gen: yield* seats.generation("presenter"),
+              role: "presenter",
+              sessionId,
+            });
 
             return {
               expiresAt: presenter.expiresAt,
               presenterCredential: presenter.credential,
-              viewerCredential: viewer.credential,
             };
           }).pipe(
             withWideEvent("session.start", {
@@ -431,8 +523,90 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
             withWorkerEnvironment
           );
 
+        // A new viewer invitation, replacing the last one and revoking the
+        // seat it bound (that browser's socket is closed). The Website checked
+        // the assessor owns the attempt.
+        const invite = () =>
+          Effect.gen(function* inviteViewer() {
+            const { sessionId } = yield* engine.identity;
+            yield* annotateIdentity;
+            const issued = yield* credentials.issueInvitation(sessionId);
+
+            const generation = yield* seats.invite({
+              expiresAt: issued.expiresAt,
+              hash: yield* invitationHash(issued.invitation),
+            });
+
+            if (Option.isNone(generation)) {
+              yield* annotateWideEvent({ "session.refusal": "session_ended" });
+
+              return { _tag: "SessionEnded" } satisfies InviteOutcome;
+            }
+
+            yield* annotateWideEvent({
+              "session.viewer_generation": generation.value,
+            });
+            yield* closeSeats("viewer", sessionCloseCodes.credentialRevoked);
+
+            return {
+              _tag: "Invited",
+              expiresAt: issued.expiresAt,
+              invitation: issued.invitation,
+            } satisfies InviteOutcome;
+          }).pipe(
+            withWideEvent("session.invite", {
+              expectedErrors: ["SessionNotInitializedError"],
+            }),
+            withWorkerEnvironment
+          );
+
+        // Exchanges the invitation (already signature-checked by the Worker)
+        // for the viewer's credential, once.
+        const redeem = (invitation: string) =>
+          Effect.gen(function* redeemInvitation() {
+            const identity = yield* Effect.option(engine.identity);
+            const claims = yield* credentials.verifyInvitation(invitation);
+
+            if (
+              Option.isNone(identity) ||
+              Option.isNone(claims) ||
+              claims.value.sessionId !== identity.value.sessionId
+            ) {
+              return yield* refusedRedeem("invalid");
+            }
+
+            yield* annotateIdentity;
+
+            const outcome = yield* seats.redeem(
+              yield* invitationHash(invitation)
+            );
+
+            if (outcome._tag === "Refused") {
+              return yield* refusedRedeem(outcome.refusal);
+            }
+
+            const viewer = yield* credentials.issue({
+              gen: outcome.generation,
+              role: "viewer",
+              sessionId: identity.value.sessionId,
+            });
+
+            yield* annotateWideEvent({
+              "session.viewer_generation": outcome.generation,
+            });
+
+            return {
+              _tag: "Redeemed",
+              credential: viewer.credential,
+              expiresAt: viewer.expiresAt,
+              sessionId: identity.value.sessionId,
+            } satisfies RedeemResult;
+          }).pipe(withWideEvent("session.redeem"), withWorkerEnvironment);
+
         return {
           fetch: connect,
+          invite,
+          redeem,
           start,
           webSocketClose: Effect.fn("SessionRoom.webSocketClose")(
             function* webSocketClose(

@@ -3,6 +3,7 @@
 // first). Served as part of the assessor endpoint (`assessor-rpc.server.ts`).
 // Ids and counts only on the wide event: never a URL, a title or a question.
 import { LibraryRpc } from "@repo/contracts/library-rpc";
+import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import { AssessmentLibraryRepo } from "@repo/db";
 import type { AssessmentLibraryRepoError } from "@repo/db";
 import { AssessmentLibraryUnavailableError } from "@repo/domain/errors/assessment-library-unavailable-error";
@@ -10,7 +11,6 @@ import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Cause, Effect, ErrorReporter } from "effect";
 
 import { withStimulusUrls } from "./assessment-stimuli.server";
-import { StimulusUrls } from "./stimulus-urls";
 
 // The cause goes on the call's wide event and to error tracking, and is never
 // sent: clients only learn to retry.

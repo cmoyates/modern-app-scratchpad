@@ -12,6 +12,7 @@
     "./notes-rpc": "./src/notes-rpc.ts",
     "./session-control": "./src/session-control.ts",
     "./session-socket": "./src/session-socket.ts",
+    "./stimulus-urls": "./src/stimulus-urls.ts",
     "./subjects-rpc": "./src/subjects-rpc.ts"
   },
   "scripts": {

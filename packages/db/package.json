@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./resources": "./src/database.resource.ts",
     "./testing": "./src/testing.ts",
-    "./stimuli-resources": "./src/stimuli.resource.ts"
+    "./stimuli-resources": "./src/stimuli.resource.ts",
+    "./stimulus-url-secret": "./src/stimulus-url-secret.resource.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

@@ -64,6 +64,7 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@repo/contracts": "workspace:*",
+        "@repo/db": "workspace:*",
         "@repo/domain": "workspace:*",
         "@repo/observability": "workspace:*",
         "alchemy": "catalog:",

@@ -1,11 +1,10 @@
+import type { StimulusUrls } from "@repo/contracts/stimulus-urls";
 // A library assessment plus a signed URL per stimulus, for a caller whose
 // access is already checked (any assessor for the library; the attempt's
 // owner for an attempt). Counts the URLs on the wide event, never logs one.
 import type { LibraryAssessment } from "@repo/domain/assessment-library";
 import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Effect } from "effect";
-
-import type { StimulusUrls } from "./stimulus-urls";
 
 export const withStimulusUrls = (
   stimulusUrls: StimulusUrls["Service"],
