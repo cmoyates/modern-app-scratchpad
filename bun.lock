@@ -158,6 +158,9 @@
       "dependencies": {
         "effect": "catalog:",
       },
+      "devDependencies": {
+        "@types/bun": "catalog:",
+      },
     },
     "packages/observability": {
       "name": "@repo/observability",
