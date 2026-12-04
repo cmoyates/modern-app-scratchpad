@@ -462,7 +462,10 @@ describe("AttemptsRpc handler", () => {
     });
     expect(reported).toEqual([]);
     expect(logged.at(-1)).toMatchObject({
-      annotations: { "error.type": "AttemptTransitionRejectedError" },
+      annotations: {
+        "attempt.id": attempt.id,
+        "error.type": "AttemptTransitionRejectedError",
+      },
       level: "INFO",
     });
   });

@@ -41,10 +41,6 @@ const allowedTransitions: Readonly<
 export const canTransition = (from: AttemptStatus, to: AttemptStatus) =>
   allowedTransitions[from].includes(to);
 
-// The statuses `to` may be reached from.
-export const transitionSources = (to: AttemptStatus) =>
-  AttemptStatusSchema.literals.filter((from) => canTransition(from, to));
-
 export const AttemptEndingSchema = Schema.Literals([
   "completed",
   "incomplete",

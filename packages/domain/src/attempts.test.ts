@@ -1,10 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import {
-  AttemptStatusSchema,
-  canTransition,
-  transitionSources,
-} from "./attempts";
+import { AttemptStatusSchema, canTransition } from "./attempts";
 
 const statuses = AttemptStatusSchema.literals;
 const finalStatuses = ["completed", "incomplete", "discarded"] as const;
@@ -36,12 +32,5 @@ describe("attempt status transitions", () => {
     expect(statuses.some((status) => canTransition(status, status))).toBe(
       false
     );
-  });
-
-  test("sources of each target", () => {
-    expect(transitionSources("live")).toEqual(["created"]);
-    expect(transitionSources("discarded")).toEqual(["created", "live"]);
-    expect(transitionSources("completed")).toEqual(["live"]);
-    expect(transitionSources("created")).toEqual([]);
   });
 });

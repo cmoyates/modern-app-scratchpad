@@ -4,7 +4,7 @@ export { AssessmentLibraryRepoError } from "./assessment-library-repo-error";
 
 export { AttemptsRepo } from "./attempts-repo";
 
-export { AttemptsRepoError } from "./attempts-repo-error";
+export { AttemptsRepoError, toAttemptsRepoError } from "./attempts-repo-error";
 
 export { NotesRepo } from "./notes-repo";
 

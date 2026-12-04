@@ -1,4 +1,4 @@
-import { AttemptSchema, transitionSources } from "@repo/domain/attempts";
+import { AttemptSchema, canTransition } from "@repo/domain/attempts";
 import type {
   Attempt,
   AttemptEnding,
@@ -195,6 +195,9 @@ export class AttemptsRepo extends Context.Service<
       const transition = Effect.fnUntraced(function* transition(
         ownerId: string,
         id: string,
+        // Statuses the move is allowed from, checked in the UPDATE itself so
+        // a concurrent move can't slip between a read and the write.
+        from: readonly AttemptStatus[],
         to: AttemptStatus,
         sessionId: string | null
       ) {
@@ -203,7 +206,8 @@ export class AttemptsRepo extends Context.Service<
           id,
           ownerId,
           sessionId,
-          sources: transitionSources(to),
+          // Never wider than the domain table allows.
+          sources: from.filter((status) => canTransition(status, to)),
           started: to === "live",
           to,
         }).pipe(Effect.mapError(toAttemptsRepoError));
@@ -259,48 +263,23 @@ export class AttemptsRepo extends Context.Service<
         );
       });
 
-      const cancel = Effect.fn("AttemptsRepo.cancel")(function* cancel(
-        ownerId: string,
-        id: string
-      ) {
-        const current = yield* get(ownerId, id);
-
-        // Discarding a live attempt is the session's call (#40), not a
-        // cancel from the list.
-        if (current.status !== "created") {
-          return yield* new AttemptTransitionRejectedError({
-            id,
-            status: current.status,
-            to: "discarded",
-          });
-        }
-
-        return yield* transition(ownerId, id, "discarded", null);
-      });
+      // Discarding a live attempt is the session's call (#40), not a cancel
+      // from the list.
+      const cancel = Effect.fn("AttemptsRepo.cancel")(
+        (ownerId: string, id: string) =>
+          transition(ownerId, id, ["created"], "discarded", null)
+      );
 
       const start = Effect.fn("AttemptsRepo.start")(
         (ownerId: string, id: string, sessionId: string) =>
-          transition(ownerId, id, "live", sessionId)
+          transition(ownerId, id, ["created"], "live", sessionId)
       );
 
-      const finish = Effect.fn("AttemptsRepo.finish")(function* finish(
-        ownerId: string,
-        id: string,
-        ending: AttemptEnding
-      ) {
-        const current = yield* get(ownerId, id);
-
-        // Ending is for a running attempt; `cancel` handles one not started.
-        if (current.status !== "live") {
-          return yield* new AttemptTransitionRejectedError({
-            id,
-            status: current.status,
-            to: ending,
-          });
-        }
-
-        return yield* transition(ownerId, id, ending, null);
-      });
+      // Ending is for a running attempt; `cancel` handles one not started.
+      const finish = Effect.fn("AttemptsRepo.finish")(
+        (ownerId: string, id: string, ending: AttemptEnding) =>
+          transition(ownerId, id, ["live"], ending, null)
+      );
 
       return AttemptsRepo.of({ cancel, create, finish, get, list, start });
     })

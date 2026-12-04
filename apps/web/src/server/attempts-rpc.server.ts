@@ -4,7 +4,11 @@
 // only on the wide event.
 import { AttemptsRpc } from "@repo/contracts/attempts-rpc";
 import { CurrentUser } from "@repo/contracts/current-user";
-import { AssessmentLibraryRepo, AttemptsRepo } from "@repo/db";
+import {
+  AssessmentLibraryRepo,
+  AttemptsRepo,
+  toAttemptsRepoError,
+} from "@repo/db";
 import type { Attempt } from "@repo/domain/attempts";
 import { AttemptsUnavailableError } from "@repo/domain/errors/attempts-unavailable-error";
 import { annotateWideEvent } from "@repo/observability/wide-event";
@@ -13,8 +17,7 @@ import { Cause, Effect, ErrorReporter } from "effect";
 import { withStimulusUrls } from "./assessment-stimuli.server";
 import { StimulusUrls } from "./stimulus-urls";
 
-// A store failure (or a pinned version that no longer loads, which the
-// foreign key rules out): the cause goes on the wide event and to error
+// A store failure: the cause goes on the wide event and to error
 // tracking, and is never sent. Clients only learn to retry.
 const toUnavailable = (error: Error & { readonly cause?: unknown }) =>
   Effect.gen(function* reportStoreFailure() {
@@ -48,6 +51,10 @@ const asOwner = <A, E, R>(work: (ownerId: string) => Effect.Effect<A, E, R>) =>
     return yield* work(user.id);
   });
 
+// Annotated from the payload first, so failed calls carry the id too.
+const annotateAttemptId = (id: string) =>
+  annotateWideEvent({ "attempt.id": id });
+
 export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
   Effect.gen(function* makeAttemptsRpcHandlers() {
     const attempts = yield* AttemptsRepo;
@@ -56,23 +63,31 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
 
     return AttemptsRpc.of({
       cancelAttempt: ({ id }) =>
-        asOwner((ownerId) => attempts.cancel(ownerId, id)).pipe(
+        annotateAttemptId(id).pipe(
+          Effect.andThen(asOwner((ownerId) => attempts.cancel(ownerId, id))),
           Effect.tap(annotateAttempt),
           Effect.catchTag("AttemptsRepoError", toUnavailable)
         ),
       createAttempt: (input) =>
-        asOwner((ownerId) => attempts.create(ownerId, input)).pipe(
+        annotateWideEvent({
+          "assessment.definition_id": input.definitionId,
+          "assessment.version": input.definitionVersion,
+          "subject.id": input.subjectId,
+        }).pipe(
+          Effect.andThen(asOwner((ownerId) => attempts.create(ownerId, input))),
           Effect.tap(annotateAttempt),
           Effect.catchTag("AttemptsRepoError", toUnavailable)
         ),
       getAttempt: ({ id }) =>
-        asOwner((ownerId) => attempts.get(ownerId, id)).pipe(
+        annotateAttemptId(id).pipe(
+          Effect.andThen(asOwner((ownerId) => attempts.get(ownerId, id))),
           Effect.tap(annotateAttempt),
           Effect.catchTag("AttemptsRepoError", toUnavailable)
         ),
       // Only the attempt's owner gets URLs for the version it pinned.
       getAttemptAssessment: ({ id }) =>
-        asOwner((ownerId) => attempts.get(ownerId, id)).pipe(
+        annotateAttemptId(id).pipe(
+          Effect.andThen(asOwner((ownerId) => attempts.get(ownerId, id))),
           Effect.tap(annotateAttempt),
           Effect.flatMap((attempt) =>
             library.get({
@@ -85,17 +100,20 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
           ),
           Effect.catchTags({
             AssessmentLibraryRepoError: toUnavailable,
-            AssessmentNotFoundError: toUnavailable,
+            // The foreign key rules this out. If it happens it's a fault, so
+            // wrap it: the bare error is marked ignored and wouldn't report.
+            AssessmentNotFoundError: (error) =>
+              toUnavailable(toAttemptsRepoError(error)),
             AttemptsRepoError: toUnavailable,
           })
         ),
       listAttempts: ({ subjectId }) =>
-        asOwner((ownerId) => attempts.list(ownerId, subjectId)).pipe(
+        annotateWideEvent({ "subject.id": subjectId }).pipe(
+          Effect.andThen(
+            asOwner((ownerId) => attempts.list(ownerId, subjectId))
+          ),
           Effect.tap((list) =>
-            annotateWideEvent({
-              "attempts.count": list.length,
-              "subject.id": subjectId,
-            })
+            annotateWideEvent({ "attempts.count": list.length })
           ),
           Effect.catchTag("AttemptsRepoError", toUnavailable)
         ),
