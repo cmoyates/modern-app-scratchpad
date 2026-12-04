@@ -6,10 +6,10 @@ Treat the course's Go service as an example, not an architecture requirement. Th
 
 Telemetry is sparse. Check again before adding anything, but expect roughly:
 
-- **Workers Logs** are on for both Workers via `workerObservability` (`@repo/observability/resources`), exported to PostHog when the token is set. **Workers Traces are off.**
+- **Workers Logs** are on for both Workers via `workerObservability` (`@repo/observability/resources`). Cloudflare's export to PostHog needs Workers Paid (the account is on Free), so PostHog gets the web Worker's Effect logs over OTLP instead (`makeTelemetryLayer`). **Workers Traces are off.**
 - **Logs**: `Effect.logError("Notes store failed", error.cause)` at the RPC boundary (`apps/web/src/server/notes-rpc.server.ts`), and `Effect.ignore({ log: "Warn" })` on the best-effort sync notify (`notes.server.ts`). The RPC web handler is built with `disableLogger: true`, so there are no per-request access logs from Effect.
 - **Spans**: `Effect.withSpan("NotesRepo.stats" | "NotesRepo.snapshot")` in `packages/db/src/notes-repo.ts` and `Effect.fn("notifySync")`. In the web Worker, `NotesLive` provides the PostHog tracer, so these spans and the RPC server's own spans export. The Sync Worker has no tracer yet.
-- **Log lines**: `JsonLoggingLive` (`@repo/observability/logging`) prints JSON with `trace_id`/`span_id`; every RPC call logs `notes.rpc` with `procedure`, `outcome`, `error.type`.
+- **Log lines**: `consoleJsonWithTrace` (`@repo/observability/logging`) prints JSON with `trace_id`/`span_id`, beside the OTLP logger; every RPC call logs `notes.rpc` with `procedure`, `outcome`, `error.type`.
 - **Exceptions**: PostHog Error Tracking. Server: Effect `ErrorReporter` → posthog-node (`@repo/observability/errors`); expected errors opt out with `ErrorReporter.ignore`. Browser: lazy posthog-js, errors only (`apps/web/src/lib/browser-error-tracking.ts`). No source maps uploaded yet.
 - **Metrics, alerts, dashboards**: none. **Mobile**: no telemetry.
 

@@ -2,9 +2,10 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 
 import { Effect, Option, Redacted } from "effect";
 
-import { flushTelemetry, makeTracingLayer } from "./tracing";
+import { flushTelemetry, makeTelemetryLayer } from "./tracing";
 
 interface ReceivedExport {
+  readonly path: string;
   readonly authorization: string | null;
   readonly contentType: string | null;
   readonly body: Uint8Array;
@@ -19,6 +20,7 @@ const receiver = Bun.serve({
       authorization: request.headers.get("authorization"),
       body: new Uint8Array(await request.arrayBuffer()),
       contentType: request.headers.get("content-type"),
+      path: new URL(request.url).pathname,
     });
 
     return Response.json({});
@@ -34,49 +36,60 @@ beforeEach(() => {
 
 const syntheticToken = "phc_synthetic_test_token";
 
-const tracingTo = (token: Option.Option<Redacted.Redacted<string>>) =>
-  makeTracingLayer({
+const telemetryTo = (token: Option.Option<Redacted.Redacted<string>>) =>
+  makeTelemetryLayer({
     environment: "test",
     serviceName: "observability-test",
     token,
-    url: new URL("/i/v1/traces", receiver.url).href,
+    url: new URL("/i", receiver.url).href,
   });
 
-const tracedWork = Effect.void.pipe(Effect.withSpan("TracingTest.work"));
+const tracedWork = Effect.logInfo("telemetry-test-log").pipe(
+  Effect.withSpan("TracingTest.work")
+);
 
-test("exports nothing until flushed, then one authorized protobuf batch", async () => {
-  const bodyText = await Effect.gen(function* exportOnce() {
+const bodyAt = (path: string) =>
+  new TextDecoder().decode(
+    receivedExports.find((received) => received.path === path)?.body
+  );
+
+test("exports nothing until flushed, then one authorized protobuf batch per signal", async () => {
+  await Effect.gen(function* exportOnce() {
     yield* tracedWork;
-    // No export timer: the span waits for an explicit flush.
+    // No export timer: spans and logs wait for an explicit flush.
     yield* Effect.promise(() => Bun.sleep(50));
     expect(receivedExports).toHaveLength(0);
 
     yield* flushTelemetry;
-    expect(receivedExports).toHaveLength(1);
-
-    return new TextDecoder().decode(receivedExports[0]?.body);
   }).pipe(
-    Effect.provide(tracingTo(Option.some(Redacted.make(syntheticToken)))),
+    Effect.provide(telemetryTo(Option.some(Redacted.make(syntheticToken)))),
     Effect.runPromise
   );
 
-  const [received] = receivedExports;
+  expect(receivedExports.map((received) => received.path).toSorted()).toEqual([
+    "/i/v1/logs",
+    "/i/v1/traces",
+  ]);
 
-  expect(received?.authorization).toBe(`Bearer ${syntheticToken}`);
-  expect(received?.contentType).toBe("application/x-protobuf");
-  // Protobuf keeps strings readable: the span and service names are in it.
-  expect(bodyText).toContain("TracingTest.work");
-  expect(bodyText).toContain("observability-test");
+  for (const received of receivedExports) {
+    expect(received.authorization).toBe(`Bearer ${syntheticToken}`);
+    expect(received.contentType).toBe("application/x-protobuf");
+  }
+
+  // Protobuf keeps strings readable: span, log and service names are in it.
+  expect(bodyAt("/i/v1/traces")).toContain("TracingTest.work");
+  expect(bodyAt("/i/v1/logs")).toContain("telemetry-test-log");
+  expect(bodyAt("/i/v1/logs")).toContain("observability-test");
 });
 
 test.each([
   ["no token", Option.none()],
   ["a blank token", Option.some(Redacted.make("  "))],
-])("with %s, spans and flushes send nothing", async (_label, token) => {
+])("with %s, spans, logs and flushes send nothing", async (_label, token) => {
   await Effect.gen(function* exportDisabled() {
     yield* tracedWork;
     yield* flushTelemetry;
-  }).pipe(Effect.provide(tracingTo(token)), Effect.runPromise);
+  }).pipe(Effect.provide(telemetryTo(token)), Effect.runPromise);
 
   expect(receivedExports).toHaveLength(0);
 });

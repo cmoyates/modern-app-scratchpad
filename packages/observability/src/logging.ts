@@ -1,11 +1,10 @@
 // Runtime logging for Workers: one JSON line per Effect log, on `console.log`.
 //
-// Workers Logs indexes the line's fields, and Cloudflare forwards it to
-// PostHog, where "JSON parse logs" turns them into attributes. Each line
-// carries the active span's `trace_id`/`span_id`, so a log in PostHog can be
-// looked up next to its trace (exported separately, see `tracing.ts`).
+// Workers Logs indexes the line's fields (and would forward them to PostHog on
+// Workers Paid). Each line carries the active span's `trace_id`/`span_id`.
+// PostHog itself gets logs from the OTLP logger, which `tracing.ts` installs
+// beside this one.
 import { Formatter, Logger } from "effect";
-import type { Layer } from "effect";
 
 import { traceContextOf } from "./trace-context";
 
@@ -20,8 +19,3 @@ export const consoleJsonWithTrace = Logger.make((options) => {
     })
   );
 });
-
-// Replaces the default logger: one JSON line per log, never two.
-export const JsonLoggingLive: Layer.Layer<never> = Logger.layer([
-  consoleJsonWithTrace,
-]);

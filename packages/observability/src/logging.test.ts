@@ -1,8 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 
-import { Effect } from "effect";
+import { Effect, Logger } from "effect";
 
-import { JsonLoggingLive } from "./logging";
+import { consoleJsonWithTrace } from "./logging";
 
 // Observes the real console: the logger's sink is `console.log`.
 const consoleLogSpy = spyOn(console, "log");
@@ -13,7 +13,10 @@ const loggedRecords = () =>
   consoleLogSpy.mock.calls.map(([line]) => JSON.parse(String(line)));
 
 const logOnce = <A, E>(effect: Effect.Effect<A, E>) =>
-  effect.pipe(Effect.provide(JsonLoggingLive), Effect.runPromise);
+  effect.pipe(
+    Effect.provide(Logger.layer([consoleJsonWithTrace])),
+    Effect.runPromise
+  );
 
 test("a log inside a span carries that span's trace and span ids", async () => {
   const span = await logOnce(

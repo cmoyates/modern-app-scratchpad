@@ -7,8 +7,10 @@ import { NotesRepo } from "@repo/db";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
 import { makeErrorReportingLayer } from "@repo/observability/errors";
-import { JsonLoggingLive } from "@repo/observability/logging";
-import { flushTelemetry, makeTracingLayer } from "@repo/observability/tracing";
+import {
+  flushTelemetry,
+  makeTelemetryLayer,
+} from "@repo/observability/tracing";
 import { waitUntil } from "cloudflare:workers";
 import {
   Effect,
@@ -71,8 +73,8 @@ const postHogSettings = () => ({
   ),
 });
 
-const TracingLive = Layer.unwrap(
-  Effect.sync(() => makeTracingLayer(postHogSettings()))
+const TelemetryLive = Layer.unwrap(
+  Effect.sync(() => makeTelemetryLayer(postHogSettings()))
 );
 
 const missingTokenMessage =
@@ -121,11 +123,7 @@ const SyncNotifierLive = Layer.effect(
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
   SyncNotifierLive
-).pipe(
-  Layer.provideMerge(TracingLive),
-  Layer.merge(JsonLoggingLive),
-  Layer.merge(ErrorReportingLive)
-);
+).pipe(Layer.provideMerge(TelemetryLive), Layer.merge(ErrorReportingLive));
 
 // Shared with the RPC handler, so both build the live layers once.
 export const notesMemoMap = Layer.makeMemoMapUnsafe();
