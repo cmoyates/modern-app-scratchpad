@@ -65,10 +65,10 @@ Decided (2026-12-04):
 - **Viewer access (#17, closed)**: single-session invitation link; the viewer needs no account. The presenter is signed in. Link is hashed, expiring, revocable, and bound to the first device that redeems it. A mobile viewer opens it as a deep link; only a mobile presenter needs sign-in.
 - **Response protocol (#18, closed)**: answers are replaceable (latest tap wins; full tap history kept). Every target region shows a faint border (~5% grey by default, configurable per definition). The region holding the current answer turns green on both screens. Green means selected, not correct: the viewer gets region geometry and selection, never correctness or scores. A tap is the answer (no confirmation); retries are replacements; the presenter can go back to an earlier question and its answer stays replaceable; a question is live once shown; no manual scoring in slice 1.
 - **RealtimeKit app (#21)**: one shared app, `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`), created by `infra/realtimekit.run.ts` (stage `shared`). Main-stack stages look it up by name. Creation succeeded, so RealtimeKit is enabled on the account.
+- **DO SQLite ↔ D1 consistency (#19, closed)**: DO SQLite is the live authority; "accepted" = event + revision committed there in one transaction. Events are append-only (id, per-session `seq`, raw coordinates, provenance); current answer is derived. An alarm copies events past a `seq` cursor to D1, idempotent by event id, with capped-backoff retries off the tap path. Attempt is complete only once the cursor catches up; results read from D1 afterwards. The presenter UI stays silent unless copying has failed for ~30 s. Required tests are listed in #19.
 
 Open:
 
-- **DO SQLite ↔ D1 consistency (#19)**: what "accepted" means to the client, and how a response reaches D1 without loss or duplication.
 - **RealtimeKit cost (#21)**: confirm the free allowance (10,000 participant-minutes/month per the current pricing page).
 
 ## Sequence
