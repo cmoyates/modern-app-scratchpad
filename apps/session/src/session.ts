@@ -45,22 +45,13 @@ export default class Session extends Cloudflare.Worker<Session>()(
     // and kept in state; replacing it only ends the sessions running now.
     const credentialSecret = yield* Alchemy.Random("SessionCredentialSecret");
 
-    const observability = yield* workerObservability;
-
     return {
       env: {
         SERVICE_VERSION: yield* serviceVersion,
         SESSION_CREDENTIAL_SECRET: credentialSecret.text,
       },
       main: import.meta.url,
-      // Invocation logs off: they record the request, and a socket upgrade's
-      // `Sec-WebSocket-Protocol` header carries the credential (seen in
-      // `wrangler tail`; Cloudflare documents no per-header redaction). The
-      // wide events carry what's needed.
-      observability: {
-        ...observability,
-        logs: { ...observability.logs, invocationLogs: false },
-      },
+      observability: yield* workerObservability,
       // No public URL: only the Website, after its own checks, reaches this.
       workersDev: false,
     };
