@@ -70,14 +70,14 @@ export default defineConfig(({ command }) => ({
     // must come after tanstackStart()
     viteReact(),
     // Redact replaces React/React DOM in the browser only; SSR keeps React.
-    // Unused features are stubbed out. Keep `forwardRef` (router `Link`) and
-    // `classComponents` (router `CatchBoundary`) on. To revert, drop this.
+    // Unused features are stubbed out. Keep `forwardRef` (router `Link`),
+    // `classComponents` (router `CatchBoundary`) and `portal` (Base UI popups)
+    // on. To revert, drop this.
     redact({
       environments: ["client"],
       features: {
         activity: false,
         fragmentRefs: false,
-        portal: false,
         viewTransitions: false,
       },
     }),

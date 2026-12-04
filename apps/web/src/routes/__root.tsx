@@ -19,7 +19,8 @@ const RootDocument = ({ children }: Readonly<{ children: ReactNode }>) => (
       <HeadContent />
     </head>
     <body>
-      {children}
+      {/* Base UI: its own stacking context, so portaled popups sit above it. */}
+      <div className="isolate">{children}</div>
       <Scripts />
     </body>
   </html>

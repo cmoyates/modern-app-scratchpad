@@ -29,6 +29,9 @@
   --color-input: var(--input);
   --color-ring: var(--border-strong);
 
+  /* `h-control`, `size-control`: the 44px minimum tap target. */
+  --spacing-control: var(--control-height);
+
   --text-xs: var(--font-size-xs);
   --text-sm: var(--font-size-sm);
   --text-base: var(--font-size-md);

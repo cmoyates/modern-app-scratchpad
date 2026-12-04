@@ -131,7 +131,8 @@ Looking at the result:
 - `src/styles.css`: `tailwindcss`, `tw-animate-css`, `shadcn/tailwind.css`, then `design-system/theme.css`. Page-wide element rules go in `@layer base` (unlayered rules beat every utility); preflight is on.
 - Theme: `theme.css` maps shadcn's names onto `@repo/design-tokens` in `@theme inline` (`--color-*: initial` drops Tailwind's palette). Never add shadcn's `:root`/`.dark` variables: they collide with ours. `dark:` follows `prefers-color-scheme`.
 - After `add`: arrow functions, pass `bun run check` (scoped `// oxlint-disable-next-line` with a reason only where shadcn's structure needs it), `INDEX.md` line. Re-running `add --overwrite` undoes those edits.
-- Redact stubs `portal`: no overlay components (Dialog, Popover, Select, Tooltip, DropdownMenu) until it's enabled. Use `NativeSelect` for choices.
+- Portals: Redact's `portal` is on for Base UI popups (Dialog, Popover, Select, ...). `__root.tsx` wraps the app in `<div className="isolate">` and `body` is `position: relative` (Base UI's setup); keep both.
+- Touch sizes: Below Tailwind's `lg` breakpoint (1024px: phones and tablets) controls are tap-sized: mobile-first classes give the big size and `lg:` restores shadcn's compact one (`h-control lg:h-8`; `h-control` = `--control-height`, 44px). New controls follow the same pattern.
 - Web only: `apps/mobile` has no DOM.
 
 ## Learning more about Effect
