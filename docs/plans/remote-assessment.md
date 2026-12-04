@@ -58,12 +58,18 @@ New code follows the existing layout (`packages/domain` schemas and errors, `pac
 
 Not reused: the notes `SyncHub` (global, notify-then-pull). Reused as patterns: scoped socket `Stream`, `Schedule` backoff with reset, single-flight pulls, `waitForSeq`-style acks, `TestClock` tests (`apps/web/src/lib/notes-sync.ts`).
 
-## Open decisions (each has an issue)
+## Decisions
 
-- **Viewer access**: account (Google, after #13) vs scoped invitation link; same question decides mobile sign-in.
-- **Response protocol**: confirmation, replacement, retries, reopening a question, manual scoring, what feedback the viewer sees. Don't assume a clinical protocol.
-- **DO SQLite ↔ D1 consistency**: what "accepted" means to the client, and how a response reaches D1 without loss or duplication.
-- **RealtimeKit app lifecycle and cost**: one shared, named app (created once, with the user's OK) looked up by every stage vs per-stage apps (undeletable, so no); confirm the free allowance.
+Decided (2026-12-04):
+
+- **Viewer access (#17, closed)**: single-session invitation link; the viewer needs no account. The presenter is signed in. Link is hashed, expiring, revocable, and bound to the first device that redeems it. A mobile viewer opens it as a deep link; only a mobile presenter needs sign-in.
+- **Response protocol (#18, partly decided)**: answers are replaceable (latest tap wins; full tap history kept). Every target region shows a faint border (~5% grey by default, configurable per definition). The region holding the current answer turns green on both screens. Green means selected, not correct: the viewer gets region geometry and selection, never correctness or scores. Proposed defaults for the rest (no confirmation, presenter can go back, no manual scoring in slice 1) await the user in #18.
+- **RealtimeKit app (#21)**: one shared app, `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`), created by `infra/realtimekit.run.ts` (stage `shared`). Main-stack stages look it up by name. Creation succeeded, so RealtimeKit is enabled on the account.
+
+Open:
+
+- **DO SQLite ↔ D1 consistency (#19)**: what "accepted" means to the client, and how a response reaches D1 without loss or duplication.
+- **RealtimeKit cost (#21)**: confirm the free allowance (10,000 participant-minutes/month per the current pricing page).
 
 ## Sequence
 
