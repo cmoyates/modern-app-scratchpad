@@ -8,7 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "smoke": "bun scripts/session-smoke.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",

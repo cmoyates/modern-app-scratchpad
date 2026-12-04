@@ -133,6 +133,10 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
 
       return yield* Effect.gen(function* makeHandlers() {
         const engine = yield* SessionEngine;
+        // Messages this activation has handled: 0 marks the first after a
+        // wake (hibernation or eviction), the costly one to watch in
+        // `wrangler tail`.
+        let messagesSinceWake = 0;
         const credentials = yield* SessionCredentials;
 
         const pushViews = Effect.fnUntraced(function* pushViews() {
@@ -314,6 +318,11 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           socket: Cloudflare.WebSocket,
           raw: string | ArrayBuffer
         ) {
+          yield* annotateWideEvent({
+            "session.messages_since_wake": messagesSinceWake,
+          });
+          messagesSinceWake += 1;
+
           const check = yield* seatOf(socket);
 
           if (check._tag === "Refused") {
