@@ -38,7 +38,9 @@ describe("SessionSeats", () => {
         .invite(invitation("first"))
         .pipe(
           Effect.andThen(
-            Effect.all([seats.redeem("first"), seats.redeem("first")])
+            Effect.all([seats.redeem("first"), seats.redeem("first")], {
+              concurrency: 1,
+            })
           )
         )
     );
@@ -83,11 +85,14 @@ describe("SessionSeats", () => {
     const [newGeneration, oldLink, newLink] = await activation(
       database,
       (seats) =>
-        Effect.all([
-          seats.invite(invitation("new")),
-          seats.redeem("old"),
-          seats.redeem("new"),
-        ])
+        Effect.all(
+          [
+            seats.invite(invitation("new")),
+            seats.redeem("old"),
+            seats.redeem("new"),
+          ],
+          { concurrency: 1 }
+        )
     );
 
     expect(bound).toEqual({ _tag: "Redeemed", generation: 1 });
@@ -130,11 +135,15 @@ describe("SessionSeats", () => {
     const database = openTestSessionDatabase();
 
     const [before, revoked] = await activation(database, (seats) =>
-      Effect.all([seats.generation("viewer"), seats.revoke("viewer")])
+      Effect.all([seats.generation("viewer"), seats.revoke("viewer")], {
+        concurrency: 1,
+      })
     );
 
     const [after, presenter] = await activation(database, (seats) =>
-      Effect.all([seats.generation("viewer"), seats.generation("presenter")])
+      Effect.all([seats.generation("viewer"), seats.generation("presenter")], {
+        concurrency: 1,
+      })
     );
 
     expect([before, revoked, after, presenter]).toEqual([0, 1, 1, 0]);

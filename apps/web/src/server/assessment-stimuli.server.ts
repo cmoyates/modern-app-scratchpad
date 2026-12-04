@@ -14,7 +14,8 @@ export const withStimulusUrls = (
     const issued = yield* Effect.all(
       assessment.assets.map(({ id }) =>
         stimulusUrls.issue(id).pipe(Effect.map((signed) => ({ id, ...signed })))
-      )
+      ),
+      { concurrency: 1 }
     );
 
     yield* annotateWideEvent({ "stimulus.urls_issued": issued.length });

@@ -115,7 +115,10 @@ describe("AssessmentLibraryRepo", () => {
 
   test("seeded asset rows match the image files byte for byte", async () => {
     const rows = await runWithRepo((repo) =>
-      Effect.all(seedFiles.map(({ id }) => repo.getAsset(id)))
+      Effect.all(
+        seedFiles.map(({ id }) => repo.getAsset(id)),
+        { concurrency: 1 }
+      )
     );
 
     expect(rows.map((row) => Option.getOrNull(row))).toEqual(seedFiles);
@@ -132,10 +135,13 @@ describe("AssessmentLibraryRepo", () => {
 
   test("an unknown definition or version is not found", async () => {
     const failures = await runWithRepo((repo) =>
-      Effect.all([
-        repo.get({ definitionId: "nope", version: 1 }).pipe(Effect.flip),
-        repo.get({ ...sample, version: 2 }).pipe(Effect.flip),
-      ])
+      Effect.all(
+        [
+          repo.get({ definitionId: "nope", version: 1 }).pipe(Effect.flip),
+          repo.get({ ...sample, version: 2 }).pipe(Effect.flip),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(failures.map(({ _tag }) => _tag)).toEqual([
@@ -148,18 +154,21 @@ describe("AssessmentLibraryRepo", () => {
     const assetId = seedFiles[0]?.id ?? "";
 
     const errors = await runWithRepo((_repo, sql) =>
-      Effect.all([
-        sql`UPDATE assessment_definition_versions SET content = '{}'`.pipe(
-          Effect.flip
-        ),
-        sql`DELETE FROM assessment_definition_versions`.pipe(Effect.flip),
-        sql`UPDATE stimulus_assets SET width = 1 WHERE id = ${assetId}`.pipe(
-          Effect.flip
-        ),
-        sql`DELETE FROM stimulus_assets WHERE id = ${assetId}`.pipe(
-          Effect.flip
-        ),
-      ])
+      Effect.all(
+        [
+          sql`UPDATE assessment_definition_versions SET content = '{}'`.pipe(
+            Effect.flip
+          ),
+          sql`DELETE FROM assessment_definition_versions`.pipe(Effect.flip),
+          sql`UPDATE stimulus_assets SET width = 1 WHERE id = ${assetId}`.pipe(
+            Effect.flip
+          ),
+          sql`DELETE FROM stimulus_assets WHERE id = ${assetId}`.pipe(
+            Effect.flip
+          ),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(errors.map(({ reason }) => reason._tag)).toEqual([
@@ -187,11 +196,10 @@ describe("AssessmentLibraryRepo", () => {
           VALUES (${sample.definitionId}, 2, ${original[0]?.content ?? ""})
         `;
 
-        return yield* Effect.all([
-          repo.list(),
-          repo.get(sample),
-          repo.get({ ...sample, version: 2 }),
-        ]);
+        return yield* Effect.all(
+          [repo.list(), repo.get(sample), repo.get({ ...sample, version: 2 })],
+          { concurrency: 1 }
+        );
       })
     );
 

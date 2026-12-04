@@ -92,11 +92,14 @@ describe("NotesRpc handler", () => {
     const { logged, notified, run } = makeHarness();
 
     const [created, updated, snapshot] = await run((client) =>
-      Effect.all([
-        client.create({ id: noteId, title: "First" }),
-        client.update({ done: true, id: noteId }),
-        client.snapshot(),
-      ])
+      Effect.all(
+        [
+          client.create({ id: noteId, title: "First" }),
+          client.update({ done: true, id: noteId }),
+          client.snapshot(),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(created.seq).toBe(1);

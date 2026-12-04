@@ -11,7 +11,7 @@ const alice = "user-alice";
 const bob = "user-bob";
 const sample = { definitionId: "everyday-objects", definitionVersion: 1 };
 
-const runWithRepos = <A, E>(
+const runWithRepos = async <A, E>(
   program: (repos: {
     readonly attempts: AttemptsRepo["Service"];
     readonly sql: SqlClient.SqlClient;
@@ -82,18 +82,21 @@ describe("AttemptsRepo", () => {
 
   test("a foreign or missing subject, or an unknown version, can't be pinned", async () => {
     const failures = await runWithRepos(({ attempts, subjectId }) =>
-      Effect.all([
-        attempts.create(bob, { ...sample, subjectId }).pipe(Effect.flip),
-        attempts
-          .create(alice, {
-            ...sample,
-            subjectId: "00000000-0000-4000-8000-000000000000",
-          })
-          .pipe(Effect.flip),
-        attempts
-          .create(alice, { ...sample, definitionVersion: 99, subjectId })
-          .pipe(Effect.flip),
-      ])
+      Effect.all(
+        [
+          attempts.create(bob, { ...sample, subjectId }).pipe(Effect.flip),
+          attempts
+            .create(alice, {
+              ...sample,
+              subjectId: "00000000-0000-4000-8000-000000000000",
+            })
+            .pipe(Effect.flip),
+          attempts
+            .create(alice, { ...sample, definitionVersion: 99, subjectId })
+            .pipe(Effect.flip),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(failures.map(({ _tag }) => _tag)).toEqual([
@@ -108,12 +111,15 @@ describe("AttemptsRepo", () => {
       Effect.gen(function* crossOwner() {
         const { id } = yield* attempts.create(alice, { ...sample, subjectId });
 
-        const errors = yield* Effect.all([
-          attempts.get(bob, id).pipe(Effect.flip),
-          attempts.cancel(bob, id).pipe(Effect.flip),
-          attempts.start(bob, id, "session-1").pipe(Effect.flip),
-          attempts.finish(bob, id, "completed").pipe(Effect.flip),
-        ]);
+        const errors = yield* Effect.all(
+          [
+            attempts.get(bob, id).pipe(Effect.flip),
+            attempts.cancel(bob, id).pipe(Effect.flip),
+            attempts.start(bob, id, "session-1").pipe(Effect.flip),
+            attempts.finish(bob, id, "completed").pipe(Effect.flip),
+          ],
+          { concurrency: 1 }
+        );
 
         return { bobsList: yield* attempts.list(bob, subjectId), errors };
       })
@@ -172,18 +178,21 @@ describe("AttemptsRepo", () => {
 
         yield* attempts.start(alice, running.id, "session-2");
 
-        return yield* Effect.all([
-          // Not started yet: nothing to finish.
-          attempts.finish(alice, unstarted.id, "completed").pipe(Effect.flip),
-          // Completed back to live.
-          attempts.start(alice, finished.id, "session-3").pipe(Effect.flip),
-          // A final attempt can't be ended again or cancelled.
-          attempts.finish(alice, finished.id, "incomplete").pipe(Effect.flip),
-          attempts.cancel(alice, finished.id).pipe(Effect.flip),
-          // Live: started twice, or cancelled from the list.
-          attempts.start(alice, running.id, "session-4").pipe(Effect.flip),
-          attempts.cancel(alice, running.id).pipe(Effect.flip),
-        ]);
+        return yield* Effect.all(
+          [
+            // Not started yet: nothing to finish.
+            attempts.finish(alice, unstarted.id, "completed").pipe(Effect.flip),
+            // Completed back to live.
+            attempts.start(alice, finished.id, "session-3").pipe(Effect.flip),
+            // A final attempt can't be ended again or cancelled.
+            attempts.finish(alice, finished.id, "incomplete").pipe(Effect.flip),
+            attempts.cancel(alice, finished.id).pipe(Effect.flip),
+            // Live: started twice, or cancelled from the list.
+            attempts.start(alice, running.id, "session-4").pipe(Effect.flip),
+            attempts.cancel(alice, running.id).pipe(Effect.flip),
+          ],
+          { concurrency: 1 }
+        );
       })
     );
 
@@ -250,20 +259,23 @@ describe("AttemptsRepo", () => {
         yield* attempts.start(alice, done.id, "session-1");
         yield* attempts.finish(alice, done.id, "completed");
 
-        return yield* Effect.all([
-          sql`UPDATE attempts SET status = 'completed' WHERE id = ${open.id}`.pipe(
-            Effect.flip
-          ),
-          sql`UPDATE attempts SET status = 'live' WHERE id = ${done.id}`.pipe(
-            Effect.flip
-          ),
-          sql`UPDATE attempts SET session_id = 'x' WHERE id = ${done.id}`.pipe(
-            Effect.flip
-          ),
-          sql`UPDATE attempts SET definition_version = 2 WHERE id = ${open.id}`.pipe(
-            Effect.flip
-          ),
-        ]);
+        return yield* Effect.all(
+          [
+            sql`UPDATE attempts SET status = 'completed' WHERE id = ${open.id}`.pipe(
+              Effect.flip
+            ),
+            sql`UPDATE attempts SET status = 'live' WHERE id = ${done.id}`.pipe(
+              Effect.flip
+            ),
+            sql`UPDATE attempts SET session_id = 'x' WHERE id = ${done.id}`.pipe(
+              Effect.flip
+            ),
+            sql`UPDATE attempts SET definition_version = 2 WHERE id = ${open.id}`.pipe(
+              Effect.flip
+            ),
+          ],
+          { concurrency: 1 }
+        );
       })
     );
 

@@ -330,10 +330,10 @@ const program = Effect.gen(function* smoke() {
     seat.sessionId === session.sessionId
   );
 
-  const [secondBrowser, forgedInvitation] = yield* Effect.all([
-    join(invitation),
-    join(`${invitation}x`),
-  ]);
+  const [secondBrowser, forgedInvitation] = yield* Effect.all(
+    [join(invitation), join(`${invitation}x`)],
+    { concurrency: 1 }
+  );
 
   yield* check(
     "a second browser is refused",
@@ -525,10 +525,13 @@ const program = Effect.gen(function* smoke() {
     (yield* newViewer.closeCode) === 4410
   );
 
-  const [afterEnd, inviteAfterEnd] = yield* Effect.all([
-    deadSeatCloseCode(url, newSeat.credential),
-    assessor.inviteAttemptViewer({ id: session.attemptId }).pipe(Effect.flip),
-  ]);
+  const [afterEnd, inviteAfterEnd] = yield* Effect.all(
+    [
+      deadSeatCloseCode(url, newSeat.credential),
+      assessor.inviteAttemptViewer({ id: session.attemptId }).pipe(Effect.flip),
+    ],
+    { concurrency: 1 }
+  );
 
   yield* check(
     "after the end, the guest credential gets 4410 and new links are refused",

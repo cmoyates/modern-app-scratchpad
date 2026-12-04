@@ -222,10 +222,13 @@ describe("SubjectsRpc handler", () => {
     );
 
     const [missing, bobsList] = await runAs("session=bob", (client) =>
-      Effect.all([
-        client.getSubject({ id: created.id }).pipe(Effect.flip),
-        client.listSubjects({ q: "Sam" }),
-      ])
+      Effect.all(
+        [
+          client.getSubject({ id: created.id }).pipe(Effect.flip),
+          client.listSubjects({ q: "Sam" }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(missing).toMatchObject({
@@ -320,10 +323,13 @@ describe("LibraryRpc handler", () => {
     const { runAs } = makeHarness();
 
     const failures = await runAs(null, (client) =>
-      Effect.all([
-        client.listAssessments().pipe(Effect.flip),
-        client.getAssessment(sample).pipe(Effect.flip),
-      ])
+      Effect.all(
+        [
+          client.listAssessments().pipe(Effect.flip),
+          client.getAssessment(sample).pipe(Effect.flip),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(failures.map(({ _tag }) => _tag)).toEqual([
@@ -336,7 +342,9 @@ describe("LibraryRpc handler", () => {
     const { runAs } = makeHarness();
 
     const [summaries, result] = await runAs("session=bob", (client) =>
-      Effect.all([client.listAssessments(), client.getAssessment(sample)])
+      Effect.all([client.listAssessments(), client.getAssessment(sample)], {
+        concurrency: 1,
+      })
     );
 
     expect(summaries.map(({ id }) => id)).toEqual(["everyday-objects"]);
@@ -431,14 +439,17 @@ describe("AttemptsRpc handler", () => {
 
     const results = await runAs("session=bob", (client) =>
       Effect.gen(function* crossOwner() {
-        const errors = yield* Effect.all([
-          client.getAttempt({ id: attempt.id }).pipe(Effect.flip),
-          client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
-          client.getAttemptAssessment({ id: attempt.id }).pipe(Effect.flip),
-          client
-            .createAttempt({ ...pinned, subjectId: subject.id })
-            .pipe(Effect.flip),
-        ]);
+        const errors = yield* Effect.all(
+          [
+            client.getAttempt({ id: attempt.id }).pipe(Effect.flip),
+            client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
+            client.getAttemptAssessment({ id: attempt.id }).pipe(Effect.flip),
+            client
+              .createAttempt({ ...pinned, subjectId: subject.id })
+              .pipe(Effect.flip),
+          ],
+          { concurrency: 1 }
+        );
 
         return {
           errors: errors.map(({ _tag }) => _tag),
@@ -511,10 +522,13 @@ describe("AttemptsRpc handler", () => {
     const { attempt } = await aliceWithAttempt(runAs);
 
     const [cancelled, again] = await runAs("session=alice", (client) =>
-      Effect.all([
-        client.cancelAttempt({ id: attempt.id }),
-        client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
-      ])
+      Effect.all(
+        [
+          client.cancelAttempt({ id: attempt.id }),
+          client.cancelAttempt({ id: attempt.id }).pipe(Effect.flip),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(cancelled.status).toBe("discarded");
@@ -558,11 +572,14 @@ describe("AttemptsRpc handler", () => {
     const { attempt } = await aliceWithAttempt(runAs);
 
     const [first, again, live] = await runAs("session=alice", (client) =>
-      Effect.all([
-        client.startAttemptSession({ id: attempt.id }),
-        client.startAttemptSession({ id: attempt.id }),
-        client.getAttempt({ id: attempt.id }),
-      ])
+      Effect.all(
+        [
+          client.startAttemptSession({ id: attempt.id }),
+          client.startAttemptSession({ id: attempt.id }),
+          client.getAttempt({ id: attempt.id }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(first.presenterCredential).toBe(`presenter-${first.sessionId}`);
@@ -625,10 +642,13 @@ describe("AttemptsRpc handler", () => {
     const { attempt } = await aliceWithAttempt(runAs);
 
     const [{ sessionId }, invited] = await runAs("session=alice", (client) =>
-      Effect.all([
-        client.startAttemptSession({ id: attempt.id }),
-        client.inviteAttemptViewer({ id: attempt.id }),
-      ])
+      Effect.all(
+        [
+          client.startAttemptSession({ id: attempt.id }),
+          client.inviteAttemptViewer({ id: attempt.id }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(invited).toEqual({

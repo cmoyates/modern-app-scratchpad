@@ -47,15 +47,18 @@ describe("SubjectsRepo", () => {
       Effect.gen(function* crossOwner() {
         const { id } = yield* repo.create(alice, { displayName: "Sam" });
 
-        return yield* Effect.all([
-          repo.get(bob, id).pipe(Effect.flip),
-          repo.update(bob, { displayName: "Hacked", id }).pipe(Effect.flip),
-          repo.archive(bob, id).pipe(Effect.flip),
-          repo.restore(bob, id).pipe(Effect.flip),
-          repo
-            .get(alice, id)
-            .pipe(Effect.map(({ displayName }) => displayName)),
-        ]);
+        return yield* Effect.all(
+          [
+            repo.get(bob, id).pipe(Effect.flip),
+            repo.update(bob, { displayName: "Hacked", id }).pipe(Effect.flip),
+            repo.archive(bob, id).pipe(Effect.flip),
+            repo.restore(bob, id).pipe(Effect.flip),
+            repo
+              .get(alice, id)
+              .pipe(Effect.map(({ displayName }) => displayName)),
+          ],
+          { concurrency: 1 }
+        );
       })
     );
 

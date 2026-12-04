@@ -68,7 +68,8 @@ describe("SessionCredentials", () => {
           `${payload}.${signature}.extra`,
           payload,
           "",
-        ].map((candidate) => credentials.verify(candidate))
+        ].map((candidate) => credentials.verify(candidate)),
+        { concurrency: 1 }
       )
     );
 

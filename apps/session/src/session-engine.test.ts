@@ -46,11 +46,11 @@ const onB = { x: 0.7, y: 0.7 };
 
 // One activation of the session object: a fresh engine (fresh memory) over
 // `database`. Calling it again on the same database is a reactivation.
-const activation = <A, E>(
+const activation = async <A, E>(
   database: Database,
   program: (engine: SessionEngine["Service"]) => Effect.Effect<A, E>
 ) =>
-  Effect.runPromise(
+  await Effect.runPromise(
     Effect.service(SessionEngine).pipe(
       Effect.flatMap(program),
       Effect.provide(SessionEngine.layer),
@@ -95,18 +95,21 @@ describe("SessionEngine", () => {
     const [again, otherAttempt, otherSession, identity] = await activation(
       database,
       (engine) =>
-        Effect.all([
-          engine
-            .initialize({ attemptId, definition, sessionId })
-            .pipe(Effect.exit),
-          engine
-            .initialize({ attemptId: "attempt-2", definition, sessionId })
-            .pipe(Effect.flip),
-          engine
-            .initialize({ attemptId, definition, sessionId: "session-2" })
-            .pipe(Effect.flip),
-          engine.identity,
-        ])
+        Effect.all(
+          [
+            engine
+              .initialize({ attemptId, definition, sessionId })
+              .pipe(Effect.exit),
+            engine
+              .initialize({ attemptId: "attempt-2", definition, sessionId })
+              .pipe(Effect.flip),
+            engine
+              .initialize({ attemptId, definition, sessionId: "session-2" })
+              .pipe(Effect.flip),
+            engine.identity,
+          ],
+          { concurrency: 1 }
+        )
     );
 
     expect(again._tag).toBe("Success");
@@ -119,16 +122,19 @@ describe("SessionEngine", () => {
     const database = await initialized();
 
     const [outcome, presenter, viewer] = await activation(database, (engine) =>
-      Effect.all([
-        engine.handle("viewer", {
-          _tag: "Tap",
-          commandId: "c1",
-          point: onB,
-          questionId: "q1",
-        }),
-        engine.view("presenter"),
-        engine.view("viewer"),
-      ])
+      Effect.all(
+        [
+          engine.handle("viewer", {
+            _tag: "Tap",
+            commandId: "c1",
+            point: onB,
+            questionId: "q1",
+          }),
+          engine.view("presenter"),
+          engine.view("viewer"),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(outcome).toEqual({
@@ -188,7 +194,9 @@ describe("SessionEngine", () => {
     } as const;
 
     const [first, retry] = await activation(database, (engine) =>
-      Effect.all([engine.handle("viewer", tap), engine.handle("viewer", tap)])
+      Effect.all([engine.handle("viewer", tap), engine.handle("viewer", tap)], {
+        concurrency: 1,
+      })
     );
 
     expect(first).toMatchObject({ changed: true, revision: 1 });
@@ -292,16 +300,19 @@ describe("SessionEngine", () => {
     );
 
     const [after, next] = await activation(database, (engine) =>
-      Effect.all([
-        engine.view("presenter"),
-        // The next command sees the replayed question, not the first one.
-        engine.handle("viewer", {
-          _tag: "Tap",
-          commandId: "c2",
-          point: onA,
-          questionId: "q2",
-        }),
-      ])
+      Effect.all(
+        [
+          engine.view("presenter"),
+          // The next command sees the replayed question, not the first one.
+          engine.handle("viewer", {
+            _tag: "Tap",
+            commandId: "c2",
+            point: onA,
+            questionId: "q2",
+          }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(after).toEqual(before);
@@ -312,15 +323,18 @@ describe("SessionEngine", () => {
     const database = await initialized();
 
     const [ended, late] = await activation(database, (engine) =>
-      Effect.all([
-        engine.handle("presenter", { _tag: "SaveAndExit", commandId: "s1" }),
-        engine.handle("viewer", {
-          _tag: "Tap",
-          commandId: "c1",
-          point: onA,
-          questionId: "q1",
-        }),
-      ])
+      Effect.all(
+        [
+          engine.handle("presenter", { _tag: "SaveAndExit", commandId: "s1" }),
+          engine.handle("viewer", {
+            _tag: "Tap",
+            commandId: "c1",
+            point: onA,
+            questionId: "q1",
+          }),
+        ],
+        { concurrency: 1 }
+      )
     );
 
     expect(ended).toMatchObject({ _tag: "Accepted", changed: true });

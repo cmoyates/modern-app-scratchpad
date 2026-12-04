@@ -128,11 +128,14 @@ describe("stimulus delivery", () => {
         const badSignature = url.replace(/sig=[^&]+/u, "sig=AAAA");
         const noSignature = url.replace(/&sig=[^&]+/u, "");
 
-        const responses = yield* Effect.all([
-          requestStimulus(later, stored),
-          requestStimulus(badSignature, stored),
-          requestStimulus(noSignature, stored),
-        ]);
+        const responses = yield* Effect.all(
+          [
+            requestStimulus(later, stored),
+            requestStimulus(badSignature, stored),
+            requestStimulus(noSignature, stored),
+          ],
+          { concurrency: 1 }
+        );
 
         return responses.map(({ status }) => status);
       })
