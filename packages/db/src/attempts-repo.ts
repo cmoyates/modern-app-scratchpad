@@ -11,6 +11,7 @@ import { AttemptTransitionRejectedError } from "@repo/domain/errors/attempt-tran
 import { SubjectArchivedError } from "@repo/domain/errors/subject-archived-error";
 import { SubjectNotFoundError } from "@repo/domain/errors/subject-not-found-error";
 import { Context, Effect, Layer, Option, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
@@ -108,10 +109,12 @@ export class AttemptsRepo extends Context.Service<
   }
 >()("@repo/db/AttemptsRepo") {
   // Database-agnostic: needs any SqlClient (D1 in production, SQLite in tests).
+  // New ids come from SecureRandom.
   static readonly layer = Layer.effect(
     AttemptsRepo,
     Effect.gen(function* makeAttemptsRepo() {
       const sql = yield* SqlClient.SqlClient;
+      const random = yield* SecureRandom.SecureRandom;
 
       const columns = sql.literal(
         "id, subject_id AS subjectId, definition_id AS definitionId, definition_version AS definitionVersion, status, session_id AS sessionId, created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt, updated_at AS updatedAt"
@@ -268,7 +271,7 @@ export class AttemptsRepo extends Context.Service<
           });
         }
 
-        const id = yield* Effect.sync(() => crypto.randomUUID());
+        const id = yield* random.uuidV4();
 
         return yield* insertAttempt({ ...input, id, ownerId }).pipe(
           Effect.mapError(toAttemptsRepoError)

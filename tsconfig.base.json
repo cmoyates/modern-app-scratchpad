@@ -22,6 +22,7 @@
         "allowedUnstableApis": [
           "effect/ErrorReporter",
           "effect/Effect#withErrorReporting",
+          "effect/crypto/SecureRandom",
           "effect/http",
           "effect/observability",
           "effect/persistence/KeyValueStore",

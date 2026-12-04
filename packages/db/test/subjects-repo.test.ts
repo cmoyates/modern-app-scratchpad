@@ -4,6 +4,7 @@ import * as D1Client from "@effect/sql-d1/D1Client";
 import { expect, it, layer } from "@effect/vitest";
 import { env } from "cloudflare:workers";
 import { Effect, Layer } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 import { SubjectsRepo } from "../src/subjects-repo";
 
@@ -11,7 +12,7 @@ const alice = "user-alice";
 const bob = "user-bob";
 
 const SubjectsRepoOnD1 = SubjectsRepo.layer.pipe(
-  Layer.provide(D1Client.layer({ db: env.DB }))
+  Layer.provide([D1Client.layer({ db: env.DB }), SecureRandom.layerWebCrypto])
 );
 
 layer(SubjectsRepoOnD1)("SubjectsRepo on D1", (withRepo) => {
@@ -42,19 +43,21 @@ layer(SubjectsRepoOnD1)("SubjectsRepo on D1", (withRepo) => {
 
 it.effect("D1 has every migration trigger, and they fire", () =>
   Effect.gen(function* test() {
-    const triggers = yield* Effect.promise(() =>
-      env.DB.prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name"
-      ).all<{ name: string }>()
+    const triggers = yield* Effect.promise(
+      async () =>
+        await env.DB.prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name"
+        ).all<{ name: string }>()
     );
 
     expect(triggers.results.map((row) => row.name)).toHaveLength(10);
 
-    const update = yield* Effect.promise(() =>
-      env.DB.prepare("UPDATE stimulus_assets SET width = width")
-        .run()
-        .then(() => "updated")
-        .catch((error: Error) => error.message)
+    const update = yield* Effect.promise(
+      async () =>
+        await env.DB.prepare("UPDATE stimulus_assets SET width = width")
+          .run()
+          .then(() => "updated")
+          .catch((error: Error) => error.message)
     );
 
     expect(update).toContain("stimulus assets are immutable");

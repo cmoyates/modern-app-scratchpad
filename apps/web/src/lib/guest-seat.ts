@@ -10,6 +10,7 @@ import {
 } from "@repo/contracts/session-control";
 import type { RedeemRefusal } from "@repo/contracts/session-control";
 import { Effect, Layer, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
 import {
   FetchHttpClient,
   HttpClient,
@@ -32,7 +33,8 @@ const runtime = Atom.runtime(
   Layer.mergeAll(
     KeyValueStore.layerStorage(() => localStorage),
     FetchHttpClient.layer,
-    SessionTransport.layer
+    SessionTransport.layer,
+    SecureRandom.layerWebCrypto
   )
 );
 

@@ -10,6 +10,7 @@ import type {
   SubjectsRepo,
 } from "@repo/db";
 import { Layer } from "effect";
+import type { SecureRandom } from "effect/crypto";
 import { HttpRouter } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
@@ -37,7 +38,8 @@ export const makeAssessorRpcHandler = <E>(
     | AttemptsRepo
     | StimulusUrls
     | SessionControl
-    | AuthSessions,
+    | AuthSessions
+    | SecureRandom.SecureRandom,
     E
   >,
   options?: { readonly memoMap?: Layer.MemoMap }

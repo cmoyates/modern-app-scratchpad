@@ -41,6 +41,7 @@ import {
   Redacted,
   Schema,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { OtlpExporter } from "effect/observability";
 
 import { AuthSessionError } from "./auth-session-error";
@@ -344,6 +345,8 @@ export const NotesLive = Layer.mergeAll(
   SessionControlLive,
   AuthSessionsLive
 ).pipe(
+  // New ids (subjects, attempts, sessions).
+  Layer.provideMerge(SecureRandom.layerWebCrypto),
   Layer.provideMerge(TelemetryLive),
   Layer.merge(ErrorReportingLive),
   Layer.merge(WideEventEnvironmentLive)

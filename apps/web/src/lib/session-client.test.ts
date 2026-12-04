@@ -17,6 +17,7 @@ import type {
 import type { ViewerView } from "@repo/domain/assessment-session";
 import { Effect, Latch, Queue, Schema, SubscriptionRef } from "effect";
 import type { Scope } from "effect";
+import { SecureRandom } from "effect/crypto";
 import * as Socket from "effect/socket/Socket";
 import { TestClock } from "effect/testing";
 
@@ -145,7 +146,8 @@ const advance = (ms: number) =>
 const startClient = (session: FakeSession, forTarget = target) =>
   Effect.gen(function* startSessionClient() {
     const client = yield* makeSessionClient(forTarget).pipe(
-      Effect.provideService(SessionTransport, transportFor(session))
+      Effect.provideService(SessionTransport, transportFor(session)),
+      Effect.provide(SecureRandom.layerWebCrypto)
     );
 
     yield* settle;

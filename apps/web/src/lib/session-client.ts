@@ -31,6 +31,7 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect";
+import { SecureRandom } from "effect/crypto";
 import * as Socket from "effect/socket/Socket";
 
 import { makeBackoffSleep } from "./reconnect-backoff";
@@ -168,6 +169,7 @@ export const makeSessionClient = Effect.fnUntraced(function* makeSessionClient(
   target: SessionTarget
 ) {
   const transport = yield* SessionTransport;
+  const random = yield* SecureRandom.SecureRandom;
   const state = yield* SubscriptionRef.make(initialState);
   // Commands sent but not yet answered, by id, in sending order. Resent with
   // the same id on every new connection: the session acknowledges a repeat
@@ -400,20 +402,21 @@ export const makeSessionClient = Effect.fnUntraced(function* makeSessionClient(
   // the screen disables its controls, so nothing is queued behind the user's
   // back.
   const send = (command: SessionCommandInput) =>
-    Effect.suspend(() => {
+    Effect.gen(function* sendCommand() {
       if (writer === undefined) {
-        return Effect.succeed(false);
+        return false;
       }
 
-      const commandId = crypto.randomUUID();
+      const commandId = yield* random.uuidV4();
       // SAFETY: `command` is an `AssessmentCommand` without its id; adding
       // the id restores the same member of the union.
       const full = { ...command, commandId } as AssessmentCommand;
       const message: SessionClientMessage = { _tag: "Command", command: full };
 
       unanswered.set(commandId, message);
+      yield* write(message);
 
-      return Effect.as(write(message), true);
+      return true;
     });
 
   return { send, state };

@@ -7,6 +7,7 @@ import path from "node:path";
 
 import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import { Layer } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 import { AssessmentLibraryRepo } from "./assessment-library-repo";
 import { AttemptsRepo } from "./attempts-repo";
@@ -49,11 +50,12 @@ export const makeTestSubjectsRepo = (options?: {
   readonly migrate?: boolean;
 }) =>
   SubjectsRepo.layer.pipe(
-    Layer.provide(
+    Layer.provide([
       SqliteClient.layer({
         filename: makeDatabaseFile(options?.migrate ?? true),
-      })
-    )
+      }),
+      SecureRandom.layerWebCrypto,
+    ])
   );
 
 // `AssessmentLibraryRepo` on a fresh, migrated database: the seeded library
@@ -72,12 +74,15 @@ export const makeTestAssessmentLibraryRepo = (options?: {
 
 // `AttemptsRepo`, `SubjectsRepo` and `AssessmentLibraryRepo` sharing one
 // fresh, migrated database (attempts need a subject and a seeded version),
-// plus its `SqlClient`.
+// plus its `SqlClient` and `SecureRandom`.
 export const makeTestAttemptsServices = () =>
   Layer.mergeAll(
     AttemptsRepo.layer,
     SubjectsRepo.layer,
     AssessmentLibraryRepo.layer
   ).pipe(
-    Layer.provideMerge(SqliteClient.layer({ filename: makeDatabaseFile(true) }))
+    Layer.provideMerge([
+      SqliteClient.layer({ filename: makeDatabaseFile(true) }),
+      SecureRandom.layerWebCrypto,
+    ])
   );
