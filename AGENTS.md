@@ -356,3 +356,17 @@ For non-skill agents, treat the task map below as the local onboarding source: r
 | scope a monorepo | `--workspace <glob> / --changed-workspaces <ref>` (global flags, prefix any command) |
 
 <!-- fallow:setup-hooks:end -->
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `cmoyates/modern-app-scratchpad`, through `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one root `GLOSSARY.md` and `docs/adr/`, created when first needed. See `docs/agents/domain.md`.
