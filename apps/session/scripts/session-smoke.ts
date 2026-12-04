@@ -262,6 +262,14 @@ const connect = Effect.fn("connect")(function* connect(
   return { closeCode, next, send, write };
 });
 
+// The code a socket with this credential is closed with right away: a dead
+// seat (revoked, ended) is told why, so a browser stops retrying.
+const deadSeatCloseCode = (url: string, credential: string) =>
+  connect(url, credential).pipe(
+    Effect.flatMap((socket) => socket.closeCode),
+    Effect.scoped
+  );
+
 // Whether a socket with this credential is refused (at the upgrade, or
 // closed right after).
 const connectOutcome = (url: string, credential: string) =>
@@ -471,8 +479,8 @@ const program = Effect.gen(function* smoke() {
     (yield* viewer.closeCode) === 4403
   );
   yield* check(
-    "the old seat's credential is refused",
-    (yield* connectOutcome(url, seat.credential)) === "refused"
+    "the old seat's credential is closed at once with 4403",
+    (yield* deadSeatCloseCode(url, seat.credential)) === 4403
   );
 
   const newSeat = yield* joinedSeat(newLink.invitation);
@@ -517,13 +525,13 @@ const program = Effect.gen(function* smoke() {
   );
 
   const [afterEnd, inviteAfterEnd] = yield* Effect.all([
-    connectOutcome(url, newSeat.credential),
+    deadSeatCloseCode(url, newSeat.credential),
     assessor.inviteAttemptViewer({ id: session.attemptId }).pipe(Effect.flip),
   ]);
 
   yield* check(
-    "after the end, the guest credential and new links are refused",
-    afterEnd === "refused" && inviteAfterEnd._tag === "AttemptNotLiveError"
+    "after the end, the guest credential gets 4410 and new links are refused",
+    afterEnd === 4410 && inviteAfterEnd._tag === "AttemptNotLiveError"
   );
 
   if (failures > 0) {

@@ -204,6 +204,16 @@ const connectOnce = (
   );
 
 const connection = (seat: GuestSeat) =>
+  // An expired seat is refused before the session is reached, without a close
+  // code: don't try.
+  seat.expiresAt * 1000 <= Date.now()
+    ? Stream.make({
+        _tag: "Closed",
+        reason: "expired",
+      } satisfies GuestConnection)
+    : liveConnection(seat);
+
+const liveConnection = (seat: GuestSeat) =>
   Stream.callback<GuestConnection, ConnectionLost, Socket.WebSocketConstructor>(
     (queue) =>
       Queue.offer(queue, { _tag: "Connecting" }).pipe(

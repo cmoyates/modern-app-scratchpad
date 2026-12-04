@@ -128,6 +128,34 @@ const refusedRedeem = (refusal: RedeemRefusal) =>
     Effect.as({ _tag: "Refused", refusal } satisfies RedeemResult)
   );
 
+// A genuine credential that is no longer good: accept the pair and
+// close it at once with the reason's code. A refused upgrade reaches a
+// browser as a bare 1006, which it would keep retrying; a close code
+// tells it to stop. The socket isn't kept, so nothing stays awake.
+const closeAtOnce = (code: number, reason: string) => {
+  const { 0: client, 1: server } = new workerd.WebSocketPair();
+
+  server.accept();
+  server.close(code, reason);
+
+  const raw = new workerd.Response(null, {
+    headers: { "sec-websocket-protocol": sessionSubprotocol },
+    status: 101,
+    webSocket: client,
+  });
+
+  return HttpServerResponse.setBody(
+    HttpServerResponse.empty({ status: 101 }),
+    HttpBody.raw(raw)
+  );
+};
+
+const terminalCloseCodes = {
+  expired: sessionCloseCodes.credentialExpired,
+  revoked: sessionCloseCodes.credentialRevoked,
+  session_ended: sessionCloseCodes.sessionEnded,
+} as const;
+
 type SeatCheck =
   | { readonly _tag: "Seated"; readonly seat: Seat }
   | { readonly _tag: "Refused"; readonly closeCode: number };
@@ -307,8 +335,14 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
             identity.value.sessionId
           );
 
-          if (verdict !== "ok") {
+          if (verdict === "wrong_session") {
             return yield* refuseUpgrade(verdict, 403);
+          }
+
+          if (verdict !== "ok") {
+            yield* annotateWideEvent({ "session.refusal": verdict });
+
+            return closeAtOnce(terminalCloseCodes[verdict], verdict);
           }
 
           const { exp, gen, role } = claims.value;
