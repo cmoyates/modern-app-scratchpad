@@ -8,6 +8,7 @@ import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
 import { makeErrorReportingLayer } from "@repo/observability/errors";
 import {
+  currentTraceparent,
   flushTelemetry,
   makeTelemetryLayer,
 } from "@repo/observability/tracing";
@@ -44,15 +45,18 @@ class SyncNotifyError extends taggedErrorClass<SyncNotifyError>()(
 const notifySync = Effect.fn("notifySync")(
   function* notifySync(upTo: number) {
     const body = yield* encodeNotification({ upTo });
+    const headers = new Headers({ "content-type": "application/json" });
+    const traceparent = yield* currentTraceparent;
+
+    // Lets the Sync Worker's spans join this trace.
+    if (traceparent !== undefined) {
+      headers.set("traceparent", traceparent);
+    }
 
     const response = yield* Effect.tryPromise({
       catch: (cause) => new SyncNotifyError({ cause }),
       try: () =>
-        env.SYNC.fetch(syncNotifyUrl, {
-          body,
-          headers: { "content-type": "application/json" },
-          method: "POST",
-        }),
+        env.SYNC.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
     });
 
     if (!response.ok) {

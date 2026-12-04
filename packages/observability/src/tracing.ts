@@ -8,7 +8,7 @@
 // printed as a JSON line for Workers Logs. Without a token nothing is
 // exported and `flushTelemetry` does nothing.
 import { Duration, Effect, Layer, Logger, Option, Redacted } from "effect";
-import { FetchHttpClient } from "effect/http";
+import { FetchHttpClient, Headers, HttpTraceContext } from "effect/http";
 import {
   OtlpExporter,
   OtlpLogger,
@@ -91,3 +91,31 @@ export const flushTelemetry = Effect.gen(function* flushTelemetry() {
 
   yield* flusher.flush.pipe(Effect.timeoutOption(flushTimeout));
 });
+
+// The current span as a W3C `traceparent`, for a call into another Worker or
+// a Durable Object: the callee continues the trace with
+// `continueTraceFrom`. `undefined` outside any span.
+export const currentTraceparent = Effect.currentSpan.pipe(
+  Effect.option,
+  Effect.map((span) =>
+    span.pipe(
+      Option.map((active) => HttpTraceContext.toHeaders(active).traceparent),
+      Option.getOrUndefined
+    )
+  )
+);
+
+// Runs `effect` as part of the caller's trace, when a valid `traceparent`
+// came with the call; otherwise as a new trace.
+export const continueTraceFrom =
+  (traceparent: string | undefined) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Option.match(
+      HttpTraceContext.w3c(
+        Headers.fromInput({ traceparent: traceparent ?? "" })
+      ),
+      {
+        onNone: () => effect,
+        onSome: (parent) => Effect.withParentSpan(effect, parent),
+      }
+    );

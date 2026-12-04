@@ -137,6 +137,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
+        "alchemy": "catalog:",
         "effect": "catalog:",
         "posthog-node": "^6.4.2",
       },

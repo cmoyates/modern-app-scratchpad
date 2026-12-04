@@ -1,13 +1,17 @@
 // Infrastructure definition (deploy time only): Workers Observability for every
-// Worker in the stack. Logs go to PostHog through a Cloudflare OTLP destination;
-// traces are exported by the Workers themselves (see the web's
-// `telemetry.server.ts`), because Cloudflare can't export traces to PostHog.
+// Worker in the stack, and PostHog export for Effect-native Workers.
+//
+// Cloudflare's own export (`ObservabilityDestination`) needs Workers Paid; on
+// Free it never runs. So each Worker exports its own spans and logs over OTLP:
+// the web Worker through `makeTelemetryLayer` (`tracing.ts`), Effect-native
+// Workers through `postHogTelemetry` below.
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { Config, Effect, Option, Redacted } from "effect";
+import * as Alchemy from "alchemy";
+import { Config, Effect, Layer, Option, Redacted } from "effect";
 
-import { isPresentToken } from "./tracing";
+import { isPresentToken, postHogOtlpUrl } from "./tracing";
 
-const postHogLogsUrl = "https://us.i.posthog.com/i/v1/logs";
+const postHogLogsUrl = `${postHogOtlpUrl}/v1/logs`;
 
 // Read from the root `.env`. Unset or blank (CI, fresh clones, a copied
 // `.env.example`) deploys without export.
@@ -16,6 +20,9 @@ const postHogLogsUrl = "https://us.i.posthog.com/i/v1/logs";
 export const postHogProjectToken = Config.option(
   Config.Redacted("POSTHOG_PROJECT_TOKEN")
 ).pipe(Effect.orDie, Effect.map(Option.filter(isPresentToken)));
+
+const bearer = (token: Redacted.Redacted<string>) =>
+  Redacted.make(`Bearer ${Redacted.value(token)}`);
 
 // One destination, shared: yielding the same logical id again returns it.
 const postHogLogs = Effect.gen(function* declarePostHogLogs() {
@@ -29,7 +36,7 @@ const postHogLogs = Effect.gen(function* declarePostHogLogs() {
     "PostHogLogs",
     {
       headers: {
-        Authorization: Redacted.make(`Bearer ${Redacted.value(token.value)}`),
+        Authorization: bearer(token.value),
       },
       logpushDataset: "opentelemetry-logs",
       url: postHogLogsUrl,
@@ -58,3 +65,29 @@ export const workerObservability = Effect.gen(
     };
   }
 );
+
+// Alchemy's per-event OTLP export for an Effect-native Worker (and its Durable
+// Objects): every fetch, RPC or socket event gets exporters in its request
+// scope, flushed in `waitUntil` when the event ends. Provide it on the
+// Worker's init Effect. Bound at deploy only when the token is set; at runtime
+// Alchemy reads what was bound, so an unset token exports nothing.
+// Traces and logs only: PostHog Metrics is alpha.
+export const postHogTelemetry = (serviceName: string) =>
+  Layer.unwrap(
+    postHogProjectToken.pipe(
+      Effect.map(
+        Option.match({
+          onNone: () => Layer.empty,
+          onSome: (token) => {
+            const headers = { authorization: bearer(token) };
+
+            return Alchemy.Telemetry.layerOtlp({
+              logs: { headers, url: postHogLogsUrl },
+              serviceName,
+              traces: { headers, url: `${postHogOtlpUrl}/v1/traces` },
+            });
+          },
+        })
+      )
+    )
+  );

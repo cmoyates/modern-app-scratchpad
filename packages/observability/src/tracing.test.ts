@@ -2,7 +2,12 @@ import { afterAll, beforeEach, expect, test } from "bun:test";
 
 import { Effect, Option, Redacted } from "effect";
 
-import { flushTelemetry, makeTelemetryLayer } from "./tracing";
+import {
+  continueTraceFrom,
+  currentTraceparent,
+  flushTelemetry,
+  makeTelemetryLayer,
+} from "./tracing";
 
 interface ReceivedExport {
   readonly path: string;
@@ -92,4 +97,32 @@ test.each([
   }).pipe(Effect.provide(telemetryTo(token)), Effect.runPromise);
 
   expect(receivedExports).toHaveLength(0);
+});
+
+test("a traceparent carries the trace into another Worker or Durable Object", async () => {
+  const { caller, callee } = await Effect.gen(function* callAcross() {
+    const callerSpan = yield* Effect.currentSpan;
+    const traceparent = yield* currentTraceparent;
+
+    // What the callee runs, given only the string that crossed the boundary.
+    const calleeSpan = yield* Effect.currentSpan.pipe(
+      Effect.withSpan("TracingTest.callee"),
+      continueTraceFrom(traceparent)
+    );
+
+    return { callee: calleeSpan, caller: callerSpan };
+  }).pipe(Effect.withSpan("TracingTest.caller"), Effect.runPromise);
+
+  expect(callee.traceId).toBe(caller.traceId);
+  expect(Option.getOrUndefined(callee.parent)?.spanId).toBe(caller.spanId);
+});
+
+test("without a traceparent the callee starts its own trace", async () => {
+  const callee = await Effect.currentSpan.pipe(
+    Effect.withSpan("TracingTest.callee"),
+    continueTraceFrom(undefined),
+    Effect.runPromise
+  );
+
+  expect(Option.isNone(callee.parent)).toBe(true);
 });

@@ -4,7 +4,11 @@
 // through the Website.
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { SyncNotificationSchema } from "@repo/domain/sync";
-import { workerObservability } from "@repo/observability/resources";
+import {
+  postHogTelemetry,
+  workerObservability,
+} from "@repo/observability/resources";
+import { currentTraceparent } from "@repo/observability/tracing";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as ServerRequest from "effect/http/HttpServerRequest";
@@ -20,7 +24,7 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
   Effect.gen(function* makeSyncProps() {
     return {
       main: import.meta.url,
-      // Logs to PostHog when `POSTHOG_PROJECT_TOKEN` is set at deploy.
+      // Workers Logs; PostHog export comes from `postHogTelemetry` below.
       observability: yield* workerObservability,
       // No public URL (stable or preview): `/notify` must only be reachable
       // through the Website's service binding.
@@ -31,6 +35,8 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
     const hubs = yield* SyncHub;
 
     return {
+      // Alchemy wraps each request in an HTTP server span that continues the
+      // web request's trace from its `traceparent`.
       fetch: Effect.gen(function* handleRequest() {
         const request = yield* HttpServerRequest;
         const hub = hubs.getByName(hubName);
@@ -44,7 +50,8 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
             SyncNotificationSchema
           );
 
-          yield* hub.notify(upTo);
+          // The hub runs in its own isolate: hand it the trace explicitly.
+          yield* hub.notify(upTo, yield* currentTraceparent);
 
           return HttpServerResponse.empty({ status: 204 });
         }
@@ -58,5 +65,8 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
         )
       ),
     };
-  })
+  }).pipe(
+    // Spans and logs to PostHog, per event (the hub's included).
+    Effect.provide(postHogTelemetry("sync"))
+  )
 ) {}
