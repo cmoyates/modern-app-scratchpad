@@ -8,6 +8,7 @@ import path from "node:path";
 import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import { Layer } from "effect";
 
+import { AssessmentLibraryRepo } from "./assessment-library-repo";
 import { NotesRepo } from "./notes-repo";
 import { SubjectsRepo } from "./subjects-repo";
 
@@ -48,6 +49,20 @@ export const makeTestSubjectsRepo = (options?: {
 }) =>
   SubjectsRepo.layer.pipe(
     Layer.provide(
+      SqliteClient.layer({
+        filename: makeDatabaseFile(options?.migrate ?? true),
+      })
+    )
+  );
+
+// `AssessmentLibraryRepo` on a fresh, migrated database: the seeded library
+// (or an empty database with `migrate: false`). Also provides the
+// `SqlClient`, so tests can try writes the repo never makes.
+export const makeTestAssessmentLibraryRepo = (options?: {
+  readonly migrate?: boolean;
+}) =>
+  AssessmentLibraryRepo.layer.pipe(
+    Layer.provideMerge(
       SqliteClient.layer({
         filename: makeDatabaseFile(options?.migrate ?? true),
       })

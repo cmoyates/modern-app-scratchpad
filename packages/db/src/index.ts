@@ -1,3 +1,7 @@
+export { AssessmentLibraryRepo } from "./assessment-library-repo";
+
+export { AssessmentLibraryRepoError } from "./assessment-library-repo-error";
+
 export { NotesRepo } from "./notes-repo";
 
 export { NotesRepoError } from "./notes-repo-error";
