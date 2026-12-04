@@ -10,7 +10,7 @@ Two people, presenter and viewer, run a one-on-one image-hotspot assessment remo
 
 - `bun run test`: 43 pass (design-tokens 2, db 6, observability 14, web 21), matching the audit. `typecheck`, `check`, `build` pass (turbo cache hits).
 - Versions as audited: Effect 4.2.0, Alchemy 2.0.0-beta.88, Nitro UI 0.3.0, Better Auth 1.7.29, TypeScript 7.0.2.
-- Still true: notes ungated (#14 open); email + password still on (#13 open); mobile is a template (no `@repo/domain`, no Effect, no networking code).
+- Still true: notes ungated (#14 since closed as superseded: the app becomes the assessment app); email + password still on (#13 open); mobile is a template (no `@repo/domain`, no Effect, no networking code).
 
 ## What the installed code says (investigated, not yet run)
 
@@ -78,7 +78,7 @@ Open:
 3. **Slice 2: mobile participant**: decomposed after the mobile spike.
 4. **Production readiness**: privacy, retention, deletion, security review, observability, cost guardrails.
 
-Prerequisite outside this plan: #14 (`CurrentUser` RPC middleware, `UnauthorizedError`, per-user scoping). Session authorization builds on it rather than duplicating it.
+The app is becoming the assessment app, so #14 (per-user notes) is closed as superseded; its reusable auth piece (`CurrentUser` RPC middleware, `UnauthorizedError`) moved into #29.
 
 Deferred (brief section 17): authoring tools, recording, transcription, call notifications, group calls, screen sharing, other activity types.
 
@@ -90,13 +90,13 @@ Deferred (brief section 17): authoring tools, recording, transcription, call not
 
 ## Issue map
 
-Epic #15. Prerequisite: #14.
+Epic #15.
 
 | Track | Issues |
 | --- | --- |
 | Decisions | #17 viewer access, #18 response protocol, #19 DO ↔ D1 consistency |
 | Spikes | #20 session transport, #21 RealtimeKit, #23 mobile feasibility |
-| Slice 1 (#16) | #25 geometry → #26 state machine (← #18) → #27 stimuli → #28 coordinator (← #19, #20, #26, #27) → #29 lifecycle + authz (← #14, #17, #28) → #30 web UI (← #25, #29) → #31 RealtimeKit credentials (← #21, #29) → #32 web media (← #30, #31) |
+| Slice 1 (#16) | #25 geometry → #26 state machine (← #18) → #27 stimuli → #28 coordinator (← #19, #20, #26, #27) → #29 lifecycle + authz (← #17, #28) → #30 web UI (← #25, #29) → #31 RealtimeKit credentials (← #21, #29) → #32 web media (← #30, #31) |
 | Slice 2 | #22 mobile (decomposed after #23) |
 | Later | #24 production readiness |
 
