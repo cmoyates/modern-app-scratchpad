@@ -79,12 +79,16 @@ Source: `@alchemy.run/cloudflare/src/Workers/RpcDurableObject.ts`, `alchemy/src/
 
 `Cloudflare.SqlMigrations` applies a migrations directory on activation, each file atomically. This gives the session DO forward-only migrations.
 
-### Stimulus storage: R2 (#27)
+### Stimulus storage (#27, decided: R2 + signed Worker route)
 
-`R2.Bucket` + `PresignGetObject` (SigV4; works under `alchemy dev`). Options:
+Spike (2026-12-04, branch `spike/stimulus-storage`, never merged): with no card on the account, `R2.Bucket` was created on the real account without a billing prompt, and a deploy-time `Alchemy.Action` (`R2.WriteBucketLocal`/`ReadBucketLocal`) wrote and read an object back. Under `alchemy dev` the same Action writes the local bucket. Unverified: what happens past the free tier (10 GB-month, 1M Class A, 10M Class B ops) with no card; a seeded library is far below it.
 
-- presigned short-TTL URLs: cheap, but anyone holding the URL can fetch it until it expires;
-- streaming through a Worker after a check that accepts the owning assessor or that session's guest: every image costs a Worker request.
+Built:
+
+- **Storage**: one bucket (`packages/db/src/stimuli.resource.ts`), keys `stimuli/<sha256>`. The `StimuliSeed` action uploads every `packages/db/seed/stimuli/*.webp` it doesn't find, rerunning only when the file list changes. D1 holds the metadata (`stimulus_assets`) and versioned definitions; triggers refuse changes to either.
+- **Delivery**: `GET /api/stimuli/$assetId?exp=&sig=` checks an HMAC-SHA-256 signature (secret: `Alchemy.Random` `StimulusUrlSecret`) and a 5-minute expiry (user decision), then streams from the binding. URLs are issued only after an access check: to any signed-in assessor by `LibraryRpc.getAssessment` (the library is global), later to the attempt's owner (#36) and to that session's guest by its DO (#39).
+- **Trade-off** (vs R2 presigning or a per-request credential check): a leaked URL works until it expires, as with presigning, but the route stays on our origin and needs no S3 credentials. Every image is one Worker request (100k/day free). The check is a single HMAC (well under the 10 ms CPU limit).
+- **Seed**: six Unsplash photos (Unsplash License; sources in `seed/stimuli/SOURCES.md`) and one definition, `everyday-objects` v1. New stimuli or versions need a new migration.
 
 ### Media (#21, decided: P2P WebRTC + Cloudflare STUN/TURN)
 
@@ -173,7 +177,7 @@ Deferred: authoring tools, recording, transcription, call notifications, group c
 | Workers | 100k requests/day, 10 ms CPU | image delivery through a Worker; credential crypto (HMAC is cheap) |
 | Durable Objects | 100k rows written/day; duration quota | a pinned object (open stream) bills for the whole session, so the transport must hibernate |
 | D1 | 100k rows written/day (enforced since 2026-09-01) | finalize writes once per session |
-| R2 | free tier | small stimulus set |
+| R2 | 10 GB-month, 1M Class A, 10M Class B ops; no card needed (verified in #27) | small stimulus set; reads go through the Worker route |
 | STUN | free, unlimited | none |
 | TURN | 1,000 GB/month (shared with the SFU), then $0.05/GB | only relayed calls; no card needed on this account (verified in #21); no spending cap |
 | RealtimeKit | 10,000 participant-min/month, then $0.002/min | only if #21 picks it |
