@@ -32,6 +32,7 @@
     "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/cloudflare-runtime": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@posthog/rollup-plugin": "^1.8.0",
     "@tanstack/redact": "0.3.1",
     "@types/bun": "catalog:",
     "@types/node": "^26.6.11",
