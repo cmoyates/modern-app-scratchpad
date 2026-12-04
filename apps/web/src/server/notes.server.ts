@@ -4,7 +4,8 @@
 // Worker's for `AuthSessions`, and the
 // PostHog tracer (a no-op without `POSTHOG_PROJECT_TOKEN`).
 import * as D1Client from "@effect/sql-d1/D1Client";
-import { NotesRepo, SubjectsRepo } from "@repo/db";
+import { AssessmentLibraryRepo, NotesRepo, SubjectsRepo } from "@repo/db";
+import { stimulusObjectKey } from "@repo/domain/assessment-library";
 import { AuthSessionSchema } from "@repo/domain/auth";
 import { taggedErrorClass } from "@repo/domain/errors/tagged-error-class";
 import { SyncNotificationSchema } from "@repo/domain/sync";
@@ -33,6 +34,9 @@ import { OtlpExporter } from "effect/observability";
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
 import { env } from "./env.server";
+import { StimulusStore } from "./stimulus-store";
+import { StimulusStoreError } from "./stimulus-store-error";
+import { StimulusUrls } from "./stimulus-urls";
 import { SyncNotifier } from "./sync-notifier";
 
 // The D1 binding is read when the layer is first built (inside a request),
@@ -204,9 +208,36 @@ const WideEventEnvironmentLive = Layer.unwrap(
   )
 );
 
+const StimulusStoreLive = Layer.succeed(StimulusStore, {
+  get: (assetId: string) =>
+    Effect.tryPromise({
+      catch: (cause) => new StimulusStoreError({ cause }),
+      try: () => env.STIMULI.get(stimulusObjectKey(assetId)),
+    }).pipe(
+      Effect.map((object) =>
+        Option.fromNullishOr(object).pipe(
+          Option.map((found) => ({
+            body: found.body,
+            contentType:
+              found.httpMetadata?.contentType ?? "application/octet-stream",
+            size: found.size,
+          }))
+        )
+      )
+    ),
+});
+
+// The secret is read when the layer is first built, inside a request.
+const StimulusUrlsLive = Layer.unwrap(
+  Effect.sync(() => StimulusUrls.layer(Redacted.make(env.STIMULUS_URL_SECRET)))
+);
+
 export const NotesLive = Layer.mergeAll(
   NotesRepo.layer.pipe(Layer.provide(SqlLive)),
   SubjectsRepo.layer.pipe(Layer.provide(SqlLive)),
+  AssessmentLibraryRepo.layer.pipe(Layer.provide(SqlLive)),
+  StimulusStoreLive,
+  StimulusUrlsLive,
   SyncNotifierLive,
   AuthSessionsLive
 ).pipe(
@@ -234,7 +265,13 @@ export const runWithLiveServices = <A, Err>(
   program: Effect.Effect<
     A,
     Err,
-    AuthSessions | NotesRepo | SubjectsRepo | SyncNotifier
+    | AssessmentLibraryRepo
+    | AuthSessions
+    | NotesRepo
+    | StimulusStore
+    | StimulusUrls
+    | SubjectsRepo
+    | SyncNotifier
   >
 ) => notesRuntime.runPromise(program).finally(flushNotesTelemetryAfterResponse);
 

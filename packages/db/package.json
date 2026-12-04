@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./resources": "./src/database.resource.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./stimuli-resources": "./src/stimuli.resource.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -15,6 +16,7 @@
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@repo/domain": "workspace:*",
+    "alchemy": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

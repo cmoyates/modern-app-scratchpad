@@ -8,6 +8,7 @@ import AuthWorker from "./apps/auth/src/auth.ts";
 import Sync from "./apps/sync/src/sync.ts";
 import { Website } from "./apps/web/website.resource.ts";
 import { Database } from "./packages/db/src/database.resource.ts";
+import { seedStimuli } from "./packages/db/src/stimuli.resource.ts";
 
 const git = (...args: string[]) =>
   execFileSync("git", args, { encoding: "utf-8" }).trim();
@@ -38,6 +39,7 @@ export default Alchemy.Stack(
     const database = yield* Database;
     yield* Sync;
     yield* AuthWorker;
+    yield* seedStimuli;
     const website = yield* Website;
 
     return {

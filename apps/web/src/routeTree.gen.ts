@@ -18,6 +18,7 @@ import { Route as ApiMeRouteImport } from './routes/api.me'
 import { Route as ApiRpcRouteImport } from './routes/api.rpc'
 import { Route as ApiSyncRouteImport } from './routes/api.sync'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
+import { Route as ApiStimuliAssetIdRouteImport } from './routes/api.stimuli.$assetId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -64,6 +65,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStimuliAssetIdRoute = ApiStimuliAssetIdRouteImport.update({
+  id: '/api/stimuli/$assetId',
+  path: '/api/stimuli/$assetId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByTo {
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -98,6 +106,7 @@ export interface FileRoutesById {
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -111,6 +120,7 @@ export interface FileRouteTypes {
     | '/api/rpc'
     | '/api/sync'
     | '/api/auth/$'
+    | '/api/stimuli/$assetId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -122,6 +132,7 @@ export interface FileRouteTypes {
     | '/api/rpc'
     | '/api/sync'
     | '/api/auth/$'
+    | '/api/stimuli/$assetId'
   id:
     | '__root__'
     | '/'
@@ -133,6 +144,7 @@ export interface FileRouteTypes {
     | '/api/rpc'
     | '/api/sync'
     | '/api/auth/$'
+    | '/api/stimuli/$assetId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -145,6 +157,7 @@ export interface RootRouteChildren {
   ApiRpcRoute: typeof ApiRpcRoute
   ApiSyncRoute: typeof ApiSyncRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiStimuliAssetIdRoute: typeof ApiStimuliAssetIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -212,6 +225,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/stimuli/$assetId': {
+      id: '/api/stimuli/$assetId'
+      path: '/api/stimuli/$assetId'
+      fullPath: '/api/stimuli/$assetId'
+      preLoaderRoute: typeof ApiStimuliAssetIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -225,6 +245,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiRpcRoute: ApiRpcRoute,
   ApiSyncRoute: ApiSyncRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiStimuliAssetIdRoute: ApiStimuliAssetIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
