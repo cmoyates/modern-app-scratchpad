@@ -1,8 +1,8 @@
 // Attempts (#36): a subject taking one pinned assessment version. Every call
 // is scoped to the signed-in assessor; another assessor's attempt (or
 // subject) is "not found". Served as part of `AssessorRpc`, so tags name
-// their entity. Going live and ending are the session's moves (#29, #40), not
-// calls here.
+// their entity. Going live is `startAttemptSession`; ending is the session's
+// move (#40), not a call here.
 import {
   AttemptIdInputSchema,
   AttemptSchema,
@@ -20,6 +20,14 @@ import { Rpc, RpcGroup } from "effect/rpc";
 
 import { AssessorAuth } from "./assessor-auth";
 import { AssessmentWithStimuliSchema } from "./library-rpc";
+import { StartSessionResponseSchema } from "./session-control";
+
+// A live attempt's session: open it at `/api/session/<sessionId>` with a
+// credential (`session-socket.ts`).
+export const AttemptSessionSchema = Schema.Struct({
+  ...StartSessionResponseSchema.fields,
+  sessionId: Schema.String,
+});
 
 const NotFoundOrUnavailable = Schema.Union([
   AttemptNotFoundError,
@@ -65,5 +73,17 @@ export class AttemptsRpc extends RpcGroup.make(
     error: NotFoundOrUnavailable,
     payload: AttemptIdInputSchema,
     success: AssessmentWithStimuliSchema,
+  }),
+  // Takes a created attempt live in a new session, or re-enters the session
+  // of a live one, and returns the participants' credentials (#28). An ended
+  // attempt is refused.
+  Rpc.make("startAttemptSession", {
+    error: Schema.Union([
+      AttemptNotFoundError,
+      AttemptTransitionRejectedError,
+      AttemptsUnavailableError,
+    ]),
+    payload: AttemptIdInputSchema,
+    success: AttemptSessionSchema,
   })
 ).middleware(AssessorAuth) {}

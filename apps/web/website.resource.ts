@@ -8,6 +8,7 @@ import {
   serviceVersion,
   workerObservability,
 } from "@repo/observability/resources";
+import Session from "@repo/session";
 import Sync from "@repo/sync";
 import * as Alchemy from "alchemy";
 import { Effect, Option } from "effect";
@@ -36,6 +37,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
         AUTH: AuthWorker,
         DB: Database,
         SERVICE_VERSION: yield* serviceVersion,
+        SESSION: Session,
         STIMULI: StimuliBucket,
         STIMULUS_URL_SECRET: stimulusUrlSecret.text,
         SYNC: Sync,
@@ -43,7 +45,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
       },
       // A fixed dev origin (http://localhost:3000): Google's OAuth client
       // matches redirect URIs exactly, port included. Strict, so a busy port
-      // fails loudly instead of moving. Sync and Auth keep Alchemy's
+      // fails loudly instead of moving. Sync, Auth and Session keep Alchemy's
       // default ports (1337 and up).
       dev: { port: 3000, strictPort: true },
       observability: yield* workerObservability,

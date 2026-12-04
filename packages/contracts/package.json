@@ -10,6 +10,8 @@
     "./current-user": "./src/current-user.ts",
     "./library-rpc": "./src/library-rpc.ts",
     "./notes-rpc": "./src/notes-rpc.ts",
+    "./session-control": "./src/session-control.ts",
+    "./session-socket": "./src/session-socket.ts",
     "./subjects-rpc": "./src/subjects-rpc.ts"
   },
   "scripts": {

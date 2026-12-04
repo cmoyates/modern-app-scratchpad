@@ -7,8 +7,9 @@
 // Workers through `postHogTelemetry` below.
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import { Config, Effect, Layer, Option, Redacted } from "effect";
+import { Config, Effect, Layer, Logger, Option, Redacted } from "effect";
 
+import { consoleJsonWithTrace } from "./logging";
 import { isPresentToken, postHogOtlpUrl } from "./tracing";
 
 const postHogLogsUrl = `${postHogOtlpUrl}/v1/logs`;
@@ -46,8 +47,13 @@ const postHogLogs = Effect.gen(function* declarePostHogLogs() {
   return Option.some(destination);
 });
 
-// Setting `observability` replaces Alchemy's default, so logs and invocation
-// logs are restated. Traces stay off: Workers Traces can't reach PostHog.
+// Setting `observability` replaces Alchemy's default, so logs are restated.
+// Traces stay off: Workers Traces can't reach PostHog. Invocation logs stay
+// off too: they record each request, URL and headers included (seen in
+// `wrangler tail`; Cloudflare documents no per-field redaction), and those
+// carry what must never be logged: signed stimulus URLs, OAuth codes in Auth's
+// query strings, the session credential in a socket upgrade's
+// `Sec-WebSocket-Protocol`. Each Worker's wide events cover its requests.
 export const workerObservability = Effect.gen(
   function* makeWorkerObservability() {
     const destination = yield* postHogLogs;
@@ -60,7 +66,7 @@ export const workerObservability = Effect.gen(
           onSome: ({ slug }) => [slug],
         }),
         enabled: true,
-        invocationLogs: true,
+        invocationLogs: false,
       },
     };
   }
@@ -91,6 +97,14 @@ export const postHogTelemetry = (serviceName: string) =>
       )
     )
   );
+
+// For a Worker whose events must stay cheap to wake (a session object): Effect
+// logs, wide events included, go out as JSON lines to Workers Logs only, with
+// no exporter. Installed per event through Alchemy's telemetry hook, like
+// `postHogTelemetry`. PostHog never sees these events.
+export const workersLogsTelemetry = Alchemy.Telemetry.layer(
+  Logger.layer([consoleJsonWithTrace])
+);
 
 // What's being deployed, as `service.version` on every wide event. Set by the
 // root `alchemy.run.ts` from git (it runs only at deploy, so `node:child_process`

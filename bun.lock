@@ -58,6 +58,24 @@
         "typescript": "7.0.2",
       },
     },
+    "apps/session": {
+      "name": "@repo/session",
+      "version": "0.0.0",
+      "dependencies": {
+        "@alchemy.run/cloudflare": "catalog:",
+        "@repo/contracts": "workspace:*",
+        "@repo/domain": "workspace:*",
+        "@repo/observability": "workspace:*",
+        "alchemy": "catalog:",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "catalog:",
+        "@types/bun": "catalog:",
+        "@types/node": "^26.6.11",
+        "typescript": "^7.0.2",
+      },
+    },
     "apps/sync": {
       "name": "@repo/sync",
       "version": "0.0.0",
@@ -86,6 +104,7 @@
         "@repo/design-tokens": "workspace:*",
         "@repo/domain": "workspace:*",
         "@repo/observability": "workspace:*",
+        "@repo/session": "workspace:*",
         "@repo/sync": "workspace:*",
         "@tanstack/db": "1.0.0-rc.1.7",
         "@tanstack/react-db": "1.0.0-rc.1.7",
@@ -713,6 +732,8 @@
     "@repo/mobile": ["@repo/mobile@workspace:apps/mobile"],
 
     "@repo/observability": ["@repo/observability@workspace:packages/observability"],
+
+    "@repo/session": ["@repo/session@workspace:apps/session"],
 
     "@repo/sync": ["@repo/sync@workspace:apps/sync"],
 
