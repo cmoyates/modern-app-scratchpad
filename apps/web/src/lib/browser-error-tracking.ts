@@ -59,7 +59,7 @@ const loadPostHog = async () => {
   return posthog;
 };
 
-const postHog = () => {
+const postHog = async () => {
   if (postHogProjectToken === "" || typeof window === "undefined") {
     return;
   }
@@ -76,7 +76,7 @@ export const startBrowserErrorTracking = () => {
     console.error(missingTokenMessage);
   }
 
-  postHog();
+  void postHog();
 };
 
 // The router's error boundary catches render errors before `window.onerror`.

@@ -59,7 +59,7 @@ const writeFromElsewhere = (note: Note) => {
   notifyClients();
 };
 
-const tick = () => Bun.sleep(10);
+const tick = async () => Bun.sleep(10);
 
 // A title the fake client throws on synchronously, instead of rejecting.
 const throwingTitle = "throws synchronously";
@@ -72,7 +72,7 @@ interface SnapshotControl {
 const snapshotControl: SnapshotControl = { failuresLeft: 0 };
 
 mock.module("./notes-rpc-client", () => ({
-  createNote: (data: { id: string; title: string }) => {
+  createNote: async (data: { id: string; title: string }) => {
     if (data.title.length === 0) {
       return Promise.reject(new Error("Expected a non-empty title"));
     }
@@ -93,12 +93,12 @@ mock.module("./notes-rpc-client", () => ({
     // Deliberately no notification: the ack must not depend on the socket.
     return Promise.resolve({ note, seq: logChange(note.id) });
   },
-  deleteNote: (data: { id: string }) => {
+  deleteNote: async (data: { id: string }) => {
     server.notes.delete(data.id);
 
     return Promise.resolve({ seq: logChange(data.id) });
   },
-  getChangesSince: (data: { after: number }) => {
+  getChangesSince: async (data: { after: number }) => {
     const latest = new Map<string, number>();
 
     for (const entry of server.log) {
@@ -129,7 +129,7 @@ mock.module("./notes-rpc-client", () => ({
 
     return snapshot;
   },
-  updateNote: (data: { id: string; title?: string; done?: boolean }) => {
+  updateNote: async (data: { id: string; title?: string; done?: boolean }) => {
     const current = server.notes.get(data.id);
 
     if (!current) {

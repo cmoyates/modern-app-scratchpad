@@ -10,7 +10,7 @@ const claims = {
   sessionId: "session-1",
 } as const;
 
-const withCredentials = <A>(
+const withCredentials = async <A>(
   program: (credentials: SessionCredentials["Service"]) => Effect.Effect<A>,
   secret = "test-secret"
 ) =>

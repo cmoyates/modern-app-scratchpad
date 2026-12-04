@@ -45,7 +45,7 @@ const users = new Map<string, SignedInUser>([
 const disposers: (() => Promise<void>)[] = [];
 
 afterEach(async () => {
-  await Promise.all(disposers.splice(0).map((dispose) => dispose()));
+  await Promise.all(disposers.splice(0).map(async (dispose) => dispose()));
 });
 
 const makeHarness = (options?: {
@@ -124,12 +124,12 @@ const makeHarness = (options?: {
   disposers.push(dispose);
 
   // Requests as a browser page sends them: with cookies.
-  const runAs = <A, E>(
+  const runAs = async <A, E>(
     cookie: string | null,
     program: (client: AssessorRpcClient) => Effect.Effect<A, E>
   ) => {
     const fetchFromHandler: typeof fetch = Object.assign(
-      (input: RequestInfo | URL, init?: RequestInit) => {
+      async (input: RequestInfo | URL, init?: RequestInit) => {
         const headers = new Headers(init?.headers);
 
         if (cookie !== null) {
@@ -402,7 +402,9 @@ describe("AttemptsRpc handler", () => {
   const pinned = { definitionId: "everyday-objects", definitionVersion: 1 };
 
   // One of Alice's subjects with one attempt on it.
-  const aliceWithAttempt = (runAs: ReturnType<typeof makeHarness>["runAs"]) =>
+  const aliceWithAttempt = async (
+    runAs: ReturnType<typeof makeHarness>["runAs"]
+  ) =>
     runAs("session=alice", (client) =>
       Effect.gen(function* createSubjectAndAttempt() {
         const subject = yield* client.createSubject({ displayName: "Sam" });

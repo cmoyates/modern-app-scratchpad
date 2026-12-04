@@ -86,7 +86,7 @@ const notifySync = Effect.fn("notifySync")(
 
     const response = yield* Effect.tryPromise({
       catch: (cause) => new SyncNotifyError({ cause }),
-      try: () =>
+      try: async () =>
         env.SYNC.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
     });
 
@@ -184,7 +184,7 @@ const postToSession = Effect.fnUntraced(function* postToSession(
 
   return yield* Effect.tryPromise({
     catch: (cause) => new SessionControlError({ cause }),
-    try: () =>
+    try: async () =>
       env.SESSION.fetch(`https://session${path}`, {
         body,
         headers,
@@ -201,7 +201,7 @@ const decodeOk = <A>(
   response.ok
     ? Effect.tryPromise({
         catch: (cause) => new SessionControlError({ cause }),
-        try: () => response.text(),
+        try: async () => response.text(),
       }).pipe(
         Effect.flatMap(decode),
         Effect.mapError((cause) => new SessionControlError({ cause }))
@@ -314,7 +314,7 @@ const StimulusStoreLive = Layer.succeed(StimulusStore, {
   get: (assetId: string) =>
     Effect.tryPromise({
       catch: (cause) => new StimulusStoreError({ cause }),
-      try: () => env.STIMULI.get(stimulusObjectKey(assetId)),
+      try: async () => env.STIMULI.get(stimulusObjectKey(assetId)),
     }).pipe(
       Effect.map((object) =>
         Option.fromNullishOr(object).pipe(
@@ -367,7 +367,7 @@ export const flushNotesTelemetryAfterResponse = () => {
 // (`notes.server_fn`), and error reporting (there is no RPC boundary to do it).
 // Runs a request's work on the live services, then flushes its telemetry.
 // The caller owns its span, wide event and error reporting.
-export const runWithLiveServices = <A, Err>(
+export const runWithLiveServices = async <A, Err>(
   program: Effect.Effect<
     A,
     Err,
@@ -381,7 +381,7 @@ export const runWithLiveServices = <A, Err>(
   >
 ) => notesRuntime.runPromise(program).finally(flushNotesTelemetryAfterResponse);
 
-export const runWithNotes = <A, Err>(
+export const runWithNotes = async <A, Err>(
   name: string,
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, Err>
 ) =>

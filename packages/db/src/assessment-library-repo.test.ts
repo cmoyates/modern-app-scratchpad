@@ -13,7 +13,7 @@ import { makeTestAssessmentLibraryRepo } from "./testing";
 const seedDir = path.join(import.meta.dir, "../seed/stimuli");
 const sample = { definitionId: "everyday-objects", version: 1 };
 
-const runWithRepo = <A, E>(
+const runWithRepo = async <A, E>(
   program: (
     repo: AssessmentLibraryRepo["Service"],
     sql: SqlClient.SqlClient

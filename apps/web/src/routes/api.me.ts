@@ -38,7 +38,8 @@ const currentUserResponse = (request: Request) =>
 export const Route = createFileRoute("/api/me")({
   server: {
     handlers: {
-      GET: ({ request }) => runWithLiveServices(currentUserResponse(request)),
+      GET: async ({ request }) =>
+        runWithLiveServices(currentUserResponse(request)),
     },
   },
 });

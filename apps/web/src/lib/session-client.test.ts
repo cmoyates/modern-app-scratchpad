@@ -155,7 +155,7 @@ const startClient = (session: FakeSession, forTarget = target) =>
     return client;
   });
 
-const runTest = <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
+const runTest = async <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
   Effect.runPromise(
     effect.pipe(Effect.scoped, Effect.provide(TestClock.layer()))
   );
@@ -176,7 +176,7 @@ const tagsSent = (connection: FakeConnection) =>
   );
 
 describe("session client", () => {
-  test("says Hello, keeps the view and asks for its image once", () =>
+  test("says Hello, keeps the view and asks for its image once", async () =>
     runTest(
       Effect.gen(function* helloAndView() {
         const session = makeSession();
@@ -207,7 +207,7 @@ describe("session client", () => {
       })
     ));
 
-  test("asks again for an image whose URL expired while on another", () =>
+  test("asks again for an image whose URL expired while on another", async () =>
     runTest(
       Effect.gen(function* stimulusExpiry() {
         const session = makeSession();
@@ -252,7 +252,7 @@ describe("session client", () => {
       })
     ));
 
-  test("ignores a view older than the one it has", () =>
+  test("ignores a view older than the one it has", async () =>
     runTest(
       Effect.gen(function* newestViewWins() {
         const session = makeSession();
@@ -274,7 +274,7 @@ describe("session client", () => {
       })
     ));
 
-  test("reconnects after a drop and resends what wasn't answered", () =>
+  test("reconnects after a drop and resends what wasn't answered", async () =>
     runTest(
       Effect.gen(function* reconnectAndResend() {
         const session = makeSession();
@@ -331,7 +331,7 @@ describe("session client", () => {
       })
     ));
 
-  test("stops for good on a terminal close code", () =>
+  test("stops for good on a terminal close code", async () =>
     runTest(
       Effect.gen(function* terminalClose() {
         const session = makeSession();
@@ -353,7 +353,7 @@ describe("session client", () => {
       })
     ));
 
-  test("treats a silent connection as lost and keeps a pinging one", () =>
+  test("treats a silent connection as lost and keeps a pinging one", async () =>
     runTest(
       Effect.gen(function* silenceWatchdog() {
         const session = makeSession();
@@ -372,7 +372,7 @@ describe("session client", () => {
       })
     ));
 
-  test("reconnects at once when the browser is back online", () =>
+  test("reconnects at once when the browser is back online", async () =>
     runTest(
       Effect.gen(function* backOnline() {
         const session = makeSession();
@@ -402,7 +402,7 @@ describe("session client", () => {
       })
     ));
 
-  test("doesn't connect with an expired credential", () =>
+  test("doesn't connect with an expired credential", async () =>
     runTest(
       Effect.gen(function* expiredCredential() {
         const session = makeSession();

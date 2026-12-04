@@ -114,14 +114,14 @@ const syncSocketUrl = () => {
 const request = <A>(call: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({
     catch: (cause) => new NotesSyncRequestError({ cause }),
-    try: (signal) => call(signal),
+    try: async (signal) => call(signal),
   });
 
 const liveNotesSyncBackend = NotesSyncBackend.of({
   changesSince: (after) =>
-    request((signal) => getChangesSince({ after }, signal)),
+    request(async (signal) => getChangesSince({ after }, signal)),
   connect: socketEvents(() => new WebSocket(syncSocketUrl())),
-  snapshot: request((signal) => getNotesSnapshot(signal)),
+  snapshot: request(async (signal) => getNotesSnapshot(signal)),
 });
 
 // A socket open this long counts as stable and resets the reconnect backoff.
@@ -426,6 +426,6 @@ export const startNotesSyncRun = (
       sync.markStopped();
       fiber.interruptUnsafe();
     },
-    waitForSeq: (seq) => Effect.runPromise(sync.waitForSeq(seq)),
+    waitForSeq: async (seq) => Effect.runPromise(sync.waitForSeq(seq)),
   } satisfies NotesSyncRun;
 };

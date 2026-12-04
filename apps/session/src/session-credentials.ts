@@ -76,7 +76,7 @@ const signedTokens = <
   const sign = Effect.fnUntraced(function* sign(claims: S["Type"]) {
     const payload = Base64Url.encode(encoder.encode(encodeClaims(claims)));
 
-    const signature = yield* Effect.promise(() =>
+    const signature = yield* Effect.promise(async () =>
       crypto.subtle.sign("HMAC", key, signedInput(payload))
     );
 
@@ -99,7 +99,7 @@ const signedTokens = <
     }
 
     // WebCrypto compares in constant time.
-    const valid = yield* Effect.promise(() =>
+    const valid = yield* Effect.promise(async () =>
       crypto.subtle.verify(
         "HMAC",
         key,
@@ -144,7 +144,7 @@ export class SessionCredentials extends Context.Service<
     Layer.effect(
       SessionCredentials,
       Effect.gen(function* makeSessionCredentials() {
-        const key = yield* Effect.promise(() =>
+        const key = yield* Effect.promise(async () =>
           crypto.subtle.importKey(
             "raw",
             encoder.encode(Redacted.value(secret)),
@@ -209,7 +209,7 @@ export class SessionCredentials extends Context.Service<
 // The stored form of an invitation: its SHA-256, hex. The session object
 // keeps only this, so its storage never holds a usable link.
 export const invitationHash = (invitation: string) =>
-  Effect.promise(() =>
+  Effect.promise(async () =>
     crypto.subtle.digest("SHA-256", encoder.encode(invitation))
   ).pipe(Effect.map((digest) => Hex.encode(new Uint8Array(digest))));
 

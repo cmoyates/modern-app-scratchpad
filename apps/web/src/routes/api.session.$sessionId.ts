@@ -10,7 +10,7 @@ import { env } from "../server/env.server";
 export const Route = createFileRoute("/api/session/$sessionId")({
   server: {
     handlers: {
-      GET: ({ params, request }) => {
+      GET: async ({ params, request }) => {
         if (request.headers.get("Upgrade") !== "websocket") {
           return new Response("Expected a WebSocket upgrade", { status: 426 });
         }

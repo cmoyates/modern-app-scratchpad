@@ -46,7 +46,7 @@ const makePostHogReporter = (
           ...traceContextOf(fiber.cache.span),
         },
       })
-      .finally(() => client.shutdown());
+      .finally(async () => client.shutdown());
 
     options.schedule(send);
   });

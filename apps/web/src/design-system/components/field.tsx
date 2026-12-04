@@ -172,6 +172,7 @@ const FieldError = ({
 }: React.ComponentProps<"div"> & {
   errors?: ({ message?: string } | undefined)[];
 }) => {
+  // oxlint-disable-next-line typescript/promise-function-async -- returns a ReactNode, whose React 19 type includes Promise; never a promise here
   const content = useMemo(() => {
     if (children) {
       return children;

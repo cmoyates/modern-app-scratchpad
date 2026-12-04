@@ -53,14 +53,14 @@ const control = <Reply extends Schema.Top>(
   body: string,
   reply: Reply
 ) =>
-  Effect.promise(() =>
+  Effect.promise(async () =>
     worker
       .fetch(`https://session${path}`, {
         body,
         headers: { "content-type": "application/json" },
         method: "POST",
       })
-      .then((response) => response.text())
+      .then(async (response) => response.text())
   ).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(reply))),
     Effect.orDie
@@ -86,7 +86,7 @@ const connect = Effect.fn("connect")(function* connect(
   sessionId: string,
   credential: string
 ) {
-  const response = yield* Effect.promise(() =>
+  const response = yield* Effect.promise(async () =>
     worker.fetch(`https://session/sessions/${sessionId}/connect`, {
       headers: {
         "sec-websocket-protocol": `${sessionSubprotocol}, ${credential}`,
@@ -144,7 +144,7 @@ const connect = Effect.fn("connect")(function* connect(
 
 it.live("refuses a forged credential at the Worker gate", () =>
   Effect.gen(function* test() {
-    const response = yield* Effect.promise(() =>
+    const response = yield* Effect.promise(async () =>
       worker.fetch("https://session/sessions/s-forged/connect", {
         headers: {
           "sec-websocket-protocol": `${sessionSubprotocol}, not-a-credential`,
@@ -153,7 +153,7 @@ it.live("refuses a forged credential at the Worker gate", () =>
       })
     );
 
-    yield* Effect.promise(() => response.text());
+    yield* Effect.promise(async () => response.text());
     expect(response.status).toBe(403);
   })
 );
@@ -202,7 +202,7 @@ it.live(
 
       // Hibernate: the object's instance is torn down, its sockets stay open.
       // The next message wakes it (a fresh activation replays the events).
-      yield* Effect.promise(() => evictAllDurableObjects());
+      yield* Effect.promise(async () => evictAllDurableObjects());
       yield* presenter.send({ _tag: "Hello" });
       const afterWake = yield* presenter.next("PresenterView");
       expect(afterWake.view.revision).toBeGreaterThanOrEqual(accepted.revision);

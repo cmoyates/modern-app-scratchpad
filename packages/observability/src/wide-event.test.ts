@@ -21,7 +21,7 @@ class StoreDown extends Data.TaggedError("StoreDown")<{
   readonly message: string;
 }> {}
 
-const runUnit = <A, E>(
+const runUnit = async <A, E>(
   work: Effect.Effect<A, E>,
   expectedErrors: readonly string[] = []
 ) =>

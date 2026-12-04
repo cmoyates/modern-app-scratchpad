@@ -11,7 +11,7 @@ import { runWithNotes } from "./notes.server";
 
 export const listNotes = createServerFn({ method: "GET" })
   .validator(Schema.toStandardSchemaV1(NoteSearchSchema))
-  .handler(({ data }) =>
+  .handler(async ({ data }) =>
     runWithNotes("listNotes", (repo) =>
       repo.list(data).pipe(
         // The search text is user content: only whether there was one.
@@ -26,10 +26,11 @@ export const listNotes = createServerFn({ method: "GET" })
     )
   );
 
-export const getNoteStats = createServerFn({ method: "GET" }).handler(() =>
-  runWithNotes("getNoteStats", (repo) =>
-    repo.stats.pipe(
-      Effect.tap(({ total }) => annotateWideEvent({ "notes.total": total }))
+export const getNoteStats = createServerFn({ method: "GET" }).handler(
+  async () =>
+    runWithNotes("getNoteStats", (repo) =>
+      repo.stats.pipe(
+        Effect.tap(({ total }) => annotateWideEvent({ "notes.total": total }))
+      )
     )
-  )
 );

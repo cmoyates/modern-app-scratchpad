@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { NotesRepo } from "./notes-repo";
 import { makeTestNotesRepo } from "./testing";
 
-const runWithRepo = <A, E>(
+const runWithRepo = async <A, E>(
   program: (repo: NotesRepo["Service"]) => Effect.Effect<A, E>
 ) =>
   Effect.runPromise(

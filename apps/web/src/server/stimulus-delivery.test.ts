@@ -47,7 +47,7 @@ const makeHarness = (options?: { readonly storeDown?: boolean }) => {
     ])
   ).pipe(Layer.provideMerge(TestClock.layer()));
 
-  const run = <A, E>(
+  const run = async <A, E>(
     program: Effect.Effect<
       A,
       E,

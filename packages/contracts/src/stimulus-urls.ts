@@ -51,7 +51,7 @@ export class StimulusUrls extends Context.Service<
     Layer.effect(
       StimulusUrls,
       Effect.gen(function* makeStimulusUrls() {
-        const key = yield* Effect.promise(() =>
+        const key = yield* Effect.promise(async () =>
           crypto.subtle.importKey(
             "raw",
             encoder.encode(Redacted.value(secret)),
@@ -66,7 +66,7 @@ export class StimulusUrls extends Context.Service<
         ) {
           const expiresAt = (yield* nowInSeconds) + stimulusUrlTtlSeconds;
 
-          const signature = yield* Effect.promise(() =>
+          const signature = yield* Effect.promise(async () =>
             crypto.subtle.sign("HMAC", key, signedPayload(assetId, expiresAt))
           );
 
@@ -97,7 +97,7 @@ export class StimulusUrls extends Context.Service<
 
           const expiresAt = Number(expiresText);
 
-          const authentic = yield* Effect.promise(() =>
+          const authentic = yield* Effect.promise(async () =>
             crypto.subtle.verify(
               "HMAC",
               key,

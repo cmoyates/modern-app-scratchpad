@@ -8,7 +8,7 @@ import { makeTestSubjectsRepo } from "./testing";
 const alice = "user-alice";
 const bob = "user-bob";
 
-const runWithRepo = <A, E>(
+const runWithRepo = async <A, E>(
   program: (repo: SubjectsRepo["Service"]) => Effect.Effect<A, E>,
   options?: { readonly migrate?: boolean }
 ) =>

@@ -9,7 +9,7 @@ export const Route = createFileRoute("/api/sync")({
     handlers: {
       // Hand the upgrade to the Sync Worker and return its 101 response as is:
       // re-wrapping it in a new Response would drop the attached WebSocket.
-      GET: ({ request }) => {
+      GET: async ({ request }) => {
         if (request.headers.get("Upgrade") !== "websocket") {
           return new Response("Expected a WebSocket upgrade", { status: 426 });
         }

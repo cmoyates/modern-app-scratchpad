@@ -36,7 +36,7 @@ const NotesClientLive = Layer.effect(
 
 const notesClientRuntime = ManagedRuntime.make(NotesClientLive);
 
-const callNotes = <A, E>(
+const callNotes = async <A, E>(
   call: (client: NotesClient["Service"]) => Effect.Effect<A, E>,
   signal?: AbortSignal
 ) =>
@@ -47,19 +47,19 @@ const callNotes = <A, E>(
     { signal }
   );
 
-export const getNotesSnapshot = (signal?: AbortSignal) =>
+export const getNotesSnapshot = async (signal?: AbortSignal) =>
   callNotes((client) => client.snapshot(), signal);
 
-export const getChangesSince = (
+export const getChangesSince = async (
   input: ChangesSinceInput,
   signal?: AbortSignal
 ) => callNotes((client) => client.changesSince(input), signal);
 
-export const createNote = (input: CreateNoteInput) =>
+export const createNote = async (input: CreateNoteInput) =>
   callNotes((client) => client.create(input));
 
-export const updateNote = (input: UpdateNoteInput) =>
+export const updateNote = async (input: UpdateNoteInput) =>
   callNotes((client) => client.update(input));
 
-export const deleteNote = (input: DeleteNoteInput) =>
+export const deleteNote = async (input: DeleteNoteInput) =>
   callNotes((client) => client.remove(input));

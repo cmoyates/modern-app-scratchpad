@@ -11,7 +11,7 @@ const invitationTtlSeconds = 60;
 
 // One activation of the session object (fresh memory) over `database`, with a
 // test clock starting at the epoch.
-const activation = <A>(
+const activation = async <A>(
   database: Database,
   program: (seats: SessionSeats["Service"]) => Effect.Effect<A>
 ) =>

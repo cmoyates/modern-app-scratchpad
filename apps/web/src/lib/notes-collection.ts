@@ -12,7 +12,7 @@ let activeSyncRun: NotesSyncRun | undefined;
 
 // Without a running sync there's nothing to wait for: the next run's
 // snapshot already includes the write.
-const waitForSeq = (seq: number) =>
+const waitForSeq = async (seq: number) =>
   activeSyncRun?.waitForSeq(seq) ?? Promise.resolve();
 
 const waitForAll = async (writes: Promise<{ readonly seq: number }>[]) => {
@@ -26,17 +26,19 @@ export const notesCollection = createCollection({
   // Each handler resolves only once the write has synced back, so the
   // optimistic row is replaced by the server's without a gap. A rejected
   // server call rolls the optimistic change back.
-  onDelete: ({ transaction }) =>
-    waitForAll(transaction.mutations.map(({ key }) => deleteNote({ id: key }))),
-  onInsert: ({ transaction }) =>
+  onDelete: async ({ transaction }) =>
     waitForAll(
-      transaction.mutations.map(({ modified }) =>
+      transaction.mutations.map(async ({ key }) => deleteNote({ id: key }))
+    ),
+  onInsert: async ({ transaction }) =>
+    waitForAll(
+      transaction.mutations.map(async ({ modified }) =>
         createNote({ id: modified.id, title: modified.title })
       )
     ),
-  onUpdate: ({ transaction }) =>
+  onUpdate: async ({ transaction }) =>
     waitForAll(
-      transaction.mutations.map(({ changes, key }) =>
+      transaction.mutations.map(async ({ changes, key }) =>
         updateNote({ done: changes.done, id: key, title: changes.title })
       )
     ),
