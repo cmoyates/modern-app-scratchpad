@@ -79,7 +79,7 @@ const Region = ({ box, region }: { box: ImageBox; region: StageRegion }) => {
       className={cn(
         "pointer-events-none absolute top-(--region-top) left-(--region-left) h-(--region-height) w-(--region-width) rounded-sm",
         region.look === "selected"
-          ? "border-selection bg-selection/15 border-2"
+          ? "border-selection bg-selection/20 ring-background border-4 ring-1"
           : "border-border border"
       )}
       data-look={region.look}

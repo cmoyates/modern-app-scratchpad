@@ -16,11 +16,23 @@ import { StimulusStage } from "./stimulus-stage";
 
 const askForNewLink = "Ask the assessor for a new link.";
 
-const closedMessages: Record<SessionClosedReason, string> = {
-  ended: "The session has ended. Thank you!",
-  expired: `Your access has expired. ${askForNewLink}`,
-  replaced: `This seat moved to a newer link. ${askForNewLink}`,
+const closedNotices: Record<
+  SessionClosedReason,
+  { readonly title: string; readonly body: string }
+> = {
+  ended: { body: "Thank you!", title: "The session has ended" },
+  expired: { body: askForNewLink, title: "Your access has expired" },
+  replaced: {
+    body: askForNewLink,
+    title: "This seat moved to a newer link",
+  },
 };
+
+const ClosedNotice = ({ reason }: { reason: SessionClosedReason }) => (
+  <SessionNotice title={closedNotices[reason].title}>
+    <p>{closedNotices[reason].body}</p>
+  </SessionNotice>
+);
 
 const ViewerStage = ({
   connection,
@@ -83,11 +95,7 @@ export const ViewerSession = () => {
   const { connection, stimuli, view } = result.value;
 
   if (connection._tag === "Closed") {
-    return (
-      <SessionNotice title="You're out of the session">
-        <p>{closedMessages[connection.reason]}</p>
-      </SessionNotice>
-    );
+    return <ClosedNotice reason={connection.reason} />;
   }
 
   if (view?._tag !== "ViewerView") {
@@ -95,7 +103,7 @@ export const ViewerSession = () => {
   }
 
   if (view.view.status !== "active") {
-    return <SessionNotice title={closedMessages.ended} />;
+    return <ClosedNotice reason="ended" />;
   }
 
   return (
