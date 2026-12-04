@@ -9,6 +9,7 @@ import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import { Layer } from "effect";
 
 import { AssessmentLibraryRepo } from "./assessment-library-repo";
+import { AttemptsRepo } from "./attempts-repo";
 import { NotesRepo } from "./notes-repo";
 import { SubjectsRepo } from "./subjects-repo";
 
@@ -67,4 +68,16 @@ export const makeTestAssessmentLibraryRepo = (options?: {
         filename: makeDatabaseFile(options?.migrate ?? true),
       })
     )
+  );
+
+// `AttemptsRepo`, `SubjectsRepo` and `AssessmentLibraryRepo` sharing one
+// fresh, migrated database (attempts need a subject and a seeded version),
+// plus its `SqlClient`.
+export const makeTestAttemptsServices = () =>
+  Layer.mergeAll(
+    AttemptsRepo.layer,
+    SubjectsRepo.layer,
+    AssessmentLibraryRepo.layer
+  ).pipe(
+    Layer.provideMerge(SqliteClient.layer({ filename: makeDatabaseFile(true) }))
   );

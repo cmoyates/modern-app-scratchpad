@@ -6,6 +6,7 @@
   "exports": {
     "./assessor-auth": "./src/assessor-auth.ts",
     "./assessor-rpc": "./src/assessor-rpc.ts",
+    "./attempts-rpc": "./src/attempts-rpc.ts",
     "./current-user": "./src/current-user.ts",
     "./library-rpc": "./src/library-rpc.ts",
     "./notes-rpc": "./src/notes-rpc.ts",
