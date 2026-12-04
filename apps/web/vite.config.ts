@@ -43,6 +43,47 @@ const browserSourceMaps = (isDeployBuild: boolean) => {
   } satisfies PluginOption;
 };
 
+// Rolldown emits its runtime helpers as a chunk of their own
+// (`rolldown-runtime-*.js`) with no source map. PostHog's plugin still stamps
+// it with a chunk id, and `hog` then refuses the whole upload ("isn't a valid
+// js artifact"). An empty, valid map for any such chunk lets the upload go
+// through; there is no source to map in it anyway.
+const emptySourceMapsForMaplessChunks = (isDeployBuild: boolean) => {
+  if (!isDeployBuild) {
+    return null;
+  }
+
+  return {
+    applyToEnvironment: (environment) => environment.name === "client",
+    generateBundle(_options, bundle) {
+      for (const [fileName, output] of Object.entries(bundle)) {
+        const mapFileName = `${fileName}.map`;
+
+        const isMaplessChunk =
+          output.type === "chunk" &&
+          fileName.endsWith(".js") &&
+          output.map === null &&
+          !(mapFileName in bundle);
+
+        if (isMaplessChunk) {
+          this.emitFile({
+            fileName: mapFileName,
+            source: JSON.stringify({
+              file: fileName,
+              mappings: "",
+              names: [],
+              sources: [],
+              version: 3,
+            }),
+            type: "asset",
+          });
+        }
+      }
+    },
+    name: "empty-source-maps-for-mapless-chunks",
+  } satisfies PluginOption;
+};
+
 export default defineConfig(({ command }) => ({
   // The root `.env` holds the PostHog project token (write-only, safe to ship
   // to browsers); exposing it here lets browser error tracking read it.
@@ -66,6 +107,9 @@ export default defineConfig(({ command }) => ({
       : cloudflare({ compatibilityFlags: ["nodejs_compat"] }),
     tailwindcss(),
     tanstackStart(),
+    emptySourceMapsForMaplessChunks(
+      alchemyInjectsCloudflare && command === "build"
+    ),
     browserSourceMaps(alchemyInjectsCloudflare && command === "build"),
     // must come after tanstackStart()
     viteReact(),
