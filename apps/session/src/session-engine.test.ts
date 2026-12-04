@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
 import type { AssessmentDefinition } from "@repo/domain/assessment-session";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 
 import { SessionEngine } from "./session-engine";
 import { openTestSessionDatabase, testSessionSqlLayer } from "./testing";
@@ -53,8 +53,9 @@ const activation = async <A, E>(
   await Effect.runPromise(
     Effect.service(SessionEngine).pipe(
       Effect.flatMap(program),
-      Effect.provide(SessionEngine.layer),
-      Effect.provide(testSessionSqlLayer(database))
+      Effect.provide(
+        SessionEngine.layer.pipe(Layer.provide(testSessionSqlLayer(database)))
+      )
     )
   );
 

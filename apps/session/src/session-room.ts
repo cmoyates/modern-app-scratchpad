@@ -170,6 +170,7 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
       "apps/session/migrations"
     );
 
+    // oxlint-disable-next-line effecttsgo/return-effect-in-gen -- Alchemy's Durable Object shape: init returns the per-activation Effect.
     return Effect.gen(function* activate() {
       yield* migrations.apply().pipe(Effect.orDie);
       yield* state.setWebSocketAutoResponse(

@@ -47,7 +47,7 @@ export const LibraryRpcHandlers = LibraryRpc.toLayer(
           return yield* withStimulusUrls(stimulusUrls, assessment);
         }).pipe(Effect.catchTag("AssessmentLibraryRepoError", toUnavailable)),
       listAssessments: () =>
-        repo.list().pipe(
+        repo.list.pipe(
           Effect.tap((summaries) =>
             annotateWideEvent({ "assessments.count": summaries.length })
           ),

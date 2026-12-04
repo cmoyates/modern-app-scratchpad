@@ -60,7 +60,7 @@ describe("SessionCredentials", () => {
     ).toString("base64url");
 
     const results = await withCredentials((credentials) =>
-      Effect.all(
+      Effect.forEach(
         [
           `${swappedRole}.${signature}`,
           fromOtherSecret.credential,
@@ -68,7 +68,8 @@ describe("SessionCredentials", () => {
           `${payload}.${signature}.extra`,
           payload,
           "",
-        ].map((candidate) => credentials.verify(candidate)),
+        ],
+        (candidate) => credentials.verify(candidate),
         { concurrency: 1 }
       )
     );

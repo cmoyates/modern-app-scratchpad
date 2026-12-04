@@ -69,22 +69,37 @@ const seedFiles = readdirSync(seedDir)
     };
   });
 
+const singleRegionQuestion = {
+  _tag: "ImageHotspot",
+  correctRegionId: "only",
+  id: "q1",
+  regions: [{ id: "only", rect: { height: 1, width: 1, x: 0, y: 0 } }],
+  stimulus: { assetId: seedFiles[0]?.id },
+};
+
 const singleRegionContent = JSON.stringify({
+  options: { viewerFeedback: "selection" },
+  questions: [singleRegionQuestion],
+});
+
+// Valid but for its stimulus, which has no `stimulus_assets` row.
+const missingAssetContent = JSON.stringify({
   options: { viewerFeedback: "selection" },
   questions: [
     {
-      _tag: "ImageHotspot",
-      correctRegionId: "only",
-      id: "q1",
-      regions: [{ id: "only", rect: { height: 1, width: 1, x: 0, y: 0 } }],
-      stimulus: { assetId: seedFiles[0]?.id },
+      ...singleRegionQuestion,
+      regions: [
+        ...singleRegionQuestion.regions,
+        { id: "other", rect: { height: 1, width: 0.5, x: 0, y: 0 } },
+      ],
+      stimulus: { assetId: "f".repeat(64) },
     },
   ],
 });
 
 describe("AssessmentLibraryRepo", () => {
   test("lists the seeded definition at its newest version", async () => {
-    const summaries = await runWithRepo((repo) => repo.list());
+    const summaries = await runWithRepo((repo) => repo.list);
 
     expect(summaries).toEqual([
       {
@@ -115,10 +130,9 @@ describe("AssessmentLibraryRepo", () => {
 
   test("seeded asset rows match the image files byte for byte", async () => {
     const rows = await runWithRepo((repo) =>
-      Effect.all(
-        seedFiles.map(({ id }) => repo.getAsset(id)),
-        { concurrency: 1 }
-      )
+      Effect.forEach(seedFiles, ({ id }) => repo.getAsset(id), {
+        concurrency: 1,
+      })
     );
 
     expect(rows.map((row) => Option.getOrNull(row))).toEqual(seedFiles);
@@ -197,7 +211,7 @@ describe("AssessmentLibraryRepo", () => {
         `;
 
         return yield* Effect.all(
-          [repo.list(), repo.get(sample), repo.get({ ...sample, version: 2 })],
+          [repo.list, repo.get(sample), repo.get({ ...sample, version: 2 })],
           { concurrency: 1 }
         );
       })
@@ -225,19 +239,11 @@ describe("AssessmentLibraryRepo", () => {
   });
 
   test("a version naming a missing asset fails as a store fault", async () => {
-    const missingAsset = JSON.parse(singleRegionContent);
-
-    missingAsset.questions[0].regions.push({
-      id: "other",
-      rect: { height: 1, width: 0.5, x: 0, y: 0 },
-    });
-    missingAsset.questions[0].stimulus.assetId = "f".repeat(64);
-
     const error = await runWithRepo((repo, sql) =>
       Effect.gen(function* storeVersionWithMissingAsset() {
         yield* sql`
           INSERT INTO assessment_definition_versions (definition_id, version, content)
-          VALUES (${sample.definitionId}, 2, ${JSON.stringify(missingAsset)})
+          VALUES (${sample.definitionId}, 2, ${missingAssetContent})
         `;
 
         return yield* repo.get({ ...sample, version: 2 }).pipe(Effect.flip);
@@ -249,7 +255,7 @@ describe("AssessmentLibraryRepo", () => {
   });
 
   test("a failing store is a repo error", async () => {
-    const error = await runWithRepo((repo) => repo.list().pipe(Effect.flip), {
+    const error = await runWithRepo((repo) => repo.list.pipe(Effect.flip), {
       migrate: false,
     });
 

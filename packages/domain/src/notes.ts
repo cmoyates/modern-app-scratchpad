@@ -1,4 +1,4 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 // Wire types are plain Structs (not Schema.Class) so they serialize across
 // server-function and SSR boundaries without custom serializers.
@@ -28,12 +28,10 @@ export const defaultNoteSort: NoteSort = "newest";
 
 export const NoteSearchSchema = Schema.Struct({
   q: Schema.optional(
-    Schema.String.pipe(
-      Schema.catchDecoding(() => Effect.succeed(Option.none()))
-    )
+    Schema.String.pipe(Schema.catchDecoding(() => Effect.succeedNone))
   ),
   sort: NoteSortSchema.pipe(
-    Schema.catchDecoding(() => Effect.succeed(Option.some(defaultNoteSort))),
+    Schema.catchDecoding(() => Effect.succeedSome(defaultNoteSort)),
     Schema.withDecodingDefaultKey(Effect.succeed(defaultNoteSort))
   ),
 });

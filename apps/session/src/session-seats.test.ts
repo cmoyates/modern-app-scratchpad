@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
-import { Effect, Option } from "effect";
+import { Effect, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
 
 import { SessionSeats } from "./session-seats";
@@ -18,9 +18,12 @@ const activation = <A>(
   Effect.runPromise(
     Effect.service(SessionSeats).pipe(
       Effect.flatMap(program),
-      Effect.provide(SessionSeats.layer),
-      Effect.provide(testSessionSqlLayer(database)),
-      Effect.provide(TestClock.layer())
+      Effect.provide(
+        SessionSeats.layer.pipe(
+          Layer.provide(testSessionSqlLayer(database)),
+          Layer.provideMerge(TestClock.layer())
+        )
+      )
     )
   );
 
@@ -34,15 +37,13 @@ describe("SessionSeats", () => {
     const database = openTestSessionDatabase();
 
     const outcomes = await activation(database, (seats) =>
-      seats
-        .invite(invitation("first"))
-        .pipe(
-          Effect.andThen(
-            Effect.all([seats.redeem("first"), seats.redeem("first")], {
-              concurrency: 1,
-            })
-          )
+      seats.invite(invitation("first")).pipe(
+        Effect.andThen(
+          Effect.all([seats.redeem("first"), seats.redeem("first")], {
+            concurrency: 1,
+          })
         )
+      )
     );
 
     expect(outcomes).toEqual([

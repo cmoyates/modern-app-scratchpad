@@ -39,7 +39,7 @@ export class AssessmentLibraryRepo extends Context.Service<
   AssessmentLibraryRepo,
   {
     // Every definition at its newest version, by title.
-    readonly list: () => Effect.Effect<
+    readonly list: Effect.Effect<
       readonly AssessmentSummary[],
       AssessmentLibraryRepoError
     >;
@@ -112,9 +112,9 @@ export class AssessmentLibraryRepo extends Context.Service<
         `,
       });
 
-      const list = Effect.fn("AssessmentLibraryRepo.list")(
-        () => findSummaries(undefined),
-        Effect.mapError(toAssessmentLibraryRepoError)
+      const list = findSummaries(undefined).pipe(
+        Effect.mapError(toAssessmentLibraryRepoError),
+        Effect.withSpan("AssessmentLibraryRepo.list")
       );
 
       // A stored version that no longer decodes, or names an asset missing

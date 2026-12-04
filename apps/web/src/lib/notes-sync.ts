@@ -375,7 +375,7 @@ export const makeNotesSync = Effect.fnUntraced(function* makeNotesSync({
     }
 
     yield* applySnapshot(snapshot.success);
-    yield* pullLoop;
+    return yield* pullLoop;
   }).pipe(Effect.scoped, Effect.ensuring(Effect.sync(markStopped)));
 
   // Completes once the collection holds every change up to `seq`, or the run

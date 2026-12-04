@@ -3,11 +3,13 @@
 import { expect, it } from "@effect/vitest";
 import {
   InviteViewerResponseSchema,
+  RedeemInvitationRequestSchema,
   RedeemInvitationResponseSchema,
   StartSessionRequestSchema,
   StartSessionResponseSchema,
 } from "@repo/contracts/session-control";
 import {
+  SessionClientMessageJson,
   SessionServerMessageJson,
   sessionCloseCodes,
   sessionSubprotocol,
@@ -68,6 +70,12 @@ const encodeStartRequest = Schema.encodeSync(
   Schema.fromJsonString(StartSessionRequestSchema)
 );
 
+const encodeRedeemRequest = Schema.encodeSync(
+  Schema.fromJsonString(RedeemInvitationRequestSchema)
+);
+
+const encodeClientMessage = Schema.encodeSync(SessionClientMessageJson);
+
 const decodeServerMessage = Schema.decodeUnknownEffect(
   SessionServerMessageJson
 );
@@ -114,7 +122,7 @@ const connect = Effect.fn("connect")(function* connect(
   });
 
   const send = (message: SessionClientMessage) =>
-    Effect.sync(() => socket.send(JSON.stringify(message)));
+    Effect.sync(() => socket.send(encodeClientMessage(message)));
 
   const next = <T extends SessionServerMessage["_tag"]>(tag: T) =>
     Effect.gen(function* awaitMessage() {
@@ -170,7 +178,7 @@ it.live(
 
       const redeemed = yield* control(
         "/redeem",
-        JSON.stringify({ invitation: invited.invitation }),
+        encodeRedeemRequest({ invitation: invited.invitation }),
         RedeemInvitationResponseSchema
       );
 

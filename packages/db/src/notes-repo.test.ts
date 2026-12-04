@@ -49,7 +49,7 @@ describe("NotesRepo", () => {
   test("update of a missing note fails with NoteNotFoundError", async () => {
     const tag = await runWithRepo((repo) =>
       repo.update({ id: firstId, title: "Nope" }).pipe(
-        Effect.map(() => "updated"),
+        Effect.as("updated"),
         Effect.catchTag("NoteNotFoundError", (error) =>
           Effect.succeed(error._tag)
         )

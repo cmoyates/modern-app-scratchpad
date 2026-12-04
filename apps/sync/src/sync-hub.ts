@@ -77,6 +77,7 @@ export class SyncHub extends Cloudflare.DurableObject<SyncHub>()(
       withWorkerEnvironment
     );
 
+    // oxlint-disable-next-line effecttsgo/return-effect-in-gen -- Alchemy's Durable Object shape: init returns the per-activation Effect.
     return Effect.sync(() => ({
       fetch: Effect.gen(function* acceptSocket() {
         const [response] = yield* Cloudflare.upgrade();

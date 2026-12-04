@@ -64,16 +64,15 @@ const makeExportingLayer = (
     shutdownTimeout: flushTimeout,
   };
 
-  // Both register with the one `layerFlusher` (layers are memoized), so a
-  // single flush sends spans and logs.
-  return Layer.mergeAll(
-    OtlpTracer.layer({ ...shared, url: `${baseUrl}/v1/traces` }),
-    Logger.layer([
-      consoleJsonWithTrace,
-      OtlpLogger.make({ ...shared, url: `${baseUrl}/v1/logs` }),
-    ])
-  ).pipe(
-    Layer.provideMerge(OtlpExporter.layerFlusher),
+  // The tracer's `Flusher` is the logger's too, so a single flush sends spans
+  // and logs.
+  return Logger.layer([
+    consoleJsonWithTrace,
+    OtlpLogger.make({ ...shared, url: `${baseUrl}/v1/logs` }),
+  ]).pipe(
+    Layer.provideMerge(
+      OtlpTracer.layer({ ...shared, url: `${baseUrl}/v1/traces` })
+    ),
     Layer.provide([OtlpSerialization.layerProtobuf, FetchHttpClient.layer])
   );
 };

@@ -137,9 +137,7 @@ describe("toNormalizedPoint", () => {
       toNormalizedPoint({ x: 650, y: 600 }, pillarbox)
     );
 
-    expect(Schema.decodeUnknownSync(NormalizedPointSchema)(point)).toEqual(
-      point
-    );
+    expect(Schema.decodeSync(NormalizedPointSchema)(point)).toEqual(point);
   });
 });
 
@@ -251,9 +249,7 @@ describe("schemas", () => {
       rect: { height: 0.5, width: 0.5, x: -0.1, y: 0 },
     },
   ])("NormalizedRect rejects $case", ({ rect }) => {
-    expect(() =>
-      Schema.decodeUnknownSync(NormalizedRectSchema)(rect)
-    ).toThrow();
+    expect(() => Schema.decodeSync(NormalizedRectSchema)(rect)).toThrow();
   });
 
   test.each([
@@ -261,8 +257,6 @@ describe("schemas", () => {
     { x: 0, y: Number.NaN },
     { x: Number.POSITIVE_INFINITY, y: 0 },
   ])("NormalizedPoint rejects %o", (point) => {
-    expect(() =>
-      Schema.decodeUnknownSync(NormalizedPointSchema)(point)
-    ).toThrow();
+    expect(() => Schema.decodeSync(NormalizedPointSchema)(point)).toThrow();
   });
 });

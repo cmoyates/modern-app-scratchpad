@@ -107,9 +107,9 @@ describe("PublishedAssessmentDefinitionSchema", () => {
 
 describe("stimulus assets", () => {
   test("lists each stimulus a definition shows once", () => {
-    const definition = Schema.decodeUnknownSync(
-      PublishedAssessmentDefinitionSchema
-    )(withFirstQuestion({ stimulus: { assetId: assetB } }));
+    const definition = Schema.decodeSync(PublishedAssessmentDefinitionSchema)(
+      withFirstQuestion({ stimulus: { assetId: assetB } })
+    );
 
     expect(stimulusAssetIds(definition)).toEqual([assetB, assetA]);
   });
