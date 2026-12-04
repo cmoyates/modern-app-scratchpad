@@ -2,6 +2,8 @@
 
 Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 
+**Idiomatic first.** Write Effect v4, Alchemy v2, TanStack Start and Cloudflare code the way those libraries intend. Before you write code, check two places for the pattern: the installed source and docs (`node_modules/effect/AGENTS.md`, `node_modules/alchemy/src`, `node_modules/@alchemy.run/*/src`, the TanStack skills), and an existing analog in this repo. Don't start from a generic example or from memory. Where the repo's own convention differs from a generic example, the repo wins. Write a hand-rolled wrapper only when the library has no equivalent, and say why in a comment.
+
 ## Layout
 
 - Turborepo + bun workspaces. Use `bun`/`bunx` only.
