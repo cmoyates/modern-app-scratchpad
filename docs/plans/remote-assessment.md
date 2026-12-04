@@ -136,7 +136,10 @@ Superseded:
 
 **The RealtimeKit app exists and is unused.** `modern-app-scratchpad` (`0c2e861e-b48e-41be-b43a-da969f945aa2`) was created by `infra/realtimekit.run.ts` (stage `shared`). It can't be deleted and costs nothing unless it's used. It stays only in case #21 picks RealtimeKit; otherwise the stack file can go, but the app will remain on the account.
 
-## Open questions (user)  None right now.
+## Open questions (user)
+
+None right now.
+
 ## Sequence
 
 Two slices run in parallel, alongside the spikes:
