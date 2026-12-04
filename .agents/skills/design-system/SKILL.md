@@ -1,6 +1,6 @@
 ---
 name: design-system
-description: How this repo's design system is structured (shared @repo/design-tokens, web primitives over ui-sdk, mobile primitives over Nitro UI), its conventions and its rules. Use when building or changing any UI in apps/web or apps/mobile.
+description: How this repo's design system is structured (shared @repo/design-tokens, web primitives over native HTML, mobile primitives over Nitro UI), its conventions and its rules. Use when building or changing any UI in apps/web or apps/mobile.
 ---
 
 # Design system
@@ -8,11 +8,11 @@ description: How this repo's design system is structured (shared @repo/design-to
 ## Structure
 
 - Tokens: `packages/design-tokens`, shared by both apps. Raw tokens in `src/tokens.ts` (Radix `gray`, `blue`, `red` scales plus `white`, `space`, `radius`, `fontSize`, `duration`). Semantic variables in `src/variables.ts` point at them.
-- Web primitives: `apps/web/src/design-system/components`, one file each, thin wrappers over `@ui-sdk/react` entries (`@ui-sdk/react/button`). Look comes from ui-sdk's `web.css`, themed by `apps/web/src/design-system/theme.css`.
+- Web primitives: `apps/web/src/design-system/components`, one file each, plain React over native elements (`<button>`, `<input>`). Each root sets `data-ds="<name>"`; its look lives in `apps/web/src/design-system/components.css` (in `:where()`, so placement classes win), imported by `theme.css`.
 - Mobile primitives: `apps/mobile/src/design-system/components`, one file each, built from Nitro UI views (`View`, `Text`, `LiquidGlassView`, gesture recognizers).
 - Composites: `src/components/<surface>` in each app (none yet; the first notes one would go in `apps/web/src/components/notes/`). Built from primitives, may hold product logic.
 - Imports go one way: `src/routes` (web) or screens (mobile) → `src/components` → `src/design-system`. A composite moves to the primitives once a second surface needs it.
-- The two apps don't share components; they share tokens and the component API shape. A primitive that exists on both platforms keeps the same name, the same variant names and values, and `children` as its label. Event props follow each platform: `onClick` on web (ui-sdk), `onPress` on mobile.
+- The two apps don't share components; they share tokens and the component API shape. A primitive that exists on both platforms keeps the same name, the same variant names and values, and `children` as its label. Event props follow each platform: `onClick` on web, `onPress` on mobile.
 
 ## Conventions
 
@@ -27,7 +27,7 @@ description: How this repo's design system is structured (shared @repo/design-to
   - Intent: `accent` + `accent-foreground` (primary call to action), `destructive` (delete, errors).
   - Radius: `control` (buttons, inputs), `surface` (cards, popovers), `pill` (chips; web only, see Rules).
   - Size: `controlHeight` (44, the minimum tap target) for buttons and inputs; web `var(--control-height)`.
-- Web reads variables as CSS custom properties: `var(--secondary-foreground)`, `var(--space-4)`, `var(--radius-control)`. ui-sdk's `--ui-*` variables are mapped onto ours in `theme.css`; restyle ui-sdk there.
+- Web reads variables as CSS custom properties: `var(--secondary-foreground)`, `var(--space-4)`, `var(--radius-control)`.
 - Mobile reads colors and radii from `useTheme()` (`src/design-system/use-theme.ts`), which follows the system color scheme, and spacing and type from `@repo/design-tokens/tokens`:
 
 ```tsx
@@ -58,7 +58,7 @@ const theme = useTheme();
 
 ## Rules
 
-- Not `@ui-sdk/react/*` in a route; import the wrapper from `src/design-system/components`. If there's none, add the wrapper and its `INDEX.md` line first.
+- Not a raw `<input>` or form part in a route; import the primitive from `src/design-system/components`. If there's none, add it and its `INDEX.md` line first.
 - Not `nitro-ui-glass` in a screen; use the mobile primitive.
 - Not a raw `<button>` on web; use `Button`. Not a `View` with a `TapGestureRecognizer` as a button on mobile; use `Button`.
 - Not a hex, `rgb()` or named color (`"white"`, `0x666666ff`); use a semantic variable. Raw tokens (`--gray-11`, `gray11`) only inside `packages/design-tokens`.
@@ -79,5 +79,5 @@ const theme = useTheme();
 - Index: `apps/web/src/design-system/INDEX.md`, `apps/mobile/src/design-system/INDEX.md`. One line per primitive, with "use X instead" for overlapping ones.
 - Tokens and variables: `packages/design-tokens/src/{tokens,variables,theme}.ts`; web CSS: `packages/design-tokens/tokens.css` (generated), imported by `apps/web/src/design-system/theme.css`.
 - Lint: `outtrue` (`design-system/*`) in `apps/web/oxlint.config.ts` and `apps/mobile/oxlint.config.ts`, run by `bun run check` and on every edit by the Claude Code hook. Web also runs `@shadcn/lint`.
-- ui-sdk component docs: `apps/web/node_modules/@ui-sdk/react/docs/components/<name>.md`; Nitro UI docs via the `nitro-ui` skill.
+- Nitro UI docs via the `nitro-ui` skill.
 - Verification: web with `agent-browser` at 390 and 1280 wide, mobile with argent on the iOS simulator. Report unverified work as "unverified".

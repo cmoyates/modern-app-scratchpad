@@ -47,8 +47,6 @@ export const AuthField = ({
       <FieldDescription>{description}</FieldDescription>
     )}
     <FieldError />
-    {serverError === undefined ? null : (
-      <FieldError match>{serverError}</FieldError>
-    )}
+    {serverError === undefined ? null : <FieldError>{serverError}</FieldError>}
   </Field>
 );

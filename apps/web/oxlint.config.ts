@@ -28,11 +28,6 @@ export default defineConfig({
       "error",
       { layers: ["src/design-system", "src/components", "src/routes"] },
     ],
-    // ui-sdk is the library our primitives wrap; routes import the wrappers.
-    "design-system/wrapped-libraries": [
-      "error",
-      { libraries: ["@ui-sdk/react"] },
-    ],
   },
   settings: { "design-system": { primitives: "src/design-system/components" } },
 });

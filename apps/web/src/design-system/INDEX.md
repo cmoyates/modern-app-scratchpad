@@ -1,8 +1,8 @@
 # Web design system index
 
-Primitives wrap `@ui-sdk/react` and live in `src/design-system/components`. Import them by relative path. Styles come from `@ui-sdk/core/web.css`, themed by `src/design-system/theme.css` from the shared tokens in `@repo/design-tokens`.
+Primitives are plain React over native HTML elements and live in `src/design-system/components`. Import them by relative path. Each root carries `data-ds="<name>"`; its look is in `src/design-system/components.css`, from the shared tokens in `@repo/design-tokens`.
 
-Not here yet? Check ui-sdk's catalog in `node_modules/@ui-sdk/react/docs/llms.txt`, then add a wrapper here before using it.
+Not here yet? Add a primitive here (and its `INDEX.md` line) before using it.
 
 ## Actions
 
@@ -10,7 +10,7 @@ Not here yet? Check ui-sdk's catalog in `node_modules/@ui-sdk/react/docs/llms.tx
 
 ## Forms
 
-- Field: connects one control to its label, description and errors. Parts: `Field`, `FieldLabel` (required), `FieldDescription`, `FieldError` (empty shows the browser's message; `match` picks the failure). Use native constraints (`required`, `type="email"`); for a server error pass `invalid` and a `FieldError match`. A form stacks its fields in `FieldSet` (with a `FieldLegend` title) > `FieldGroup`. `src/design-system/components/field.tsx`
+- Field: connects one control to its label, description and errors. Parts: `Field`, `FieldLabel` (required), `FieldDescription`, `FieldError` (empty shows the browser's message; `match` picks the failure). Use native constraints (`required`, `type="email"`); for a server error pass `invalid` and render a `FieldError` with the message as children. A form stacks its fields in `FieldSet` (with a `FieldLegend` title) > `FieldGroup`. `src/design-system/components/field.tsx`
 - Input: a single line of text, inside a `Field`. Uncontrolled with `name` for forms read through `FormData`. Not for long text. `src/design-system/components/input.tsx`
 
 ```tsx

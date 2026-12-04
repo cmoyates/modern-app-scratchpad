@@ -104,7 +104,7 @@ Per Alchemy's guide (https://alchemy.run/better-auth/), on an Effect-native Work
 
 Code is the source of truth. Both apps share `@repo/design-tokens`; each has its own primitives.
 
-- Web primitives: `apps/web/src/design-system/components` (wrap `@ui-sdk/react`). Index: `apps/web/src/design-system/INDEX.md`.
+- Web primitives: `apps/web/src/design-system/components` (native HTML, styled in `src/design-system/components.css` by `data-ds`). Index: `apps/web/src/design-system/INDEX.md`.
 - Mobile primitives: `apps/mobile/src/design-system/components` (wrap Nitro UI views). Index: `apps/mobile/src/design-system/INDEX.md`.
 - Composites (product-specific, built from primitives): `src/components/<surface>` in each app.
 - Read the app's `INDEX.md` before building or choosing a component, and the `design-system` skill before building any UI.
@@ -112,7 +112,7 @@ Code is the source of truth. Both apps share `@repo/design-tokens`; each has its
 Rules:
 
 - Imports go one way: routes/screens → `src/components` → `src/design-system`. A primitive never imports a composite.
-- Not `@ui-sdk/react` or `nitro-ui-glass` in a screen; use the primitive (add one first if missing).
+- Not `nitro-ui-glass` in a screen, or a raw `<button>`/`<input>` on web; use the primitive (add one first if missing).
 - `className` (web) or `layout` (mobile) on a primitive is placement only: margin, size, position, flex/grid placement. A new look is a typed prop or variant in the component file.
 - Not a hex/rgb color; use a semantic variable (web `var(--secondary-foreground)`, mobile `useTheme().color["secondary-foreground"]`).
 - Not a raw length; use the spacing scale (web `var(--space-4)`, mobile `space[4]`, 4px steps).
@@ -123,16 +123,6 @@ Looking at the result:
 
 - After a visual change, look at it running: web with `agent-browser` at 390 and 1280 wide; mobile with argent on the iOS simulator (and Android when the change is platform-specific).
 - Report what was verified and what was never seen running as two separate things. If it wasn't looked at, the word is "unverified".
-
-## ui-sdk (web UI components)
-
-`@ui-sdk/react` + `@ui-sdk/core` in `apps/web` (betas, pinned exactly). Styles: `apps/web/src/styles.css` imports `@ui-sdk/core/layer.css` then `web.css` at the top (all in `@layer ui-sdk`, so app styles win).
-
-- Before using ui-sdk, follow the `ui-sdk` skill (`.agents/skills/ui-sdk`) if installed, and read `node_modules/@ui-sdk/react/docs/llms.txt` (from `apps/web`).
-- To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading (it's huge; don't read it whole), and read `rendering.md` next to it.
-- Redact stubs `portal` (renders in place). ui-sdk popups use the top layer and only portal when given a `container` prop (or the browser lacks top layer): don't pass `container` without enabling `portal`.
-- ui-sdk's `--ui-*` variables are mapped onto the shared tokens in `apps/web/src/design-system/theme.css`; restyle ui-sdk there, not per component.
-- Web only. `apps/mobile` (Nitro UI) has no DOM, so ui-sdk components can't render there; only DOM-free `@ui-sdk/core` helpers (`/number`, `/date`, `/color`, `/text-match`) are portable.
 
 ## Learning more about Effect
 
