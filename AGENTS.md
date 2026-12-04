@@ -40,6 +40,7 @@ apps/*           entry points, handlers, layers  → the above
 
 ## Infrastructure (Alchemy v2, Cloudflare)
 
+- **Cloudflare Free plan, and it stays there.** Use nothing that needs Workers Paid or any paid add-on (e.g. Logpush/`ObservabilityDestination` export, more than 10 ms CPU). Design for Free limits: 10 ms CPU per request, 100k requests/day, D1/KV/DO free quotas. Check a feature's plan before adopting it.
 - One stack: root `alchemy.run.ts`. Resources live beside their owners as `*.resource.ts` (deploy-time only; never import them from runtime code except as types).
 - `bun run dev` → `alchemy dev`; `bun run deploy` → `alchemy deploy`; `bun run destroy`.
 - Web reads bindings via `apps/web/src/server/env.server.ts` (typed from the Website resource).
