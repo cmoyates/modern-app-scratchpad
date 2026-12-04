@@ -110,6 +110,7 @@ describe("NotesRepo", () => {
     expect(result.afterStart.changes).toEqual([
       {
         id: firstId,
+        // oxlint-disable-next-line typescript/no-unsafe-assignment -- bun-types types asymmetric matchers as any
         note: expect.objectContaining({ done: false, title: "First, edited" }),
         seq: 3,
       },

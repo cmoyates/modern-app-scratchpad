@@ -1,6 +1,6 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 
-import { Effect, Logger } from "effect";
+import { Effect, Logger, Schema } from "effect";
 
 import { consoleJsonWithTrace } from "./logging";
 
@@ -9,8 +9,12 @@ const consoleLogSpy = spyOn(console, "log");
 
 afterEach(() => consoleLogSpy.mockClear());
 
+const decodeJson = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Unknown)
+);
+
 const loggedRecords = () =>
-  consoleLogSpy.mock.calls.map(([line]) => JSON.parse(String(line)));
+  consoleLogSpy.mock.calls.map(([line]) => decodeJson(line));
 
 const logOnce = async <A, E>(effect: Effect.Effect<A, E>) =>
   await effect.pipe(

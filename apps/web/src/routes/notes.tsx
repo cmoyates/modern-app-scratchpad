@@ -66,6 +66,7 @@ const NoteItem = ({
       size="sm"
       aria-label={`Delete ${note.title}`}
       onClick={() => {
+        // oxlint-disable-next-line typescript/no-unsafe-argument -- TanStack DB types `delete`'s transaction as Transaction<any>
         onWrite(notesCollection.delete(note.id));
       }}
     >

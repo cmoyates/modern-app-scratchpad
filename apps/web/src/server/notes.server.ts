@@ -55,6 +55,7 @@ import { SyncNotifier } from "./sync-notifier";
 
 // The D1 binding is read when the layer is first built (inside a request),
 // never at module scope.
+// oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- a D1 binding is made by the runtime, never by its class's constructor
 const SqlLive = Layer.unwrap(Effect.sync(() => D1Client.layer({ db: env.DB })));
 
 // The host is a placeholder: a service binding ignores it.

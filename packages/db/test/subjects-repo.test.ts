@@ -12,6 +12,7 @@ const alice = "user-alice";
 const bob = "user-bob";
 
 const SubjectsRepoOnD1 = SubjectsRepo.layer.pipe(
+  // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment -- a D1 binding is made by the runtime, never by its class's constructor
   Layer.provide([D1Client.layer({ db: env.DB }), SecureRandom.layerWebCrypto])
 );
 
@@ -52,14 +53,11 @@ it.effect("D1 has every migration trigger, and they fire", () =>
 
     expect(triggers.results.map((row) => row.name)).toHaveLength(10);
 
-    const update = yield* Effect.promise(
+    const refused = yield* Effect.tryPromise(
       async () =>
-        await env.DB.prepare("UPDATE stimulus_assets SET width = width")
-          .run()
-          .then(() => "updated")
-          .catch((error: Error) => error.message)
-    );
+        await env.DB.prepare("UPDATE stimulus_assets SET width = width").run()
+    ).pipe(Effect.flip);
 
-    expect(update).toContain("stimulus assets are immutable");
+    expect(String(refused.cause)).toContain("stimulus assets are immutable");
   })
 );

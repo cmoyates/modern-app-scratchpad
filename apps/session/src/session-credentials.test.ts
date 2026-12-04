@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { Effect, Option, Redacted } from "effect";
+import { Base64Url } from "effect/encoding";
 
 import { SessionCredentials } from "./session-credentials";
 
@@ -55,9 +56,9 @@ describe("SessionCredentials", () => {
     const [payload = "", signature = ""] = issued.credential.split(".");
 
     // The presenter's role on the viewer's signature.
-    const swappedRole = Buffer.from(
+    const swappedRole = Base64Url.encode(
       JSON.stringify({ ...claims, exp: issued.expiresAt, role: "presenter" })
-    ).toString("base64url");
+    );
 
     const results = await withCredentials((credentials) =>
       Effect.forEach(

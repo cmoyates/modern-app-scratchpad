@@ -180,7 +180,7 @@ describe("SessionEngine", () => {
       outcome._tag === "Accepted" ? outcome.revision : -1
     );
 
-    expect(revisions.toSorted()).toEqual([1, 2]);
+    expect(revisions.toSorted((left, right) => left - right)).toEqual([1, 2]);
     expect(eventRows(database)).toBe(2);
   });
 

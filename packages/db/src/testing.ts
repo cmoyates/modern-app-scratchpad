@@ -24,7 +24,7 @@ const makeDatabaseFile = (migrate: boolean) => {
 
   if (migrate) {
     for (const file of readdirSync(migrationsDir).toSorted()) {
-      database.exec(readFileSync(path.join(migrationsDir, file), "utf-8"));
+      database.run(readFileSync(path.join(migrationsDir, file), "utf-8"));
     }
   }
 
