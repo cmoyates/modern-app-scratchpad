@@ -326,18 +326,4 @@ describe("SessionEngine", () => {
     expect(ended).toMatchObject({ _tag: "Accepted", changed: true });
     expect(late).toMatchObject({ _tag: "Rejected", reason: "session_ended" });
   });
-
-  test("revoking a role bumps its generation, which survives reactivation", async () => {
-    const database = await initialized();
-
-    const [before, revoked] = await activation(database, (engine) =>
-      Effect.all([engine.generation("viewer"), engine.revoke("viewer")])
-    );
-
-    const [after, presenter] = await activation(database, (engine) =>
-      Effect.all([engine.generation("viewer"), engine.generation("presenter")])
-    );
-
-    expect([before, revoked, after, presenter]).toEqual([0, 1, 1, 0]);
-  });
 });

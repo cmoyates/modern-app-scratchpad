@@ -4,19 +4,20 @@
 // only on the wide event.
 import { AttemptsRpc } from "@repo/contracts/attempts-rpc";
 import { CurrentUser } from "@repo/contracts/current-user";
+import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import {
   AssessmentLibraryRepo,
   AttemptsRepo,
   toAttemptsRepoError,
 } from "@repo/db";
 import type { Attempt } from "@repo/domain/attempts";
+import { AttemptNotLiveError } from "@repo/domain/errors/attempt-not-live-error";
 import { AttemptsUnavailableError } from "@repo/domain/errors/attempts-unavailable-error";
 import { annotateWideEvent } from "@repo/observability/wide-event";
-import { Cause, Effect, ErrorReporter } from "effect";
+import { Cause, Effect, ErrorReporter, Option } from "effect";
 
 import { withStimulusUrls } from "./assessment-stimuli.server";
-import { SessionStarter } from "./session-starter";
-import { StimulusUrls } from "./stimulus-urls";
+import { SessionControl } from "./session-control";
 
 // A store failure: the cause goes on the wide event and to error
 // tracking, and is never sent. Clients only learn to retry.
@@ -61,7 +62,7 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
     const attempts = yield* AttemptsRepo;
     const library = yield* AssessmentLibraryRepo;
     const stimulusUrls = yield* StimulusUrls;
-    const sessions = yield* SessionStarter;
+    const sessions = yield* SessionControl;
 
     return AttemptsRpc.of({
       cancelAttempt: ({ id }) =>
@@ -156,7 +157,43 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
             AssessmentNotFoundError: (error) =>
               toUnavailable(toAttemptsRepoError(error)),
             AttemptsRepoError: toUnavailable,
-            SessionStartError: toUnavailable,
+            SessionControlError: toUnavailable,
+          })
+        ),
+      inviteAttemptViewer: ({ id }) =>
+        annotateAttemptId(id).pipe(
+          Effect.andThen(
+            asOwner((ownerId) =>
+              Effect.gen(function* inviteViewer() {
+                const attempt = yield* attempts.get(ownerId, id);
+
+                yield* annotateAttempt(attempt);
+
+                const notLive = new AttemptNotLiveError({
+                  id,
+                  status: attempt.status,
+                });
+
+                if (attempt.status !== "live" || attempt.sessionId === null) {
+                  return yield* notLive;
+                }
+
+                yield* annotateWideEvent({ "session.id": attempt.sessionId });
+
+                // None: the session ended before D1 finalized it (#40).
+                const invited = yield* sessions.invite(attempt.sessionId);
+
+                if (Option.isNone(invited)) {
+                  return yield* notLive;
+                }
+
+                return invited.value;
+              })
+            )
+          ),
+          Effect.catchTags({
+            AttemptsRepoError: toUnavailable,
+            SessionControlError: toUnavailable,
           })
         ),
       listAttempts: ({ subjectId }) =>

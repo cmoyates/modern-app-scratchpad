@@ -1,3 +1,4 @@
+import { StimulusUrls, nowInSeconds } from "@repo/contracts/stimulus-urls";
 // Serves a stimulus image to whoever holds a valid signed URL
 // (`stimulus-urls.ts`). Testable: the route supplies the live bucket and
 // secret, tests supply fakes. One `stimulus.get` wide event per request,
@@ -10,7 +11,6 @@ import {
 import { Effect, Option, Schema } from "effect";
 
 import { StimulusStore } from "./stimulus-store";
-import { StimulusUrls, nowInSeconds } from "./stimulus-urls";
 
 const isAssetId = Schema.is(StimulusAssetIdSchema);
 

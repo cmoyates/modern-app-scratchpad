@@ -74,4 +74,34 @@ describe("SessionCredentials", () => {
 
     expect(results.every(Option.isNone)).toBe(true);
   });
+
+  test("an invitation round-trips, and neither kind passes as the other", async () => {
+    const [
+      invitation,
+      asInvitation,
+      invitationAsCredential,
+      credentialAsInvitation,
+    ] = await withCredentials((credentials) =>
+      Effect.gen(function* kinds() {
+        const issuedInvitation =
+          yield* credentials.issueInvitation("session-1");
+
+        const issuedCredential = yield* credentials.issue(claims);
+
+        return [
+          issuedInvitation,
+          yield* credentials.verifyInvitation(issuedInvitation.invitation),
+          yield* credentials.verify(issuedInvitation.invitation),
+          yield* credentials.verifyInvitation(issuedCredential.credential),
+        ] as const;
+      })
+    );
+
+    expect(Option.getOrNull(asInvitation)).toMatchObject({
+      exp: invitation.expiresAt,
+      sessionId: "session-1",
+    });
+    expect(Option.isNone(invitationAsCredential)).toBe(true);
+    expect(Option.isNone(credentialAsInvitation)).toBe(true);
+  });
 });

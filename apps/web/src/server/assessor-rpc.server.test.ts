@@ -4,9 +4,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
+import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import { makeTestAttemptsServices } from "@repo/db/testing";
 import type { SignedInUser } from "@repo/domain/auth";
-import { Effect, ErrorReporter, Layer, Logger, Redacted } from "effect";
+import { Effect, ErrorReporter, Layer, Logger, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import type { RpcClientError, RpcGroup } from "effect/rpc";
@@ -14,9 +15,8 @@ import type { RpcClientError, RpcGroup } from "effect/rpc";
 import { makeAssessorRpcHandler } from "./assessor-rpc.server";
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
-import { SessionStartError } from "./session-start-error";
-import { SessionStarter } from "./session-starter";
-import { StimulusUrls } from "./stimulus-urls";
+import { SessionControl } from "./session-control";
+import { SessionControlError } from "./session-control-error";
 
 type AssessorRpcClient = RpcClient.RpcClient<
   RpcGroup.Rpcs<typeof AssessorRpc>,
@@ -51,10 +51,13 @@ afterEach(async () => {
 const makeHarness = (options?: {
   readonly authDown?: boolean;
   readonly sessionsDown?: boolean;
+  readonly sessionEnded?: boolean;
 }) => {
   const reported: string[] = [];
   // Each session start the Session Worker was asked for.
   const sessionStarts: { sessionId: string; attemptId: string }[] = [];
+  // Each session a viewer invitation was asked for.
+  const invites: string[] = [];
   const logged: ReturnType<typeof Logger.formatStructured.log>[] = [];
   // The URL each session lookup was asked for, to check the public origin.
   const lookups: string[] = [];
@@ -72,27 +75,37 @@ const makeHarness = (options?: {
       }),
   });
 
-  const FakeSessionStarter = Layer.succeed(SessionStarter, {
+  const FakeSessionControl = Layer.succeed(SessionControl, {
     start: (sessionId, { attemptId }) =>
       Effect.gen(function* startSession() {
         sessionStarts.push({ attemptId, sessionId });
 
         if (options?.sessionsDown === true) {
-          return yield* new SessionStartError({ cause: new Error("down") });
+          return yield* new SessionControlError({ cause: new Error("down") });
         }
 
         return {
           expiresAt: 1,
           presenterCredential: `presenter-${sessionId}`,
-          viewerCredential: `viewer-${sessionId}`,
         };
+      }),
+    invite: (sessionId) =>
+      Effect.sync(() => {
+        invites.push(sessionId);
+
+        return options?.sessionEnded === true
+          ? Option.none()
+          : Option.some({
+              expiresAt: 1,
+              invitation: `invitation-${sessionId}`,
+            });
       }),
   });
 
   const { dispose, handler } = makeAssessorRpcHandler(
     Layer.mergeAll(
       makeTestAttemptsServices(),
-      FakeSessionStarter,
+      FakeSessionControl,
       StimulusUrls.layer(Redacted.make("test-secret")),
       FakeSessions,
       ErrorReporter.layer([
@@ -142,7 +155,7 @@ const makeHarness = (options?: {
     );
   };
 
-  return { logged, lookups, reported, runAs, sessionStarts };
+  return { invites, logged, lookups, reported, runAs, sessionStarts };
 };
 
 describe("SubjectsRpc handler", () => {
@@ -597,11 +610,75 @@ describe("AttemptsRpc handler", () => {
     );
 
     expect(failure).toMatchObject({ _tag: "AttemptsUnavailableError" });
-    expect(down.reported).toEqual(["SessionStartError: Session start failed"]);
+    expect(down.reported).toEqual([
+      "SessionControlError: Session control call failed",
+    ]);
     // D1 went first, so the retry finds the same session.
     expect(live.status).toBe("live");
     expect(down.sessionStarts).toEqual([
       { attemptId: attempt.id, sessionId: live.sessionId ?? "" },
     ]);
+  });
+
+  test("a live attempt's assessor gets a viewer invitation; it never reaches a log line", async () => {
+    const { invites, logged, runAs } = makeHarness();
+    const { attempt } = await aliceWithAttempt(runAs);
+
+    const [{ sessionId }, invited] = await runAs("session=alice", (client) =>
+      Effect.all([
+        client.startAttemptSession({ id: attempt.id }),
+        client.inviteAttemptViewer({ id: attempt.id }),
+      ])
+    );
+
+    expect(invited).toEqual({
+      expiresAt: 1,
+      invitation: `invitation-${sessionId}`,
+    });
+    expect(invites).toEqual([sessionId]);
+    expect(logged.at(-1)?.annotations).toMatchObject({
+      "attempt.id": attempt.id,
+      "rpc.method": "inviteAttemptViewer",
+      "session.id": sessionId,
+    });
+    expect(JSON.stringify(logged)).not.toContain("invitation-");
+  });
+
+  test("no invitation for an attempt that isn't live, another assessor's, or an ended session", async () => {
+    const harness = makeHarness();
+    const { attempt } = await aliceWithAttempt(harness.runAs);
+
+    const [notStarted, foreign] = await Promise.all([
+      harness.runAs("session=alice", (client) =>
+        client.inviteAttemptViewer({ id: attempt.id }).pipe(Effect.flip)
+      ),
+      harness.runAs("session=bob", (client) =>
+        client.inviteAttemptViewer({ id: attempt.id }).pipe(Effect.flip)
+      ),
+    ]);
+
+    const ended = makeHarness({ sessionEnded: true });
+    const { attempt: endedAttempt } = await aliceWithAttempt(ended.runAs);
+
+    const afterEnd = await ended.runAs("session=alice", (client) =>
+      client
+        .startAttemptSession({ id: endedAttempt.id })
+        .pipe(
+          Effect.andThen(client.inviteAttemptViewer({ id: endedAttempt.id })),
+          Effect.flip
+        )
+    );
+
+    expect(notStarted).toMatchObject({
+      _tag: "AttemptNotLiveError",
+      status: "created",
+    });
+    expect(foreign).toMatchObject({ _tag: "AttemptNotFoundError" });
+    expect(harness.invites).toEqual([]);
+    expect(afterEnd).toMatchObject({
+      _tag: "AttemptNotLiveError",
+      status: "live",
+    });
+    expect([...harness.reported, ...ended.reported]).toEqual([]);
   });
 });

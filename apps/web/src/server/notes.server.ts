@@ -5,10 +5,12 @@
 // PostHog tracer (a no-op without `POSTHOG_PROJECT_TOKEN`).
 import * as D1Client from "@effect/sql-d1/D1Client";
 import {
+  InviteViewerResponseSchema,
   StartSessionRequestSchema,
   StartSessionResponseSchema,
 } from "@repo/contracts/session-control";
 import type { StartSessionRequest } from "@repo/contracts/session-control";
+import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import {
   AssessmentLibraryRepo,
   AttemptsRepo,
@@ -44,11 +46,10 @@ import { OtlpExporter } from "effect/observability";
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
 import { env } from "./env.server";
-import { SessionStartError } from "./session-start-error";
-import { SessionStarter } from "./session-starter";
+import { SessionControl } from "./session-control";
+import { SessionControlError } from "./session-control-error";
 import { StimulusStore } from "./stimulus-store";
 import { StimulusStoreError } from "./stimulus-store-error";
-import { StimulusUrls } from "./stimulus-urls";
 import { SyncNotifier } from "./sync-notifier";
 
 // The D1 binding is read when the layer is first built (inside a request),
@@ -160,49 +161,83 @@ const decodeStartedSession = Schema.decodeUnknownEffect(
   Schema.fromJsonString(StartSessionResponseSchema)
 );
 
-// On the Session Worker, through its binding. The host is a placeholder.
-const startSession = Effect.fn("SessionStarter.start")(function* startSession(
-  sessionId: string,
-  input: StartSessionRequest
-) {
-  const body = yield* encodeStartSession(input).pipe(
-    Effect.mapError((cause) => new SessionStartError({ cause }))
-  );
+const decodeInvitation = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(InviteViewerResponseSchema)
+);
 
+const sessionEndedStatus = 410;
+
+// `POST` to the Session Worker, through its binding (the host is a
+// placeholder), with this trace's id so its log lines carry it. The response
+// whatever its status; transport failures fail.
+const postToSession = Effect.fnUntraced(function* postToSession(
+  path: string,
+  body?: string
+) {
   const headers = new Headers({ "content-type": "application/json" });
   const traceparent = yield* currentTraceparent;
 
-  // The Session Worker's log lines then carry this trace's id.
   if (traceparent !== undefined) {
     headers.set("traceparent", traceparent);
   }
 
-  const response = yield* Effect.tryPromise({
-    catch: (cause) => new SessionStartError({ cause }),
+  return yield* Effect.tryPromise({
+    catch: (cause) => new SessionControlError({ cause }),
     try: () =>
-      env.SESSION.fetch(`https://session/sessions/${sessionId}/start`, {
+      env.SESSION.fetch(`https://session${path}`, {
         body,
         headers,
         method: "POST",
       }),
   });
-
-  if (!response.ok) {
-    return yield* new SessionStartError({
-      cause: `Session start answered ${response.status}`,
-    });
-  }
-
-  return yield* Effect.tryPromise({
-    catch: (cause) => new SessionStartError({ cause }),
-    try: () => response.text(),
-  }).pipe(
-    Effect.flatMap(decodeStartedSession),
-    Effect.mapError((cause) => new SessionStartError({ cause }))
-  );
 });
 
-const SessionStarterLive = Layer.succeed(SessionStarter, {
+// A 2xx body, decoded; anything else fails with the status as its cause.
+const decodeOk = <A>(
+  response: Response,
+  decode: (text: string) => Effect.Effect<A, Schema.SchemaError>
+) =>
+  response.ok
+    ? Effect.tryPromise({
+        catch: (cause) => new SessionControlError({ cause }),
+        try: () => response.text(),
+      }).pipe(
+        Effect.flatMap(decode),
+        Effect.mapError((cause) => new SessionControlError({ cause }))
+      )
+    : Effect.fail(
+        new SessionControlError({
+          cause: `Session Worker answered ${response.status}`,
+        })
+      );
+
+const startSession = Effect.fn("SessionControl.start")(function* startSession(
+  sessionId: string,
+  input: StartSessionRequest
+) {
+  const body = yield* encodeStartSession(input).pipe(
+    Effect.mapError((cause) => new SessionControlError({ cause }))
+  );
+
+  const response = yield* postToSession(`/sessions/${sessionId}/start`, body);
+
+  return yield* decodeOk(response, decodeStartedSession);
+});
+
+const inviteViewer = Effect.fn("SessionControl.invite")(function* inviteViewer(
+  sessionId: string
+) {
+  const response = yield* postToSession(`/sessions/${sessionId}/invite`);
+
+  if (response.status === sessionEndedStatus) {
+    return Option.none();
+  }
+
+  return Option.some(yield* decodeOk(response, decodeInvitation));
+});
+
+const SessionControlLive = Layer.succeed(SessionControl, {
+  invite: inviteViewer,
   start: startSession,
 });
 
@@ -306,7 +341,7 @@ export const NotesLive = Layer.mergeAll(
   StimulusStoreLive,
   StimulusUrlsLive,
   SyncNotifierLive,
-  SessionStarterLive,
+  SessionControlLive,
   AuthSessionsLive
 ).pipe(
   Layer.provideMerge(TelemetryLive),

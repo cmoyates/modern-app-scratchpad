@@ -9,6 +9,16 @@ const postHogProjectToken = import.meta.env.POSTHOG_PROJECT_TOKEN?.trim() ?? "";
 const missingTokenMessage =
   "POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured";
 
+// URL properties posthog-js fills in from the page. Their fragment is cut
+// before anything is sent: on the join page it's a viewer invitation (#39).
+const pageUrlProperties = ["$current_url", "$initial_current_url"];
+
+const withoutFragment = (url: string) => {
+  const fragmentStart = url.indexOf("#");
+
+  return fragmentStart === -1 ? url : url.slice(0, fragmentStart);
+};
+
 let loadedPostHog: ReturnType<typeof loadPostHog> | undefined;
 
 const loadPostHog = async () => {
@@ -17,6 +27,21 @@ const loadPostHog = async () => {
   posthog.init(postHogProjectToken, {
     api_host: "https://us.i.posthog.com",
     autocapture: false,
+    before_send: (event) => {
+      if (event === null) {
+        return null;
+      }
+
+      for (const key of pageUrlProperties) {
+        const url: unknown = event.properties[key];
+
+        if (url !== undefined) {
+          event.properties[key] = withoutFragment(String(url));
+        }
+      }
+
+      return event;
+    },
     capture_exceptions: true,
     capture_pageleave: false,
     capture_pageview: false,

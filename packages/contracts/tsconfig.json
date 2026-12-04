@@ -1,4 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Runs in browsers and on Workers: web-standard globals (WebCrypto,
+    // TextEncoder, URLSearchParams) for the stimulus URL signer.
+    "lib": ["ES2022", "DOM"]
+  },
   "include": ["src"]
 }

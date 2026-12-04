@@ -1,4 +1,6 @@
-// Short-lived signed URLs for stimulus images (#27). An `<img>` can't send the
+// Short-lived signed URLs for stimulus images (#27), a contract between their
+// issuers (the Website for the assessor, the Session Worker for a session's
+// participants) and the Website's delivery route. An `<img>` can't send the
 // per-call credential, so access is checked when a URL is issued (to the
 // assessor through `AssessorRpc`; to a session's guest by its Durable Object,
 // #39), and the delivery route (`/api/stimuli/$assetId`) only checks the
@@ -42,7 +44,7 @@ export class StimulusUrls extends Context.Service<
       query: URLSearchParams
     ) => Effect.Effect<StimulusUrlCheck>;
   }
->()("@repo/web/StimulusUrls") {
+>()("@repo/contracts/StimulusUrls") {
   // HMAC-SHA-256 over `<assetId>.<expiresAt>`, verified in constant time by
   // WebCrypto.
   static readonly layer = (secret: Redacted.Redacted<string>) =>

@@ -1,10 +1,17 @@
-// Session-scoped participant credentials (#28, format proven in the #20 spike):
-// `<claims>.<signature>`, both base64url, HMAC-SHA-256 with the Session
-// Worker's own secret. Issued only by the Session Worker (for the Website,
-// after its own access check) and checked by the session object at upgrade.
-// Expiry and generation are the object's checks, against its clock and
-// storage, on every message. Never log a credential.
-import { SessionRoleSchema } from "@repo/contracts/session-socket";
+// Signed session tokens, HMAC-SHA-256 with the Session Worker's own secret:
+// `<claims>.<signature>`, both base64url (format proven in the #20 spike).
+// Issued only by the Session Worker. Two kinds, each with its own purpose in
+// the signed input, so one can never pass as the other:
+// - participant credentials (#28): offered on every socket connect;
+// - viewer invitations (#39): exchanged once for a viewer credential.
+// The Worker checks a token's signature, session and expiry before waking the
+// session object (a forged one never costs it storage); the object checks
+// generation, single use and revocation against its own storage. Never log a
+// token.
+import {
+  SessionRoleSchema,
+  sessionSubprotocol,
+} from "@repo/contracts/session-socket";
 import {
   Clock,
   Context,
@@ -15,12 +22,13 @@ import {
   Result,
   Schema,
 } from "effect";
-import { Base64Url } from "effect/encoding";
+import { Base64Url, Hex } from "effect/encoding";
 
-// The session's absolute cap (4 hours, #40): a credential never outlives the
-// session it opens.
-const sessionCredentialTtlSeconds = 4 * 60 * 60;
+// The session's absolute cap (4 hours, #40): no token outlives the session it
+// belongs to.
+const sessionTokenTtlSeconds = 4 * 60 * 60;
 
+const nonceBytes = 32;
 const millisPerSecond = 1000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -36,13 +44,82 @@ const SessionClaimsSchema = Schema.Struct({
 
 export type SessionClaims = typeof SessionClaimsSchema.Type;
 
-const ClaimsJson = Schema.fromJsonString(SessionClaimsSchema);
-const encodeClaims = Schema.encodeSync(ClaimsJson);
-const decodeClaims = Schema.decodeUnknownOption(ClaimsJson);
+const InvitationClaimsSchema = Schema.Struct({
+  exp: Schema.Int,
+  // 256 random bits: what makes each invitation unguessable and distinct.
+  nonce: Schema.NonEmptyString,
+  sessionId: Schema.NonEmptyString,
+});
+
+type InvitationClaims = typeof InvitationClaimsSchema.Type;
 
 export const nowInSeconds = Clock.currentTimeMillis.pipe(
   Effect.map((millis) => Math.floor(millis / millisPerSecond))
 );
+
+// One kind of token: claims encoded with `schema`, signed with `purpose`
+// prepended to the payload.
+const signedTokens = <
+  S extends Schema.Codec<{ readonly exp: number }, unknown>,
+>(
+  key: CryptoKey,
+  purpose: string,
+  schema: S
+) => {
+  const claimsJson = Schema.fromJsonString(schema);
+  const encodeClaims = Schema.encodeSync(claimsJson);
+  const decodeClaims = Schema.decodeUnknownOption(claimsJson);
+
+  const signedInput = (payload: string) =>
+    encoder.encode(`${purpose}.${payload}`);
+
+  const sign = Effect.fnUntraced(function* sign(claims: S["Type"]) {
+    const payload = Base64Url.encode(encoder.encode(encodeClaims(claims)));
+
+    const signature = yield* Effect.promise(() =>
+      crypto.subtle.sign("HMAC", key, signedInput(payload))
+    );
+
+    return `${payload}.${Base64Url.encode(new Uint8Array(signature))}`;
+  });
+
+  // The claims when the signature is valid; none otherwise. Expiry and
+  // everything stateful are the caller's checks.
+  const verify = Effect.fnUntraced(function* verify(token: string) {
+    const [payload, signature, ...rest] = token.split(".");
+
+    if (payload === undefined || signature === undefined || rest.length > 0) {
+      return Option.none<S["Type"]>();
+    }
+
+    const signatureBytes = Base64Url.decode(signature);
+
+    if (Result.isFailure(signatureBytes)) {
+      return Option.none<S["Type"]>();
+    }
+
+    // WebCrypto compares in constant time.
+    const valid = yield* Effect.promise(() =>
+      crypto.subtle.verify(
+        "HMAC",
+        key,
+        new Uint8Array(signatureBytes.success),
+        signedInput(payload)
+      )
+    );
+
+    if (!valid) {
+      return Option.none<S["Type"]>();
+    }
+
+    return Result.match(Base64Url.decode(payload), {
+      onFailure: () => Option.none<S["Type"]>(),
+      onSuccess: (bytes) => decodeClaims(decoder.decode(bytes)),
+    });
+  });
+
+  return { sign, verify };
+};
 
 export class SessionCredentials extends Context.Service<
   SessionCredentials,
@@ -51,11 +128,16 @@ export class SessionCredentials extends Context.Service<
       readonly credential: string;
       readonly expiresAt: number;
     }>;
-    // The claims when the signature is valid; none otherwise. Expiry and
-    // generation are the caller's checks.
     readonly verify: (
       credential: string
     ) => Effect.Effect<Option.Option<SessionClaims>>;
+    readonly issueInvitation: (sessionId: string) => Effect.Effect<{
+      readonly expiresAt: number;
+      readonly invitation: string;
+    }>;
+    readonly verifyInvitation: (
+      invitation: string
+    ) => Effect.Effect<Option.Option<InvitationClaims>>;
   }
 >()("@repo/session/SessionCredentials") {
   static readonly layer = (secret: Redacted.Redacted<string>) =>
@@ -72,65 +154,72 @@ export class SessionCredentials extends Context.Service<
           )
         );
 
+        const credentials = signedTokens(
+          key,
+          "credential",
+          SessionClaimsSchema
+        );
+
+        const invitations = signedTokens(
+          key,
+          "invitation",
+          InvitationClaimsSchema
+        );
+
         const issue = Effect.fn("SessionCredentials.issue")(function* issue(
           claims: Omit<SessionClaims, "exp">
         ) {
-          const expiresAt = (yield* nowInSeconds) + sessionCredentialTtlSeconds;
-
-          const payload = Base64Url.encode(
-            encoder.encode(encodeClaims({ ...claims, exp: expiresAt }))
-          );
-
-          const signature = yield* Effect.promise(() =>
-            crypto.subtle.sign("HMAC", key, encoder.encode(payload))
-          );
+          const expiresAt = (yield* nowInSeconds) + sessionTokenTtlSeconds;
 
           return {
-            credential: `${payload}.${Base64Url.encode(new Uint8Array(signature))}`,
+            credential: yield* credentials.sign({ ...claims, exp: expiresAt }),
             expiresAt,
           };
         });
 
-        const verify = Effect.fn("SessionCredentials.verify")(function* verify(
-          credential: string
-        ) {
-          const [payload, signature, ...rest] = credential.split(".");
+        const issueInvitation = Effect.fn("SessionCredentials.issueInvitation")(
+          function* issueInvitation(sessionId: string) {
+            const expiresAt = (yield* nowInSeconds) + sessionTokenTtlSeconds;
 
-          if (
-            payload === undefined ||
-            signature === undefined ||
-            rest.length > 0
-          ) {
-            return Option.none();
+            const nonce = Base64Url.encode(
+              crypto.getRandomValues(new Uint8Array(nonceBytes))
+            );
+
+            return {
+              expiresAt,
+              invitation: yield* invitations.sign({
+                exp: expiresAt,
+                nonce,
+                sessionId,
+              }),
+            };
           }
+        );
 
-          const signatureBytes = Base64Url.decode(signature);
-
-          if (Result.isFailure(signatureBytes)) {
-            return Option.none();
-          }
-
-          // WebCrypto compares in constant time.
-          const valid = yield* Effect.promise(() =>
-            crypto.subtle.verify(
-              "HMAC",
-              key,
-              new Uint8Array(signatureBytes.success),
-              encoder.encode(payload)
-            )
-          );
-
-          if (!valid) {
-            return Option.none();
-          }
-
-          return Result.match(Base64Url.decode(payload), {
-            onFailure: () => Option.none<SessionClaims>(),
-            onSuccess: (bytes) => decodeClaims(decoder.decode(bytes)),
-          });
+        return SessionCredentials.of({
+          issue,
+          issueInvitation,
+          verify: credentials.verify,
+          verifyInvitation: invitations.verify,
         });
-
-        return SessionCredentials.of({ issue, verify });
       })
     );
 }
+
+// The stored form of an invitation: its SHA-256, hex. The session object
+// keeps only this, so its storage never holds a usable link.
+export const invitationHash = (invitation: string) =>
+  Effect.promise(() =>
+    crypto.subtle.digest("SHA-256", encoder.encode(invitation))
+  ).pipe(Effect.map((digest) => Hex.encode(new Uint8Array(digest))));
+
+// The offered subprotocols: `session.v1` and the credential.
+export const offeredCredential = (header: string | undefined) => {
+  const offered = (header ?? "").split(",").map((value) => value.trim());
+
+  return offered.includes(sessionSubprotocol)
+    ? Option.fromNullishOr(
+        offered.find((value) => value !== sessionSubprotocol)
+      )
+    : Option.none();
+};

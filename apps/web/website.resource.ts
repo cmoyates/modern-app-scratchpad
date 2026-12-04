@@ -3,6 +3,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import AuthWorker from "@repo/auth";
 import { Database } from "@repo/db/resources";
 import { StimuliBucket } from "@repo/db/stimuli-resources";
+import { StimulusUrlSecret } from "@repo/db/stimulus-url-secret";
 import {
   postHogProjectToken,
   serviceVersion,
@@ -10,7 +11,6 @@ import {
 } from "@repo/observability/resources";
 import Session from "@repo/session";
 import Sync from "@repo/sync";
-import * as Alchemy from "alchemy";
 import { Effect, Option } from "effect";
 import type { Redacted } from "effect";
 
@@ -26,9 +26,7 @@ export class Website extends Cloudflare.Website.Vite<Website>()(
         onSome: (value) => ({ POSTHOG_PROJECT_TOKEN: value }),
       });
 
-    // Signs short-lived stimulus URLs (`stimulus-urls.server.ts`). Generated
-    // once and kept in state; replacing it only expires URLs already issued.
-    const stimulusUrlSecret = yield* Alchemy.Random("StimulusUrlSecret");
+    const stimulusUrlSecret = yield* StimulusUrlSecret;
 
     return {
       // Paths are resolved from the repo root, where `alchemy.run.ts` runs.

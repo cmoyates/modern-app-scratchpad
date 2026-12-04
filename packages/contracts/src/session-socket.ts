@@ -26,8 +26,10 @@ export type SessionRole = typeof SessionRoleSchema.Type;
 export const sessionCloseCodes = {
   // The credential expired; get a new one.
   credentialExpired: 4401,
-  // The seat was given to another browser, or the credential is forged.
+  // The seat was given to another browser ("issue a new link").
   credentialRevoked: 4403,
+  // The session ended: guests are out for good.
+  sessionEnded: 4410,
 } as const;
 
 // SDP offers with many candidates fit comfortably; anything bigger is refused.
@@ -42,6 +44,12 @@ export const SessionClientMessageSchema = Schema.Union([
   // never parsed, stored or logged.
   Schema.TaggedStruct("Signal", {
     payload: Schema.String.check(Schema.isMaxLength(maxSignalLength)),
+  }),
+  // A short-lived URL for a stimulus image of this session's assessment. The
+  // session signs it (an `<img>` can't send the credential); any other asset
+  // is answered `BadMessage`.
+  Schema.TaggedStruct("StimulusRequest", {
+    assetId: Schema.String.check(Schema.isMaxLength(128)),
   }),
 ]);
 
@@ -63,6 +71,12 @@ export const SessionServerMessageSchema = Schema.Union([
     reason: AssessmentRejectionReasonSchema,
   }),
   Schema.TaggedStruct("Signal", { payload: Schema.String }),
+  // Never log `url`: it carries the signature.
+  Schema.TaggedStruct("Stimulus", {
+    assetId: Schema.String,
+    expiresAt: Schema.Int,
+    url: Schema.String,
+  }),
   // A frame that isn't a valid client message. The socket stays open.
   Schema.TaggedStruct("BadMessage", {}),
 ]);

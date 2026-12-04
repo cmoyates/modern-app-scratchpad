@@ -1,6 +1,7 @@
-// Two-participant check of a live session against a running web app (#28):
-// signs in, starts a session on a new attempt, opens a presenter and a viewer
-// socket and drives them. One line per check: ids, outcomes and timings only.
+// Two-participant check of a live session against a running web app (#28,
+// #39): signs in, starts a session on a new attempt, invites a viewer and
+// joins as one, opens both sockets and drives them. One line per check: ids,
+// outcomes and timings only (never a credential, invitation or URL).
 //
 //   bun run smoke [baseUrl] [--taps N --every SECONDS]
 //
@@ -8,6 +9,10 @@
 // (SMOKE_EMAIL / SMOKE_PASSWORD override it). With `--taps`, the viewer then
 // taps every SECONDS: a scripted session for measuring DO duration and rows.
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
+import {
+  RedeemInvitationResponseSchema,
+  RedeemRefusedResponseSchema,
+} from "@repo/contracts/session-control";
 import {
   SessionClientMessageJson,
   SessionServerMessageJson,
@@ -21,9 +26,11 @@ import type { NormalizedRect } from "@repo/domain/assessment-geometry";
 import {
   Config,
   Console,
+  Deferred,
   Duration,
   Effect,
   Layer,
+  Option,
   Predicate,
   Queue,
   Schema,
@@ -95,9 +102,8 @@ const signIn = Effect.gen(function* signIn() {
     .join("; ");
 });
 
-// A new attempt on the account's first subject (made if there is none), on
-// the first library assessment, then its session.
-const startSession = (cookie: string) => {
+// The signed-in assessor's RPC client (scoped).
+const makeAssessor = (cookie: string) => {
   const fetchWithCookie: typeof fetch = Object.assign(
     (input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
@@ -111,33 +117,77 @@ const startSession = (cookie: string) => {
 
   const transport = RpcClient.layerProtocolHttp({
     url: `${baseUrl}${assessorRpcPath}`,
-  }).pipe(Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]));
-
-  return Effect.gen(function* startOnNewAttempt() {
-    const client = yield* RpcClient.make(AssessorRpc);
-    const [listed] = yield* client.listSubjects({});
-
-    const subject =
-      listed ?? (yield* client.createSubject({ displayName: "Smoke" }));
-
-    const [assessment] = yield* client.listAssessments();
-
-    if (assessment === undefined) {
-      return yield* Effect.die(new Error("The library is empty"));
-    }
-
-    const attempt = yield* client.createAttempt({
-      definitionId: assessment.id,
-      definitionVersion: assessment.latestVersion,
-      subjectId: subject.id,
-    });
-
-    return yield* client.startAttemptSession({ id: attempt.id });
   }).pipe(
-    Effect.provide(transport),
-    Effect.provideService(FetchHttpClient.Fetch, fetchWithCookie)
+    Layer.provide([RpcSerialization.layerJson, FetchHttpClient.layer]),
+    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchWithCookie))
   );
+
+  return RpcClient.make(AssessorRpc).pipe(Effect.provide(transport));
 };
+
+type Assessor = Effect.Success<ReturnType<typeof makeAssessor>>;
+
+// A new attempt on the account's first subject (made if there is none), on
+// the first library assessment, then its session.
+const startSession = Effect.fn("startSession")(function* startSession(
+  client: Assessor
+) {
+  const [listed] = yield* client.listSubjects({});
+
+  const subject =
+    listed ?? (yield* client.createSubject({ displayName: "Smoke" }));
+
+  const [assessment] = yield* client.listAssessments();
+
+  if (assessment === undefined) {
+    return yield* Effect.die(new Error("The library is empty"));
+  }
+
+  const attempt = yield* client.createAttempt({
+    definitionId: assessment.id,
+    definitionVersion: assessment.latestVersion,
+    subjectId: subject.id,
+  });
+
+  const session = yield* client.startAttemptSession({ id: attempt.id });
+
+  return { ...session, attemptId: attempt.id };
+});
+
+const decodeJoined = Schema.decodeUnknownEffect(RedeemInvitationResponseSchema);
+const decodeRefused = Schema.decodeUnknownEffect(RedeemRefusedResponseSchema);
+
+// The join page's Join button: the credential, or the refusal.
+const join = Effect.fn("join")(function* join(invitation: string) {
+  const response = yield* Effect.promise(() =>
+    fetch(`${baseUrl}/api/join`, {
+      body: JSON.stringify({ invitation }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    })
+  );
+
+  const body = yield* Effect.promise(() => response.json());
+
+  return response.ok
+    ? { _tag: "Joined" as const, seat: yield* decodeJoined(body) }
+    : {
+        _tag: "Refused" as const,
+        refusal: (yield* decodeRefused(body)).refusal,
+      };
+});
+
+const joinedSeat = Effect.fn("joinedSeat")(function* joinedSeat(
+  invitation: string
+) {
+  const joined = yield* join(invitation);
+
+  if (joined._tag === "Refused") {
+    return yield* Effect.die(new Error(`Join refused: ${joined.refusal}`));
+  }
+
+  return joined.seat;
+});
 
 // One participant's socket: decoded messages in a queue, read in order.
 const connect = Effect.fn("connect")(function* connect(
@@ -165,11 +215,25 @@ const connect = Effect.fn("connect")(function* connect(
         );
   };
 
+  // The code the server closed the socket with, once it does.
+  const closed = yield* Deferred.make<number>();
+
   yield* Effect.gen(function* receiveBatch() {
     for (const frame of yield* reader.pull) {
       yield* receive(frame);
     }
-  }).pipe(Effect.forever, Effect.forkScoped);
+  }).pipe(
+    Effect.forever,
+    Effect.catchTag("SocketError", (socketError) =>
+      Deferred.succeed(
+        closed,
+        socketError.reason._tag === "SocketCloseError"
+          ? socketError.reason.code
+          : 0
+      )
+    ),
+    Effect.forkScoped
+  );
 
   const write = (text: string) => writer.write(text);
 
@@ -189,8 +253,33 @@ const connect = Effect.fn("connect")(function* connect(
       }
     }).pipe(Effect.timeout(replyTimeout));
 
-  return { next, send, write };
+  const closeCode = Deferred.await(closed).pipe(
+    Effect.timeout(replyTimeout),
+    Effect.option,
+    Effect.map(Option.getOrElse(() => -1))
+  );
+
+  return { closeCode, next, send, write };
 });
+
+// The code a socket with this credential is closed with right away: a dead
+// seat (revoked, ended) is told why, so a browser stops retrying.
+const deadSeatCloseCode = (url: string, credential: string) =>
+  connect(url, credential).pipe(
+    Effect.flatMap((socket) => socket.closeCode),
+    Effect.scoped
+  );
+
+// Whether a socket with this credential is refused (at the upgrade, or
+// closed right after).
+const connectOutcome = (url: string, credential: string) =>
+  connect(url, credential).pipe(
+    Effect.flatMap((socket) => socket.send({ _tag: "Hello" })),
+    Effect.andThen(Effect.sleep(Duration.seconds(1))),
+    Effect.as("opened"),
+    Effect.catchCause(() => Effect.succeed("refused")),
+    Effect.scoped
+  );
 
 const centerOf = (rect: NormalizedRect) => ({
   x: rect.x + rect.width / 2,
@@ -206,13 +295,58 @@ const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   );
 
 const program = Effect.gen(function* smoke() {
-  const session = yield* startSession(yield* signIn);
+  const assessor = yield* makeAssessor(yield* signIn);
+  const session = yield* startSession(assessor);
   const url = `${baseUrl.replace(/^http/u, "ws")}/api/session/${session.sessionId}`;
 
   yield* check("session started", true, session.sessionId);
 
+  const { invitation } = yield* assessor.inviteAttemptViewer({
+    id: session.attemptId,
+  });
+
+  // What a link previewer does: fetch the join URL. Nothing is redeemed.
+  const preview = yield* Effect.promise(() =>
+    fetch(`${baseUrl}/join#${invitation}`)
+  );
+
+  const getJoin = yield* Effect.promise(() => fetch(`${baseUrl}/api/join`));
+
+  // `/api/join` handles POST only: a GET falls through to the app's HTML
+  // shell, never a credential. The Join below still succeeds, so neither GET
+  // used the invitation up.
+  const getJoinType = getJoin.headers.get("content-type") ?? "";
+
+  yield* check(
+    "a GET of the link or the join endpoint binds nothing",
+    preview.ok && !getJoinType.includes("json"),
+    `page ${preview.status}, GET /api/join ${getJoin.status} ${getJoinType}`
+  );
+
+  const seat = yield* joinedSeat(invitation);
+
+  yield* check(
+    "join exchanges the invitation",
+    seat.sessionId === session.sessionId
+  );
+
+  const [secondBrowser, forgedInvitation] = yield* Effect.all([
+    join(invitation),
+    join(`${invitation}x`),
+  ]);
+
+  yield* check(
+    "a second browser is refused",
+    secondBrowser._tag === "Refused" && secondBrowser.refusal === "already_used"
+  );
+  yield* check(
+    "a forged invitation is refused",
+    forgedInvitation._tag === "Refused" &&
+      forgedInvitation.refusal === "invalid"
+  );
+
   const presenter = yield* connect(url, session.presenterCredential);
-  const viewer = yield* connect(url, session.viewerCredential);
+  const viewer = yield* connect(url, seat.credential);
 
   yield* presenter.send({ _tag: "Hello" });
   yield* viewer.send({ _tag: "Hello" });
@@ -226,31 +360,42 @@ const program = Effect.gen(function* smoke() {
     `revision ${presenterHello.view.revision}`
   );
 
-  const forged = yield* connect(url, `${session.viewerCredential}x`).pipe(
-    Effect.flatMap((socket) => socket.send({ _tag: "Hello" })),
-    Effect.andThen(Effect.sleep(Duration.seconds(1))),
-    Effect.as("opened"),
-    Effect.catchCause(() => Effect.succeed("refused"))
-  );
+  const forged = yield* connectOutcome(url, `${seat.credential}x`);
 
   yield* check("forged credential refused", forged === "refused", forged);
 
   // A genuine credential for this session, offered to another live session.
-  const otherSession = yield* startSession(yield* signIn);
+  const otherSession = yield* startSession(assessor);
   const otherUrl = url.replace(session.sessionId, otherSession.sessionId);
-
-  const crossSession = yield* connect(otherUrl, session.viewerCredential).pipe(
-    Effect.flatMap((socket) => socket.send({ _tag: "Hello" })),
-    Effect.andThen(Effect.sleep(Duration.seconds(1))),
-    Effect.as("opened"),
-    Effect.catchCause(() => Effect.succeed("refused"))
-  );
+  const crossSession = yield* connectOutcome(otherUrl, seat.credential);
 
   yield* check(
     "another session's credential refused",
     crossSession === "refused",
     crossSession
   );
+
+  // A stimulus of this session's assessment, signed by the session; any
+  // other asset is refused.
+  const { assetId } = viewerHello.view.question.stimulus;
+
+  yield* viewer.send({ _tag: "StimulusRequest", assetId });
+
+  const stimulus = yield* viewer.next("Stimulus");
+
+  const image = yield* Effect.promise(() =>
+    fetch(new URL(stimulus.url, baseUrl))
+  );
+
+  yield* check(
+    "a session stimulus URL is issued and serves the image",
+    image.ok && image.headers.get("content-type") === "image/webp",
+    `${image.status}`
+  );
+
+  yield* viewer.send({ _tag: "StimulusRequest", assetId: "not-in-session" });
+  yield* viewer.next("BadMessage");
+  yield* check("another asset's URL is refused", true);
 
   const { question } = presenterHello.view;
   const [firstRegion] = question.regions;
@@ -323,11 +468,33 @@ const program = Effect.gen(function* smoke() {
 
   const current = yield* presenter.next("PresenterView");
 
+  // "Issue a new link": the old seat's socket is closed and its credential
+  // refused; the new link joins on another device.
+  const newLink = yield* assessor.inviteAttemptViewer({
+    id: session.attemptId,
+  });
+
+  yield* check(
+    "a new link closes the old seat's socket",
+    (yield* viewer.closeCode) === 4403
+  );
+  yield* check(
+    "the old seat's credential is closed at once with 4403",
+    (yield* deadSeatCloseCode(url, seat.credential)) === 4403
+  );
+
+  const newSeat = yield* joinedSeat(newLink.invitation);
+  const newViewer = yield* connect(url, newSeat.credential);
+
+  yield* newViewer.send({ _tag: "Hello" });
+  yield* newViewer.next("ViewerView");
+  yield* check("the new link joins another device", true);
+
   for (let index = 1; index <= timedTaps; index += 1) {
     yield* Effect.sleep(tapEvery);
 
     const timedTap = yield* timed(
-      viewer
+      newViewer
         .send({
           _tag: "Command",
           command: {
@@ -336,7 +503,7 @@ const program = Effect.gen(function* smoke() {
             questionId: current.view.question.id,
           },
         })
-        .pipe(Effect.andThen(viewer.next("Accepted")))
+        .pipe(Effect.andThen(newViewer.next("Accepted")))
     );
 
     yield* check(
@@ -345,6 +512,27 @@ const program = Effect.gen(function* smoke() {
       `${timedTap.millis} ms`
     );
   }
+
+  // Ending the session puts the guest out for good.
+  yield* presenter.send({
+    _tag: "Command",
+    command: { _tag: "SaveAndExit", commandId: crypto.randomUUID() },
+  });
+
+  yield* check(
+    "ending the session closes the guest's socket",
+    (yield* newViewer.closeCode) === 4410
+  );
+
+  const [afterEnd, inviteAfterEnd] = yield* Effect.all([
+    deadSeatCloseCode(url, newSeat.credential),
+    assessor.inviteAttemptViewer({ id: session.attemptId }).pipe(Effect.flip),
+  ]);
+
+  yield* check(
+    "after the end, the guest credential gets 4410 and new links are refused",
+    afterEnd === 4410 && inviteAfterEnd._tag === "AttemptNotLiveError"
+  );
 
   if (failures > 0) {
     return yield* Effect.die(new Error(`${failures} check(s) failed`));

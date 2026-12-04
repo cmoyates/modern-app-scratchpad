@@ -3,6 +3,7 @@
 // live ones (D1, the Auth Worker) and tests supply SQLite and a fake session
 // lookup.
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
+import type { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import type {
   AssessmentLibraryRepo,
   AttemptsRepo,
@@ -16,8 +17,7 @@ import { makeAssessorAuthLayer } from "./assessor-auth.server";
 import { AttemptsRpcHandlers } from "./attempts-rpc.server";
 import type { AuthSessions } from "./auth-sessions";
 import { LibraryRpcHandlers } from "./library-rpc.server";
-import type { SessionStarter } from "./session-starter";
-import type { StimulusUrls } from "./stimulus-urls";
+import type { SessionControl } from "./session-control";
 import { SubjectsRpcHandlers } from "./subjects-rpc.server";
 
 // Error tags that are outcomes (a stale screen, a foreign id), not faults.
@@ -26,6 +26,7 @@ const expectedErrors = [
   "AssessmentNotFoundError",
   "AttemptNotFoundError",
   "AttemptTransitionRejectedError",
+  "AttemptNotLiveError",
   "SubjectArchivedError",
 ];
 
@@ -35,7 +36,7 @@ export const makeAssessorRpcHandler = <E>(
     | AssessmentLibraryRepo
     | AttemptsRepo
     | StimulusUrls
-    | SessionStarter
+    | SessionControl
     | AuthSessions,
     E
   >,
