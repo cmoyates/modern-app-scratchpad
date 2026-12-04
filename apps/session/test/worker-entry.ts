@@ -17,9 +17,9 @@ declare const __SESSION_SQL_MIGRATIONS__: Parameters<
 >[1];
 
 const meta = {
-  // SAFETY: Alchemy's generated entry passes this same value (it is never
-  // type-checked there); the bridges' declared `Effect` type predates
-  // `withSqlMigrations` returning a `Layer`, which they accept at runtime.
+  // SAFETY: Alchemy's generated entry passes this same value to the bridges
+  // (untyped there); their declared `entrypoint` type is an `Effect`, while
+  // `withSqlMigrations` returns a `Layer`. The tests pass with it.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- Alchemy's declared types disagree with its own generated entry
   entrypoint: withSqlMigrations(
     entrypoint,

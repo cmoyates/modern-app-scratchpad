@@ -68,7 +68,9 @@ const encodeStartRequest = Schema.encodeSync(
   Schema.fromJsonString(StartSessionRequestSchema)
 );
 
-const decodeServerMessage = Schema.decodeUnknownSync(SessionServerMessageJson);
+const decodeServerMessage = Schema.decodeUnknownEffect(
+  SessionServerMessageJson
+);
 
 // One participant's socket, as the Website forwards it: credential as the
 // second subprotocol. Messages are queued in order; `closed` holds the code.
@@ -86,18 +88,25 @@ const connect = Effect.fn("connect")(function* connect(
   );
 
   expect(response.status).toBe(101);
+  // The credential is never echoed back: only `session.v1` is selected.
+  expect(response.headers.get("sec-websocket-protocol")).toBe(
+    sessionSubprotocol
+  );
   const socket = response.webSocket;
 
   if (socket === null) {
     return yield* Effect.die(new Error("no WebSocket on a 101"));
   }
 
-  const inbox = yield* Queue.unbounded<SessionServerMessage>();
+  // Frames are decoded where they're taken (`next`), so a bad one fails the
+  // test instead of throwing in the listener.
+  const inbox = yield* Queue.unbounded<string>();
   const closed = yield* Deferred.make<number>();
   socket.accept();
+  yield* Effect.addFinalizer(() => Effect.sync(() => socket.close()));
   socket.addEventListener("message", (event) => {
     if (Predicate.isString(event.data) && event.data !== "pong") {
-      Queue.offerUnsafe(inbox, decodeServerMessage(event.data));
+      Queue.offerUnsafe(inbox, event.data);
     }
   });
   socket.addEventListener("close", (event) => {
@@ -110,7 +119,10 @@ const connect = Effect.fn("connect")(function* connect(
   const next = <T extends SessionServerMessage["_tag"]>(tag: T) =>
     Effect.gen(function* awaitMessage() {
       for (;;) {
-        const message = yield* Queue.take(inbox);
+        const message = yield* Queue.take(inbox).pipe(
+          Effect.flatMap(decodeServerMessage),
+          Effect.orDie
+        );
 
         if (message._tag === tag) {
           // SAFETY: matched on `_tag` just above.
