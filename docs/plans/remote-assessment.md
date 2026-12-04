@@ -73,7 +73,12 @@ Source: `@alchemy.run/cloudflare/src/Workers/RpcDurableObject.ts`, `alchemy/src/
 - `RpcDurableObject` serves HTTP RPC (NDJSON) and hibernatable WebSocket RPC (JSON); `namespace.fetch(name, request)` forwards an upgrade to the named instance.
 - **The upgrade carries no identity.** The transport ignores the upgrade request's headers. Handlers get `clientId` and the per-request RPC `headers`, so identity has to be a signed, session-scoped credential sent on every call.
 - **No hibernation-friendly push.** Effect RPC "notifications" are client → server requests with no reply. The only server → client push is a stream, and a pending stream holds `waitUntil` open (the object stays awake for the whole session). On reactivation the socket closes with **1012**, and nothing is replayed.
-- So the revised requirement (hibernate between interactions, relay signaling) most likely needs **a small Schema-backed, hibernation-aware WebSocket adapter**. #20 confirms or refutes this with pass/fail checks.
+- **Decided (#20 spike, 2026-12-04; findings in the #20 comment): a Schema-backed, hibernation-aware WebSocket adapter on plain `Cloudflare.DurableObject`**, not `RpcDurableObject`:
+  - `Cloudflare.upgrade({ tags })` with role tags; identity in a Schema attachment; `webSocketMessage` decodes Schema messages and runs `decide`/`evolve`; one SQLite row per event; per-role views pushed by tag; signaling relayed, never stored; `setWebSocketAutoResponse("ping"→"pong")` answers pings without waking it.
+  - Credential: offered as a subprotocol (`Sec-WebSocket-Protocol: session.v1, <token>`), checked at upgrade, so never in a URL. Expiry and a revocation generation (DO SQLite) are rechecked on every message; revoking closes the role's sockets (4403).
+  - Deployed: evicted after 8–11 s idle (pings don't keep it awake); first message after a wake reaches the peer in 85–250 ms.
+  - CPU per message 2–6 ms, wake 2–4 ms, **without** per-event OTLP export. With it, each wake costs 24–40 ms: #28 must keep telemetry cheap at wake.
+  - Budget: ~1 row per tap; a 1-hour session tapping every 20 s ≈ 225 GB-s (≈ 57/day of 13,000 GB-s), worst case 450 GB-s per session-hour.
 
 ### Durable Object SQLite
 
@@ -191,7 +196,7 @@ Epic #15. `←` = blocked by.
 | Track | Issues |
 | --- | --- |
 | Decisions | #17 viewer access, #18 response protocol, #19 DO ↔ D1 (revised) |
-| Spikes | #20 transport + hibernation, #21 media options |
+| Spikes | #20 transport + hibernation (decided: hibernatable WebSocket adapter), #21 media options |
 | Assessor management (#34) | #35 subjects + auth middleware, #27 stimuli + definitions, #36 library + attempts (← #27, #35), #37 management UI (← #35, #36), #38 history (← #36, #37, #40) |
 | Live session (#16) | #25 geometry, #26 state machine, #28 session DO (← #19, #20, #26, #27), #29 lifecycle (← #28, #36), #39 guest access (← #20, #29), #30 web UI (← #25, #29, #39), #40 finalization (← #28, #36), #31 signaling + TURN (← #21, #28, #39), #32 web media (← #30, #31) |
 | Native (#22, deferred) | #23 (deferred) |
