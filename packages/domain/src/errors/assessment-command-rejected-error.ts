@@ -18,10 +18,13 @@ export type AssessmentRejectionReason =
 
 // The session state machine refused a command. Sent to the participant whose
 // command it was, so it carries only the reason and the command id.
-export class AssessmentCommandRejectedError extends taggedErrorClass<AssessmentCommandRejectedError>()(
-  "AssessmentCommandRejectedError",
-  { commandId: Schema.String, reason: AssessmentRejectionReasonSchema }
-) {
+export class AssessmentCommandRejectedError extends taggedErrorClass<
+  AssessmentCommandRejectedError,
+  { readonly brand: unique symbol }
+>()("AssessmentCommandRejectedError", {
+  commandId: Schema.String,
+  reason: AssessmentRejectionReasonSchema,
+}) {
   // An expected outcome (a race or a stale screen), not a fault.
   readonly [ErrorReporter.ignore] = true;
 

@@ -4,10 +4,10 @@ import { taggedErrorClass } from "./tagged-error-class";
 
 // The subject is archived: restore it before starting a new attempt. Its
 // past attempts stay readable.
-export class SubjectArchivedError extends taggedErrorClass<SubjectArchivedError>()(
-  "SubjectArchivedError",
-  { id: Schema.String }
-) {
+export class SubjectArchivedError extends taggedErrorClass<
+  SubjectArchivedError,
+  { readonly brand: unique symbol }
+>()("SubjectArchivedError", { id: Schema.String }) {
   // An expected outcome (a stale screen), not a fault.
   readonly [ErrorReporter.ignore] = true;
 

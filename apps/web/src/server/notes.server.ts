@@ -63,10 +63,10 @@ const encodeNotification = Schema.encodeEffect(
   Schema.fromJsonString(SyncNotificationSchema)
 );
 
-class SyncNotifyError extends taggedErrorClass<SyncNotifyError>()(
-  "SyncNotifyError",
-  { cause: Schema.Defect() }
-) {}
+class SyncNotifyError extends taggedErrorClass<
+  SyncNotifyError,
+  { readonly brand: unique symbol }
+>()("SyncNotifyError", { cause: Schema.Defect() }) {}
 
 // Best effort: a failure is recorded on its wide event (`sync.notify`), then
 // dropped. Clients that miss it catch up on their next notification.
