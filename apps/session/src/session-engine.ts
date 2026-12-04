@@ -72,20 +72,28 @@ const viewFor = (state: AssessmentState, role: SessionRole) => {
   return view;
 };
 
-interface Loaded {
+interface SessionIdentity {
   readonly attemptId: string;
+  readonly sessionId: string;
+}
+
+interface Loaded extends SessionIdentity {
   state: AssessmentState;
 }
 
 export class SessionEngine extends Context.Service<
   SessionEngine,
   {
-    // Pins the attempt and its definition. Idempotent for the same attempt.
-    readonly initialize: (input: {
-      readonly attemptId: string;
-      readonly definition: AssessmentDefinition;
-    }) => Effect.Effect<void, SessionAttemptMismatchError>;
-    readonly attemptId: Effect.Effect<string, SessionNotInitializedError>;
+    // Pins the session id, the attempt and its definition. Idempotent for the
+    // same session and attempt.
+    readonly initialize: (
+      input: SessionIdentity & { readonly definition: AssessmentDefinition }
+    ) => Effect.Effect<void, SessionAttemptMismatchError>;
+    // Which session this is, as pinned by `initialize`.
+    readonly identity: Effect.Effect<
+      SessionIdentity,
+      SessionNotInitializedError
+    >;
     readonly view: (
       role: SessionRole
     ) => Effect.Effect<SessionRoleView, SessionNotInitializedError>;
@@ -115,7 +123,7 @@ export class SessionEngine extends Context.Service<
         }
 
         const [row] = sql.exec(
-          "SELECT attempt_id, definition FROM session WHERE id = 1"
+          "SELECT session_id, attempt_id, definition FROM session WHERE id = 1"
         );
 
         if (row === undefined) {
@@ -128,6 +136,7 @@ export class SessionEngine extends Context.Service<
 
         loaded = {
           attemptId: String(row.attempt_id),
+          sessionId: String(row.session_id),
           state: replay(decodeDefinition(row.definition), events),
         };
 
@@ -142,20 +151,21 @@ export class SessionEngine extends Context.Service<
           : Effect.succeed(current);
       });
 
-      const initialize = Effect.fnUntraced(function* initialize(input: {
-        readonly attemptId: string;
-        readonly definition: AssessmentDefinition;
-      }) {
+      const initialize = Effect.fnUntraced(function* initialize(
+        input: SessionIdentity & { readonly definition: AssessmentDefinition }
+      ) {
         const existing = load();
 
         if (existing !== undefined) {
-          return existing.attemptId === input.attemptId
+          return existing.attemptId === input.attemptId &&
+            existing.sessionId === input.sessionId
             ? undefined
             : yield* new SessionAttemptMismatchError();
         }
 
         sql.exec(
-          "INSERT INTO session (id, attempt_id, definition) VALUES (1, ?, ?)",
+          "INSERT INTO session (id, session_id, attempt_id, definition) VALUES (1, ?, ?, ?)",
+          input.sessionId,
           input.attemptId,
           encodeDefinition(input.definition)
         );
@@ -229,8 +239,8 @@ export class SessionEngine extends Context.Service<
         }).pipe(Effect.andThen(generation(role)));
 
       return SessionEngine.of({
-        attemptId: requireLoaded.pipe(
-          Effect.map((session) => session.attemptId)
+        identity: requireLoaded.pipe(
+          Effect.map(({ attemptId, sessionId }) => ({ attemptId, sessionId }))
         ),
         generation,
         handle,

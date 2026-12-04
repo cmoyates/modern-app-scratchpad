@@ -235,6 +235,23 @@ const program = Effect.gen(function* smoke() {
 
   yield* check("forged credential refused", forged === "refused", forged);
 
+  // A genuine credential for this session, offered to another live session.
+  const otherSession = yield* startSession(yield* signIn);
+  const otherUrl = url.replace(session.sessionId, otherSession.sessionId);
+
+  const crossSession = yield* connect(otherUrl, session.viewerCredential).pipe(
+    Effect.flatMap((socket) => socket.send({ _tag: "Hello" })),
+    Effect.andThen(Effect.sleep(Duration.seconds(1))),
+    Effect.as("opened"),
+    Effect.catchCause(() => Effect.succeed("refused"))
+  );
+
+  yield* check(
+    "another session's credential refused",
+    crossSession === "refused",
+    crossSession
+  );
+
   const { question } = presenterHello.view;
   const [firstRegion] = question.regions;
 

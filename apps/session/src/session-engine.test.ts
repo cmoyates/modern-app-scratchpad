@@ -38,6 +38,7 @@ const definition: AssessmentDefinition = {
 };
 
 const attemptId = "attempt-1";
+const sessionId = "session-1";
 
 // Inside region a / region b of either question.
 const onA = { x: 0.1, y: 0.1 };
@@ -61,7 +62,7 @@ const initialized = async () => {
   const database = openTestSessionDatabase();
 
   await activation(database, (engine) =>
-    engine.initialize({ attemptId, definition })
+    engine.initialize({ attemptId, definition, sessionId })
   );
 
   return database;
@@ -91,17 +92,27 @@ describe("SessionEngine", () => {
   test("initialize is idempotent for its attempt and refuses another", async () => {
     const database = await initialized();
 
-    const [again, other] = await activation(database, (engine) =>
-      Effect.all([
-        engine.initialize({ attemptId, definition }).pipe(Effect.exit),
-        engine
-          .initialize({ attemptId: "attempt-2", definition })
-          .pipe(Effect.flip),
-      ])
+    const [again, otherAttempt, otherSession, identity] = await activation(
+      database,
+      (engine) =>
+        Effect.all([
+          engine
+            .initialize({ attemptId, definition, sessionId })
+            .pipe(Effect.exit),
+          engine
+            .initialize({ attemptId: "attempt-2", definition, sessionId })
+            .pipe(Effect.flip),
+          engine
+            .initialize({ attemptId, definition, sessionId: "session-2" })
+            .pipe(Effect.flip),
+          engine.identity,
+        ])
     );
 
     expect(again._tag).toBe("Success");
-    expect(other._tag).toBe("SessionAttemptMismatchError");
+    expect(otherAttempt._tag).toBe("SessionAttemptMismatchError");
+    expect(otherSession._tag).toBe("SessionAttemptMismatchError");
+    expect(identity).toEqual({ attemptId, sessionId });
   });
 
   test("a tap is committed as one event row before it is accepted", async () => {

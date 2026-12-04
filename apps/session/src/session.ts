@@ -101,7 +101,7 @@ export default class Session extends Cloudflare.Worker<Session>()(
             StartSessionRequestSchema
           );
 
-          const started = yield* room.start(input);
+          const started = yield* room.start(sessionId, input);
 
           return yield* HttpServerResponse.json(
             yield* Schema.encodeEffect(StartSessionResponseSchema)(started)

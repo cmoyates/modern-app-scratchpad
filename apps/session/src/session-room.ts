@@ -167,14 +167,25 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           yield* annotateWideEvent({ "session.pushed_sockets": sockets });
         });
 
-        // A credential is good for this session, unexpired, and of the role's
-        // current generation.
-        const acceptable = Effect.fnUntraced(function* acceptable(
-          claims: SessionClaims
-        ) {
-          const sessionName = state.id.name;
+        // Ids on the current wide event, from what `start` pinned. Nothing
+        // until the session is started.
+        const annotateIdentity = engine.identity.pipe(
+          Effect.flatMap(({ attemptId, sessionId }) =>
+            annotateWideEvent({
+              "attempt.id": attemptId,
+              "session.id": sessionId,
+            })
+          ),
+          Effect.ignore
+        );
 
-          if (sessionName !== undefined && claims.sessionId !== sessionName) {
+        // A credential is good for this session (the id `start` pinned, never
+        // the object's name), unexpired, and of the role's current generation.
+        const acceptable = Effect.fnUntraced(function* acceptable(
+          claims: SessionClaims,
+          sessionId: string
+        ) {
+          if (claims.sessionId !== sessionId) {
             return "wrong_session" as const;
           }
 
@@ -222,6 +233,15 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
             return yield* refuseUpgrade("no_credential", 401);
           }
 
+          // A session that was never started has nothing to show.
+          const identity = yield* Effect.option(engine.identity);
+
+          if (Option.isNone(identity)) {
+            return yield* refuseUpgrade("not_started", 404);
+          }
+
+          yield* annotateIdentity;
+
           const claims = yield* credentials.verify(offered.value);
 
           if (Option.isNone(claims)) {
@@ -230,15 +250,13 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
 
           yield* annotateWideEvent({ "session.role": claims.value.role });
 
-          const verdict = yield* acceptable(claims.value);
+          const verdict = yield* acceptable(
+            claims.value,
+            identity.value.sessionId
+          );
 
           if (verdict !== "ok") {
             return yield* refuseUpgrade(verdict, 403);
-          }
-
-          // A session that was never started has nothing to show.
-          if (Option.isNone(yield* Effect.option(engine.attemptId))) {
-            return yield* refuseUpgrade("not_started", 404);
           }
 
           const { exp, gen, role } = claims.value;
@@ -330,6 +348,7 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           socket: Cloudflare.WebSocket,
           raw: string | ArrayBuffer
         ) {
+          yield* annotateIdentity;
           yield* annotateWideEvent({
             "session.messages_since_wake": messagesSinceWake,
           });
@@ -378,11 +397,10 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           return yield* runCommand(socket, role, decoded.command);
         });
 
-        const start = (input: StartSessionRequest) =>
+        // `sessionId` is the name the Worker addressed this object by.
+        const start = (sessionId: string, input: StartSessionRequest) =>
           Effect.gen(function* startSession() {
-            yield* engine.initialize(input);
-
-            const sessionId = state.id.name ?? state.id.toString();
+            yield* engine.initialize({ ...input, sessionId });
 
             const [presenter, viewer] = yield* Effect.all([
               credentials.issue({
@@ -405,7 +423,10 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
           }).pipe(
             withWideEvent("session.start", {
               expectedErrors: ["SessionAttemptMismatchError"],
-              fields: { "attempt.id": input.attemptId },
+              fields: {
+                "attempt.id": input.attemptId,
+                "session.id": sessionId,
+              },
             }),
             withWorkerEnvironment
           );
@@ -423,6 +444,7 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
                 ? normalClosure
                 : code;
 
+              yield* annotateIdentity;
               // The client's reason is free text: only the codes are recorded.
               yield* annotateWideEvent({
                 "websocket.close_code": code,
