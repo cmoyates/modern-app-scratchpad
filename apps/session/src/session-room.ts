@@ -8,6 +8,7 @@
 // Telemetry is Workers Logs only (see `session.ts`): ids, tags, counts and
 // outcomes, never points, regions, signaling payloads or credentials.
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import type * as cf from "@cloudflare/workers-types";
 import type { StartSessionRequest } from "@repo/contracts/session-control";
 import {
   SessionClientMessageJson,
@@ -59,6 +60,18 @@ const decodeClientMessage = Schema.decodeUnknownEffect(
   SessionClientMessageJson
 );
 
+// workerd's globals, typed from `@cloudflare/workers-types` as Alchemy's own
+// `acceptWebSocketPair` does, so the stack's Node typecheck (root tsconfig)
+// sees them too.
+// SAFETY: these exist on the Workers runtime, the only place this code runs;
+// Alchemy's `acceptWebSocketPair` types them the same way.
+// oxlint-disable-next-line anti-slop/no-chained-type-assertions -- Node's global types can't be narrowed to workerd's without passing through unknown
+const workerd = globalThis as unknown as {
+  readonly Response: typeof cf.Response;
+  readonly WebSocketPair: typeof cf.WebSocketPair;
+  readonly WebSocketRequestResponsePair: typeof cf.WebSocketRequestResponsePair;
+};
+
 // Codes a peer can report but `close()` refuses to send.
 const reservedCloseCodes = new Set([1005, 1006, 1015]);
 const normalClosure = 1000;
@@ -109,7 +122,7 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
     return Effect.gen(function* activate() {
       yield* migrations.apply().pipe(Effect.orDie);
       yield* state.setWebSocketAutoResponse(
-        new WebSocketRequestResponsePair(sessionPing, sessionPong)
+        new workerd.WebSocketRequestResponsePair(sessionPing, sessionPong)
       );
 
       const secret = yield* Config.Redacted("SESSION_CREDENTIAL_SECRET").pipe(
@@ -180,14 +193,13 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
         // offered some fails a 101 that selects none. So the pair is accepted
         // here, as `upgrade` does, with `session.v1` selected.
         const acceptSeat = Effect.fnUntraced(function* acceptSeat(seat: Seat) {
-          // @ts-expect-error -- WebSocketPair is a workerd global
-          const [client, server] = new WebSocketPair();
+          const { 0: client, 1: server } = new workerd.WebSocketPair();
           const socket = Cloudflare.fromWebSocket(server);
 
           yield* state.acceptWebSocket(socket, [roleTag(seat.role)]);
           yield* socket.setAttachment(SeatSchema, seat).pipe(Effect.orDie);
 
-          const raw = new Response(null, {
+          const raw = new workerd.Response(null, {
             headers: { "sec-websocket-protocol": sessionSubprotocol },
             status: 101,
             webSocket: client,
