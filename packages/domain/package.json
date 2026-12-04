@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./assessment-geometry": "./src/assessment-geometry.ts",
+    "./assessment-session": "./src/assessment-session.ts",
     "./auth": "./src/auth.ts",
     "./errors/*": "./src/errors/*.ts",
     "./notes": "./src/notes.ts",
