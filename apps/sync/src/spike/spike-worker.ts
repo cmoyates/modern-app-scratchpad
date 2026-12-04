@@ -6,7 +6,6 @@
 //   POST /revoke/:room/:role      bumps the role's generation
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import { postHogTelemetry } from "@repo/observability/resources";
 import { Config, Effect, Redacted } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -81,8 +80,5 @@ export default class SessionSpike extends Cloudflare.Worker<SessionSpike>()(
         return HttpServerResponse.text("Not found", { status: 404 });
       }).pipe(Effect.orDie),
     };
-  }).pipe(
-    // As #28 will run: spans and logs exported per event, the room's included.
-    Effect.provide(postHogTelemetry("session-spike"))
-  )
+  })
 ) {}

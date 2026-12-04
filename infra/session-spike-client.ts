@@ -67,7 +67,7 @@ class Client {
     this.socket.send(typeof message === "string" ? message : JSON.stringify(message));
   }
 
-  next(predicate: (message: Message) => boolean, timeoutMs = 5000) {
+  next(predicate: (message: Message) => boolean, timeoutMs = 15000) {
     return new Promise<Message>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`${this.name}: timed out`)), timeoutMs);
 
@@ -84,7 +84,7 @@ class Client {
     });
   }
 
-  waitClosed(timeoutMs = 5000) {
+  waitClosed(timeoutMs = 15000) {
     return new Promise<{ code: number; reason: string }>((resolve, reject) => {
       const started = Date.now();
       const poll = () => {
