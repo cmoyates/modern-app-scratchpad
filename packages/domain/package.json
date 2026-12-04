@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./auth": "./src/auth.ts",
     "./errors/*": "./src/errors/*.ts",
     "./notes": "./src/notes.ts",
     "./sync": "./src/sync.ts"

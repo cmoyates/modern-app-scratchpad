@@ -14,12 +14,12 @@ import {
   annotateWideEvent,
   withWideEvent,
 } from "@repo/observability/wide-event";
+import { withWorkerEnvironment } from "@repo/observability/worker-environment";
 import { Effect } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as ServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { withSyncEnvironment } from "./sync-environment";
 import { SyncHub } from "./sync-hub";
 
 // Single shared hub until there is auth to shard by.
@@ -80,7 +80,7 @@ export default class Sync extends Cloudflare.Worker<Sync>()(
         ),
         // One wide event per request, inside Alchemy's request span.
         withWideEvent("sync.request"),
-        withSyncEnvironment
+        withWorkerEnvironment
       ),
     };
   }).pipe(
