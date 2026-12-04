@@ -43,6 +43,7 @@ apps/*           entry points, handlers, layers  → the above
 
 - **Cloudflare Free plan, and it stays there.** Use nothing that needs Workers Paid or any paid add-on (e.g. Logpush/`ObservabilityDestination` export, more than 10 ms CPU). Design for Free limits: 10 ms CPU per request, 100k requests/day, D1/KV/DO free quotas. Check a feature's plan before adopting it.
 - One stack: root `alchemy.run.ts`. Resources live beside their owners as `*.resource.ts` (deploy-time only; never import them from runtime code except as types).
+- Exception: `infra/realtimekit.run.ts` (stage `shared`) owns the account's one RealtimeKit app, `modern-app-scratchpad` (id `0c2e861e-b48e-41be-b43a-da969f945aa2`, created 2026-12-04). RealtimeKit apps can't be renamed or deleted, so never change its name or create another; every stage of the main stack finds it with `RealtimeKit.App.lookup({ name })`.
 - `bun run dev` → `alchemy dev`; `bun run deploy` → `alchemy deploy`; `bun run destroy`.
 - Web reads bindings via `apps/web/src/server/env.server.ts` (typed from the Website resource).
 - New D1 migrations: add `packages/db/migrations/NNNN_name.sql`; history is forward-only, never edit an applied file.
