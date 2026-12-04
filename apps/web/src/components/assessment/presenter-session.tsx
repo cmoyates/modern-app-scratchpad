@@ -51,29 +51,16 @@ const outcomeTitles: Record<SessionOutcome, string> = {
   saved_incomplete: "Saved and exited",
 };
 
-const startFailureMessage = (
-  error: Option.Option<{ readonly _tag: string }>
-) => {
-  const tag = Option.getOrUndefined(error)?._tag;
+// By error tag; anything else (or no error) gets the generic message.
+const startFailureMessages = new Map([
+  ["AttemptNotFoundError", "There's no such attempt."],
+  ["AttemptTransitionRejectedError", "This attempt has already ended."],
+  ["UnauthorizedError", "Sign in to run this session."],
+]);
 
-  switch (tag) {
-    case "UnauthorizedError": {
-      return "Sign in to run this session.";
-    }
-
-    case "AttemptNotFoundError": {
-      return "There's no such attempt.";
-    }
-
-    case "AttemptTransitionRejectedError": {
-      return "This attempt has already ended.";
-    }
-
-    default: {
-      return "Couldn't start the session. Check your connection and try again.";
-    }
-  }
-};
+const startFailureMessage = (error: Option.Option<{ readonly _tag: string }>) =>
+  startFailureMessages.get(Option.getOrUndefined(error)?._tag ?? "") ??
+  "Couldn't start the session. Check your connection and try again.";
 
 interface ConfirmProps {
   readonly label: string;

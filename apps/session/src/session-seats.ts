@@ -91,7 +91,7 @@ export class SessionSeats extends Context.Service<
       }) =>
         Effect.sync(() =>
           sql.transaction(() => {
-            if (readGuestAccess()?.ended) {
+            if (readGuestAccess()?.ended === true) {
               return Option.none<number>();
             }
 
@@ -119,7 +119,7 @@ export class SessionSeats extends Context.Service<
         return sql.transaction(() => {
           const access = readGuestAccess();
 
-          if (access?.ended) {
+          if (access?.ended === true) {
             return refused("session_ended");
           }
 
@@ -150,7 +150,7 @@ export class SessionSeats extends Context.Service<
 
       const endGuestAccess = Effect.sync(() =>
         sql.transaction(() => {
-          if (readGuestAccess()?.ended) {
+          if (readGuestAccess()?.ended === true) {
             return false;
           }
 

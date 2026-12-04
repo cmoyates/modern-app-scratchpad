@@ -32,6 +32,7 @@ import {
   SubscriptionRef,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
+import { absurd } from "effect/Function";
 import * as Socket from "effect/socket/Socket";
 
 import { makeBackoffSleep } from "./reconnect-backoff";
@@ -263,9 +264,14 @@ export const makeSessionClient = Effect.fnUntraced(function* makeSessionClient(
         }));
       }
 
-      default: {
+      case "BadMessage":
+      case "Signal": {
         // Signaling is #31; `BadMessage` means a bug, and resending won't fix it.
         return Effect.void;
+      }
+
+      default: {
+        return absurd<Effect.Effect<void>>(message);
       }
     }
   };

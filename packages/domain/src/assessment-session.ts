@@ -1,4 +1,5 @@
 import { Option, Result, Schema } from "effect";
+import { absurd } from "effect/Function";
 
 import {
   NormalizedPointSchema,
@@ -363,8 +364,14 @@ export const decide = (
       return ended(command, "expired_incomplete", now);
     }
 
-    default: {
+    case "Next":
+    case "Previous":
+    case "Tap": {
       return decideOnCurrentQuestion(state, command, actor, now);
+    }
+
+    default: {
+      return absurd<never>(command);
     }
   }
 };

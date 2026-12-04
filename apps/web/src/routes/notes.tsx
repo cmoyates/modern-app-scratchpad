@@ -85,9 +85,10 @@ const NotesPage = () => {
     query: (q) => {
       const allNotes = q.from({ note: notesCollection });
 
-      const matching = filter
-        ? allNotes.where(({ note }) => ilike(note.title, `%${filter}%`))
-        : allNotes;
+      const matching =
+        filter === undefined || filter === ""
+          ? allNotes
+          : allNotes.where(({ note }) => ilike(note.title, `%${filter}%`));
 
       const direction = search.sort === "newest" ? "desc" : "asc";
 
@@ -173,7 +174,9 @@ const NotesPage = () => {
         </NativeSelect>
       </form>
 
-      {writeError ? <p role="alert">Change not saved: {writeError}</p> : null}
+      {writeError === undefined ? null : (
+        <p role="alert">Change not saved: {writeError}</p>
+      )}
 
       <ul>
         {notes.map((note) => (
