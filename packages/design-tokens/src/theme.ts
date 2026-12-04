@@ -8,6 +8,7 @@ const mapValues = <Key extends string, Value, Result>(
   map: (value: Value) => Result
 ) =>
   // SAFETY: built from the record's own entries, so it has exactly its keys.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see SAFETY above
   Object.fromEntries(
     Object.entries<Value>(record).map(([key, value]) => [key, map(value)])
   ) as Record<Key, Result>;

@@ -162,11 +162,13 @@ export const initialState = (definition: AssessmentDefinition) => {
 };
 
 const currentQuestion = (state: AssessmentState) => {
-  // SAFETY: `currentQuestionIndex` only takes values inside `questions`
+  const question = state.definition.questions[state.currentQuestionIndex];
+
+  // `currentQuestionIndex` only takes values inside `questions`
   // (`QuestionShown` is emitted for 0..length-1), and `questions` is non-empty.
-  const question = state.definition.questions[
-    state.currentQuestionIndex
-  ] as Question;
+  if (question === undefined) {
+    throw new Error(`No question at index ${state.currentQuestionIndex}`);
+  }
 
   return question;
 };

@@ -77,6 +77,12 @@ const encodeRedeemRequest = Schema.encodeSync(
 
 const encodeClientMessage = Schema.encodeSync(SessionClientMessageJson);
 
+const hasTag = <T extends SessionServerMessage["_tag"]>(
+  message: SessionServerMessage,
+  tag: T
+): message is Extract<SessionServerMessage, { _tag: T }> =>
+  message._tag === tag;
+
 const decodeServerMessage = Schema.decodeUnknownEffect(
   SessionServerMessageJson
 );
@@ -140,9 +146,8 @@ const connect = Effect.fn("connect")(function* connect(
           Effect.orDie
         );
 
-        if (message._tag === tag) {
-          // SAFETY: matched on `_tag` just above.
-          return message as Extract<SessionServerMessage, { _tag: T }>;
+        if (hasTag(message, tag)) {
+          return message;
         }
       }
     });

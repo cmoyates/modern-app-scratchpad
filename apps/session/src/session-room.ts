@@ -77,7 +77,7 @@ const decodeClientMessage = Schema.decodeUnknownEffect(
 // sees them too.
 // SAFETY: these exist on the Workers runtime, the only place this code runs;
 // Alchemy's `acceptWebSocketPair` types them the same way.
-// oxlint-disable-next-line anti-slop/no-chained-type-assertions -- Node's global types can't be narrowed to workerd's without passing through unknown
+// oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- Node's global types can't be narrowed to workerd's without passing through unknown
 const workerd = globalThis as unknown as {
   readonly Response: typeof cf.Response;
   readonly WebSocketPair: typeof cf.WebSocketPair;
