@@ -15,6 +15,7 @@ import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Cause, Effect, ErrorReporter } from "effect";
 
 import { withStimulusUrls } from "./assessment-stimuli.server";
+import { SessionStarter } from "./session-starter";
 import { StimulusUrls } from "./stimulus-urls";
 
 // A store failure: the cause goes on the wide event and to error
@@ -60,6 +61,7 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
     const attempts = yield* AttemptsRepo;
     const library = yield* AssessmentLibraryRepo;
     const stimulusUrls = yield* StimulusUrls;
+    const sessions = yield* SessionStarter;
 
     return AttemptsRpc.of({
       cancelAttempt: ({ id }) =>
@@ -105,6 +107,56 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
             AssessmentNotFoundError: (error) =>
               toUnavailable(toAttemptsRepoError(error)),
             AttemptsRepoError: toUnavailable,
+          })
+        ),
+      // D1 first: a session the attempt doesn't record would be unreachable.
+      // If the Session Worker then fails, the retry finds the attempt live
+      // and re-enters the same session.
+      startAttemptSession: ({ id }) =>
+        annotateAttemptId(id).pipe(
+          Effect.andThen(
+            asOwner((ownerId) =>
+              Effect.gen(function* startSession() {
+                const attempt = yield* attempts.get(ownerId, id);
+
+                const liveSessionId =
+                  attempt.status === "live" ? attempt.sessionId : null;
+
+                const sessionId =
+                  liveSessionId ??
+                  (yield* Effect.sync(() => crypto.randomUUID()));
+
+                // Refused unless `created`, by the repo and by D1.
+                if (liveSessionId === null) {
+                  yield* attempts.start(ownerId, id, sessionId);
+                }
+
+                yield* annotateAttempt(attempt);
+                yield* annotateWideEvent({
+                  "session.id": sessionId,
+                  "session.reentered": liveSessionId !== null,
+                });
+
+                const { definition } = yield* library.get({
+                  definitionId: attempt.definitionId,
+                  version: attempt.definitionVersion,
+                });
+
+                const credentials = yield* sessions.start(sessionId, {
+                  attemptId: id,
+                  definition,
+                });
+
+                return { ...credentials, sessionId };
+              })
+            )
+          ),
+          Effect.catchTags({
+            AssessmentLibraryRepoError: toUnavailable,
+            AssessmentNotFoundError: (error) =>
+              toUnavailable(toAttemptsRepoError(error)),
+            AttemptsRepoError: toUnavailable,
+            SessionStartError: toUnavailable,
           })
         ),
       listAttempts: ({ subjectId }) =>

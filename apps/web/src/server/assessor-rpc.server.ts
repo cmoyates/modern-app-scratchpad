@@ -16,6 +16,7 @@ import { makeAssessorAuthLayer } from "./assessor-auth.server";
 import { AttemptsRpcHandlers } from "./attempts-rpc.server";
 import type { AuthSessions } from "./auth-sessions";
 import { LibraryRpcHandlers } from "./library-rpc.server";
+import type { SessionStarter } from "./session-starter";
 import type { StimulusUrls } from "./stimulus-urls";
 import { SubjectsRpcHandlers } from "./subjects-rpc.server";
 
@@ -34,6 +35,7 @@ export const makeAssessorRpcHandler = <E>(
     | AssessmentLibraryRepo
     | AttemptsRepo
     | StimulusUrls
+    | SessionStarter
     | AuthSessions,
     E
   >,

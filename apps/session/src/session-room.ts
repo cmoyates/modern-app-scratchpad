@@ -1,0 +1,431 @@
+// One live session (#28): a Durable Object holding the participants'
+// hibernatable WebSockets in front of `SessionEngine`. Transport decided by the
+// #20 spike: sockets are accepted with a role tag, identity rides in a Schema
+// attachment (so it survives hibernation), each message is decoded with
+// Schema, and views are pushed per role by tag. Pings are answered by the
+// runtime, so an idle session sleeps.
+//
+// Telemetry is Workers Logs only (see `session.ts`): ids, tags, counts and
+// outcomes, never points, regions, signaling payloads or credentials.
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import type { StartSessionRequest } from "@repo/contracts/session-control";
+import {
+  SessionClientMessageJson,
+  SessionRoleSchema,
+  SessionServerMessageJson,
+  sessionCloseCodes,
+  sessionPing,
+  sessionPong,
+  sessionSubprotocol,
+} from "@repo/contracts/session-socket";
+import type {
+  SessionRole,
+  SessionServerMessage,
+} from "@repo/contracts/session-socket";
+import type { AssessmentCommand } from "@repo/domain/assessment-session";
+import {
+  annotateWideEvent,
+  withWideEvent,
+} from "@repo/observability/wide-event";
+import { withWorkerEnvironment } from "@repo/observability/worker-environment";
+import { Config, Effect, Layer, Option, Schema } from "effect";
+import * as HttpBody from "effect/http/HttpBody";
+import { HttpServerRequest } from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+
+import { SessionCredentials, nowInSeconds } from "./session-credentials";
+import type { SessionClaims } from "./session-credentials";
+import { SessionEngine } from "./session-engine";
+import { SessionSql } from "./session-sql";
+
+// What a socket is, kept with it through hibernation. Only seated sockets
+// exist: the credential is checked before the upgrade is accepted.
+const SeatSchema = Schema.Struct({
+  exp: Schema.Int,
+  gen: Schema.Int,
+  role: SessionRoleSchema,
+});
+
+type Seat = typeof SeatSchema.Type;
+
+const roleTag = (role: SessionRole) => `role:${role}`;
+
+const otherRole = (role: SessionRole) =>
+  role === "presenter" ? "viewer" : "presenter";
+
+const encodeServerMessage = Schema.encodeEffect(SessionServerMessageJson);
+
+const decodeClientMessage = Schema.decodeUnknownEffect(
+  SessionClientMessageJson
+);
+
+// Codes a peer can report but `close()` refuses to send.
+const reservedCloseCodes = new Set([1005, 1006, 1015]);
+const normalClosure = 1000;
+
+// The offered subprotocols: `session.v1` and the credential.
+const offeredCredential = (header: string | undefined) => {
+  const offered = (header ?? "").split(",").map((value) => value.trim());
+
+  return offered.includes(sessionSubprotocol)
+    ? Option.fromNullishOr(
+        offered.find((value) => value !== sessionSubprotocol)
+      )
+    : Option.none();
+};
+
+// The protocol is text frames; a binary frame is decoded and then fails the
+// message Schema like any other bad input.
+const textOf = (raw: string | ArrayBuffer) =>
+  raw instanceof ArrayBuffer ? new TextDecoder().decode(raw) : raw;
+
+const send = (socket: Cloudflare.WebSocket, message: SessionServerMessage) =>
+  encodeServerMessage(message).pipe(
+    Effect.flatMap((text) => socket.send(text)),
+    // A socket mid-close can throw on send; the peer catches up with `Hello`
+    // when it reconnects.
+    Effect.ignore
+  );
+
+const refuseUpgrade = (reason: string, status: number) =>
+  annotateWideEvent({ "session.refusal": reason }).pipe(
+    Effect.as(HttpServerResponse.text("Forbidden", { status }))
+  );
+
+type SeatCheck =
+  | { readonly _tag: "Seated"; readonly seat: Seat }
+  | { readonly _tag: "Refused"; readonly closeCode: number };
+
+export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
+  "SessionRoom",
+  Effect.gen(function* makeSessionRoom() {
+    const state = yield* Cloudflare.DurableObjectState;
+
+    // Paths are relative to the repo root, where Alchemy runs.
+    const migrations = yield* Cloudflare.SqlMigrations(
+      "apps/session/migrations"
+    );
+
+    return Effect.gen(function* activate() {
+      yield* migrations.apply().pipe(Effect.orDie);
+      yield* state.setWebSocketAutoResponse(
+        new WebSocketRequestResponsePair(sessionPing, sessionPong)
+      );
+
+      const secret = yield* Config.Redacted("SESSION_CREDENTIAL_SECRET").pipe(
+        Effect.orDie
+      );
+
+      // The engine needs synchronous SQL (see `SessionSql`): the native API.
+      const sql = Layer.succeed(
+        SessionSql,
+        SessionSql.of({
+          exec: (query, ...bindings) =>
+            state.storage.sql.raw.exec(query, ...bindings).toArray(),
+          transaction: (work) => state.raw.storage.transactionSync(work),
+        })
+      );
+
+      const services = Layer.mergeAll(
+        SessionEngine.layer.pipe(Layer.provide(sql)),
+        SessionCredentials.layer(secret)
+      );
+
+      return yield* Effect.gen(function* makeHandlers() {
+        const engine = yield* SessionEngine;
+        const credentials = yield* SessionCredentials;
+
+        const pushViews = Effect.fnUntraced(function* pushViews() {
+          let sockets = 0;
+
+          for (const role of SessionRoleSchema.literals) {
+            const view = yield* engine.view(role);
+
+            for (const socket of yield* state.getWebSockets(roleTag(role))) {
+              yield* send(socket, view);
+              sockets += 1;
+            }
+          }
+
+          yield* annotateWideEvent({ "session.pushed_sockets": sockets });
+        });
+
+        // A credential is good for this session, unexpired, and of the role's
+        // current generation.
+        const acceptable = Effect.fnUntraced(function* acceptable(
+          claims: SessionClaims
+        ) {
+          const sessionName = state.id.name;
+
+          if (sessionName !== undefined && claims.sessionId !== sessionName) {
+            return "wrong_session" as const;
+          }
+
+          if (claims.exp < (yield* nowInSeconds)) {
+            return "expired" as const;
+          }
+
+          if (claims.gen !== (yield* engine.generation(claims.role))) {
+            return "revoked" as const;
+          }
+
+          return "ok" as const;
+        });
+
+        // `Cloudflare.upgrade` can't select a subprotocol, and a browser that
+        // offered some fails a 101 that selects none. So the pair is accepted
+        // here, as `upgrade` does, with `session.v1` selected.
+        const acceptSeat = Effect.fnUntraced(function* acceptSeat(seat: Seat) {
+          // @ts-expect-error -- WebSocketPair is a workerd global
+          const [client, server] = new WebSocketPair();
+          const socket = Cloudflare.fromWebSocket(server);
+
+          yield* state.acceptWebSocket(socket, [roleTag(seat.role)]);
+          yield* socket.setAttachment(SeatSchema, seat).pipe(Effect.orDie);
+
+          const raw = new Response(null, {
+            headers: { "sec-websocket-protocol": sessionSubprotocol },
+            status: 101,
+            webSocket: client,
+          });
+
+          return HttpServerResponse.setBody(
+            HttpServerResponse.empty({ status: 101 }),
+            HttpBody.raw(raw)
+          );
+        });
+
+        const connect = Effect.gen(function* connect() {
+          const request = yield* HttpServerRequest;
+
+          const offered = offeredCredential(
+            request.headers["sec-websocket-protocol"]
+          );
+
+          if (Option.isNone(offered)) {
+            return yield* refuseUpgrade("no_credential", 401);
+          }
+
+          const claims = yield* credentials.verify(offered.value);
+
+          if (Option.isNone(claims)) {
+            return yield* refuseUpgrade("invalid_credential", 403);
+          }
+
+          yield* annotateWideEvent({ "session.role": claims.value.role });
+
+          const verdict = yield* acceptable(claims.value);
+
+          if (verdict !== "ok") {
+            return yield* refuseUpgrade(verdict, 403);
+          }
+
+          // A session that was never started has nothing to show.
+          if (Option.isNone(yield* Effect.option(engine.attemptId))) {
+            return yield* refuseUpgrade("not_started", 404);
+          }
+
+          const { exp, gen, role } = claims.value;
+
+          return yield* acceptSeat({ exp, gen, role });
+        }).pipe(
+          Effect.tap((response) =>
+            annotateWideEvent({ "http.response.status_code": response.status })
+          ),
+          withWideEvent("session.connect"),
+          withWorkerEnvironment
+        );
+
+        // Expiry and revocation reach open sockets on their next message,
+        // even if a revoking close was missed.
+        const seatOf = Effect.fnUntraced(function* seatOf(
+          socket: Cloudflare.WebSocket
+        ) {
+          const seat = yield* socket
+            .getAttachment(SeatSchema)
+            .pipe(Effect.orDie);
+
+          if (seat.exp < (yield* nowInSeconds)) {
+            return {
+              _tag: "Refused",
+              closeCode: sessionCloseCodes.credentialExpired,
+            } satisfies SeatCheck;
+          }
+
+          if (seat.gen !== (yield* engine.generation(seat.role))) {
+            return {
+              _tag: "Refused",
+              closeCode: sessionCloseCodes.credentialRevoked,
+            } satisfies SeatCheck;
+          }
+
+          return { _tag: "Seated", seat } satisfies SeatCheck;
+        });
+
+        const runCommand = Effect.fnUntraced(function* runCommand(
+          socket: Cloudflare.WebSocket,
+          role: SessionRole,
+          command: AssessmentCommand
+        ) {
+          const outcome = yield* engine.handle(role, command);
+
+          yield* annotateWideEvent({
+            "session.command": command._tag,
+            "session.command_outcome": outcome._tag,
+            "session.rejection":
+              outcome._tag === "Rejected" ? outcome.reason : undefined,
+            "session.revision":
+              outcome._tag === "Accepted" ? outcome.revision : undefined,
+          });
+
+          if (outcome._tag === "Rejected") {
+            return yield* send(socket, {
+              _tag: "Rejected",
+              commandId: outcome.commandId,
+              reason: outcome.reason,
+            });
+          }
+
+          yield* send(socket, {
+            _tag: "Accepted",
+            commandId: outcome.commandId,
+            revision: outcome.revision,
+          });
+
+          if (outcome.changed) {
+            yield* pushViews();
+          }
+        });
+
+        const relaySignal = Effect.fnUntraced(function* relaySignal(
+          from: SessionRole,
+          payload: string
+        ) {
+          const peers = yield* state.getWebSockets(roleTag(otherRole(from)));
+
+          for (const peer of peers) {
+            yield* send(peer, { _tag: "Signal", payload });
+          }
+
+          yield* annotateWideEvent({ "session.signal_peers": peers.length });
+        });
+
+        const onMessage = Effect.fnUntraced(function* onMessage(
+          socket: Cloudflare.WebSocket,
+          raw: string | ArrayBuffer
+        ) {
+          const check = yield* seatOf(socket);
+
+          if (check._tag === "Refused") {
+            yield* annotateWideEvent({
+              "websocket.close_code": check.closeCode,
+            });
+
+            return yield* socket
+              .close(check.closeCode, "credential")
+              .pipe(Effect.ignore);
+          }
+
+          const { role } = check.seat;
+
+          const message = yield* decodeClientMessage(textOf(raw)).pipe(
+            Effect.option
+          );
+
+          yield* annotateWideEvent({
+            "session.message": Option.match(message, {
+              onNone: () => "bad",
+              onSome: (decoded) => decoded._tag,
+            }),
+            "session.role": role,
+          });
+
+          if (Option.isNone(message)) {
+            return yield* send(socket, { _tag: "BadMessage" });
+          }
+
+          const decoded = message.value;
+
+          if (decoded._tag === "Hello") {
+            return yield* send(socket, yield* engine.view(role));
+          }
+
+          if (decoded._tag === "Signal") {
+            return yield* relaySignal(role, decoded.payload);
+          }
+
+          return yield* runCommand(socket, role, decoded.command);
+        });
+
+        const start = (input: StartSessionRequest) =>
+          Effect.gen(function* startSession() {
+            yield* engine.initialize(input);
+
+            const sessionId = state.id.name ?? state.id.toString();
+
+            const [presenter, viewer] = yield* Effect.all([
+              credentials.issue({
+                gen: yield* engine.generation("presenter"),
+                role: "presenter",
+                sessionId,
+              }),
+              credentials.issue({
+                gen: yield* engine.generation("viewer"),
+                role: "viewer",
+                sessionId,
+              }),
+            ]);
+
+            return {
+              expiresAt: presenter.expiresAt,
+              presenterCredential: presenter.credential,
+              viewerCredential: viewer.credential,
+            };
+          }).pipe(
+            withWideEvent("session.start", {
+              expectedErrors: ["SessionAttemptMismatchError"],
+              fields: { "attempt.id": input.attemptId },
+            }),
+            withWorkerEnvironment
+          );
+
+        return {
+          fetch: connect,
+          start,
+          webSocketClose: Effect.fn("SessionRoom.webSocketClose")(
+            function* webSocketClose(
+              socket: Cloudflare.WebSocket,
+              code: number,
+              reason: string
+            ) {
+              const replyCode = reservedCloseCodes.has(code)
+                ? normalClosure
+                : code;
+
+              // The client's reason is free text: only the codes are recorded.
+              yield* annotateWideEvent({
+                "websocket.close_code": code,
+                "websocket.reply_code": replyCode,
+              });
+              yield* socket.close(replyCode, reason).pipe(Effect.ignoreCause);
+            },
+            withWideEvent("session.socket_close"),
+            withWorkerEnvironment
+          ),
+          // Every failure is on the message's wide event; the socket stays.
+          webSocketMessage: (
+            socket: Cloudflare.WebSocket,
+            raw: string | ArrayBuffer
+          ) =>
+            onMessage(socket, raw).pipe(
+              withWideEvent("session.message", {
+                expectedErrors: ["SessionNotInitializedError"],
+              }),
+              withWorkerEnvironment,
+              Effect.ignoreCause
+            ),
+        };
+      }).pipe(Effect.provide(services));
+    });
+  })
+) {}

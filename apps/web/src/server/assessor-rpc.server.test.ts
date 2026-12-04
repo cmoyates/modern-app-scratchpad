@@ -14,6 +14,8 @@ import type { RpcClientError, RpcGroup } from "effect/rpc";
 import { makeAssessorRpcHandler } from "./assessor-rpc.server";
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
+import { SessionStartError } from "./session-start-error";
+import { SessionStarter } from "./session-starter";
 import { StimulusUrls } from "./stimulus-urls";
 
 type AssessorRpcClient = RpcClient.RpcClient<
@@ -46,8 +48,13 @@ afterEach(async () => {
   await Promise.all(disposers.splice(0).map((dispose) => dispose()));
 });
 
-const makeHarness = (options?: { readonly authDown?: boolean }) => {
+const makeHarness = (options?: {
+  readonly authDown?: boolean;
+  readonly sessionsDown?: boolean;
+}) => {
   const reported: string[] = [];
+  // Each session start the Session Worker was asked for.
+  const sessionStarts: { sessionId: string; attemptId: string }[] = [];
   const logged: ReturnType<typeof Logger.formatStructured.log>[] = [];
   // The URL each session lookup was asked for, to check the public origin.
   const lookups: string[] = [];
@@ -65,9 +72,27 @@ const makeHarness = (options?: { readonly authDown?: boolean }) => {
       }),
   });
 
+  const FakeSessionStarter = Layer.succeed(SessionStarter, {
+    start: (sessionId, { attemptId }) =>
+      Effect.gen(function* startSession() {
+        sessionStarts.push({ attemptId, sessionId });
+
+        if (options?.sessionsDown === true) {
+          return yield* new SessionStartError({ cause: new Error("down") });
+        }
+
+        return {
+          expiresAt: 1,
+          presenterCredential: `presenter-${sessionId}`,
+          viewerCredential: `viewer-${sessionId}`,
+        };
+      }),
+  });
+
   const { dispose, handler } = makeAssessorRpcHandler(
     Layer.mergeAll(
       makeTestAttemptsServices(),
+      FakeSessionStarter,
       StimulusUrls.layer(Redacted.make("test-secret")),
       FakeSessions,
       ErrorReporter.layer([
@@ -117,7 +142,7 @@ const makeHarness = (options?: { readonly authDown?: boolean }) => {
     );
   };
 
-  return { logged, lookups, reported, runAs };
+  return { logged, lookups, reported, runAs, sessionStarts };
 };
 
 describe("SubjectsRpc handler", () => {
@@ -514,5 +539,69 @@ describe("AttemptsRpc handler", () => {
       "stimulus.urls_issued": assessment.assets.length,
     });
     expect(JSON.stringify(logged)).not.toContain("sig=");
+  });
+  test("starting a session takes the attempt live; again re-enters it", async () => {
+    const { logged, runAs, sessionStarts } = makeHarness();
+    const { attempt } = await aliceWithAttempt(runAs);
+
+    const [first, again, live] = await runAs("session=alice", (client) =>
+      Effect.all([
+        client.startAttemptSession({ id: attempt.id }),
+        client.startAttemptSession({ id: attempt.id }),
+        client.getAttempt({ id: attempt.id }),
+      ])
+    );
+
+    expect(first.presenterCredential).toBe(`presenter-${first.sessionId}`);
+    expect(again.sessionId).toBe(first.sessionId);
+    expect(live).toMatchObject({ sessionId: first.sessionId, status: "live" });
+    expect(sessionStarts).toEqual([
+      { attemptId: attempt.id, sessionId: first.sessionId },
+      { attemptId: attempt.id, sessionId: first.sessionId },
+    ]);
+    // Ids only: a credential never reaches a log line.
+    expect(JSON.stringify(logged)).not.toContain("presenter-");
+  });
+
+  test("an ended or foreign attempt gets no session", async () => {
+    const { runAs, sessionStarts } = makeHarness();
+    const { attempt } = await aliceWithAttempt(runAs);
+
+    await runAs("session=alice", (client) =>
+      client.cancelAttempt({ id: attempt.id })
+    );
+
+    const ended = await runAs("session=alice", (client) =>
+      client.startAttemptSession({ id: attempt.id }).pipe(Effect.flip)
+    );
+
+    const foreign = await runAs("session=bob", (client) =>
+      client.startAttemptSession({ id: attempt.id }).pipe(Effect.flip)
+    );
+
+    expect(ended).toMatchObject({ _tag: "AttemptTransitionRejectedError" });
+    expect(foreign).toMatchObject({ _tag: "AttemptNotFoundError" });
+    expect(sessionStarts).toEqual([]);
+  });
+
+  test("a Session Worker failure is unavailable and reported; a retry re-enters", async () => {
+    const down = makeHarness({ sessionsDown: true });
+    const { attempt } = await aliceWithAttempt(down.runAs);
+
+    const failure = await down.runAs("session=alice", (client) =>
+      client.startAttemptSession({ id: attempt.id }).pipe(Effect.flip)
+    );
+
+    const live = await down.runAs("session=alice", (client) =>
+      client.getAttempt({ id: attempt.id })
+    );
+
+    expect(failure).toMatchObject({ _tag: "AttemptsUnavailableError" });
+    expect(down.reported).toEqual(["SessionStartError: Session start failed"]);
+    // D1 went first, so the retry finds the same session.
+    expect(live.status).toBe("live");
+    expect(down.sessionStarts).toEqual([
+      { attemptId: attempt.id, sessionId: live.sessionId ?? "" },
+    ]);
   });
 });

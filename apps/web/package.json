@@ -18,6 +18,7 @@
     "@repo/design-tokens": "workspace:*",
     "@repo/domain": "workspace:*",
     "@repo/observability": "workspace:*",
+    "@repo/session": "workspace:*",
     "@repo/sync": "workspace:*",
     "@tanstack/db": "1.0.0-rc.1.7",
     "@tanstack/react-db": "1.0.0-rc.1.7",

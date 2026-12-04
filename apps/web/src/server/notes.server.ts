@@ -5,6 +5,11 @@
 // PostHog tracer (a no-op without `POSTHOG_PROJECT_TOKEN`).
 import * as D1Client from "@effect/sql-d1/D1Client";
 import {
+  StartSessionRequestSchema,
+  StartSessionResponseSchema,
+} from "@repo/contracts/session-control";
+import type { StartSessionRequest } from "@repo/contracts/session-control";
+import {
   AssessmentLibraryRepo,
   AttemptsRepo,
   NotesRepo,
@@ -39,6 +44,8 @@ import { OtlpExporter } from "effect/observability";
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
 import { env } from "./env.server";
+import { SessionStartError } from "./session-start-error";
+import { SessionStarter } from "./session-starter";
 import { StimulusStore } from "./stimulus-store";
 import { StimulusStoreError } from "./stimulus-store-error";
 import { StimulusUrls } from "./stimulus-urls";
@@ -145,6 +152,60 @@ const AuthSessionsLive = Layer.succeed(AuthSessions, {
   currentUser: lookUpCurrentUser,
 });
 
+const encodeStartSession = Schema.encodeEffect(
+  Schema.fromJsonString(StartSessionRequestSchema)
+);
+
+const decodeStartedSession = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(StartSessionResponseSchema)
+);
+
+// On the Session Worker, through its binding. The host is a placeholder.
+const startSession = Effect.fn("SessionStarter.start")(function* startSession(
+  sessionId: string,
+  input: StartSessionRequest
+) {
+  const body = yield* encodeStartSession(input).pipe(
+    Effect.mapError((cause) => new SessionStartError({ cause }))
+  );
+
+  const headers = new Headers({ "content-type": "application/json" });
+  const traceparent = yield* currentTraceparent;
+
+  // The Session Worker's log lines then carry this trace's id.
+  if (traceparent !== undefined) {
+    headers.set("traceparent", traceparent);
+  }
+
+  const response = yield* Effect.tryPromise({
+    catch: (cause) => new SessionStartError({ cause }),
+    try: () =>
+      env.SESSION.fetch(`https://session/sessions/${sessionId}/start`, {
+        body,
+        headers,
+        method: "POST",
+      }),
+  });
+
+  if (!response.ok) {
+    return yield* new SessionStartError({
+      cause: `Session start answered ${response.status}`,
+    });
+  }
+
+  return yield* Effect.tryPromise({
+    catch: (cause) => new SessionStartError({ cause }),
+    try: () => response.text(),
+  }).pipe(
+    Effect.flatMap(decodeStartedSession),
+    Effect.mapError((cause) => new SessionStartError({ cause }))
+  );
+});
+
+const SessionStarterLive = Layer.succeed(SessionStarter, {
+  start: startSession,
+});
+
 // Read inside a request, like the D1 binding.
 const postHogSettings = () => ({
   environment: env.ALCHEMY_STAGE,
@@ -245,6 +306,7 @@ export const NotesLive = Layer.mergeAll(
   StimulusStoreLive,
   StimulusUrlsLive,
   SyncNotifierLive,
+  SessionStarterLive,
   AuthSessionsLive
 ).pipe(
   Layer.provideMerge(TelemetryLive),
