@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Data, Effect, Logger, Schema } from "effect";
+import { TestClock } from "effect/testing";
 import { afterEach, vi } from "vitest";
 
 import { consoleJsonWithTrace } from "./logging";
@@ -81,6 +82,34 @@ it.effect(
 
       expect(first.annotations.duration_ms).toBeGreaterThanOrEqual(0);
       expect(first.trace_id).toEqual(expect.any(String));
+    })
+);
+
+it.effect("duration is the unit's own run time, on the clock", () =>
+  Effect.gen(function* test() {
+    yield* runUnit(TestClock.adjust("250 millis"));
+
+    expect(decodeUnitFields(loggedRecords()[0]).annotations.duration_ms).toBe(
+      250
+    );
+  })
+);
+
+it.effect(
+  "an interrupted unit is an Info outcome with its type, no message",
+  () =>
+    Effect.gen(function* test() {
+      yield* runUnit(Effect.interrupt);
+
+      const [record] = loggedRecords();
+
+      expect(record).toMatchObject({
+        annotations: { "error.type": "InterruptError", outcome: "interrupted" },
+        level: "INFO",
+      });
+      expect(decodeUnitFields(record).annotations).not.toHaveProperty(
+        "error.message"
+      );
     })
 );
 

@@ -70,9 +70,37 @@ describe("renderedImageBox (object-fit: contain)", () => {
   });
 
   test.each([
-    { container: { height: 0, width: 100 }, image: landscapeImage },
-    { container: landscapeContainer, image: { height: 100, width: 0 } },
-  ])("no area → none", ({ container, image }) => {
+    {
+      case: "container with no width",
+      container: { height: 100, width: 0 },
+      image: landscapeImage,
+    },
+    {
+      case: "container with no height",
+      container: { height: 0, width: 100 },
+      image: landscapeImage,
+    },
+    {
+      case: "image with no width",
+      container: landscapeContainer,
+      image: { height: 100, width: 0 },
+    },
+    {
+      case: "image with no height",
+      container: landscapeContainer,
+      image: { height: 0, width: 100 },
+    },
+    {
+      case: "negative container width",
+      container: { height: 100, width: -100 },
+      image: landscapeImage,
+    },
+    {
+      case: "negative image height",
+      container: landscapeContainer,
+      image: { height: -100, width: 100 },
+    },
+  ])("no area → none: $case", ({ container, image }) => {
     expect(Option.isNone(renderedImageBox(container, image))).toBe(true);
   });
 });
@@ -242,6 +270,10 @@ describe("schemas", () => {
       case: "past the right edge",
       rect: { height: 0.5, width: 0.6, x: 0.5, y: 0 },
     },
+    {
+      case: "past the bottom edge",
+      rect: { height: 0.6, width: 0.5, x: 0, y: 0.5 },
+    },
     { case: "zero width", rect: { height: 0.5, width: 0, x: 0, y: 0 } },
     {
       case: "negative origin",
@@ -249,6 +281,17 @@ describe("schemas", () => {
     },
   ])("NormalizedRect rejects $case", ({ rect }) => {
     expect(() => Schema.decodeSync(NormalizedRectSchema)(rect)).toThrow();
+  });
+
+  test("a region past the image says why", () => {
+    expect(() =>
+      Schema.decodeSync(NormalizedRectSchema)({
+        height: 0.6,
+        width: 0.5,
+        x: 0,
+        y: 0.5,
+      })
+    ).toThrow("region must stay inside the image");
   });
 
   test.each([

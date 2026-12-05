@@ -4,6 +4,8 @@
 //
 // posthog-js is imported on first use, so it stays out of the entry chunk.
 // Errors thrown before it loads are only caught by the router hook.
+import type { BeforeSendFn } from "posthog-js";
+
 const postHogProjectToken = import.meta.env.POSTHOG_PROJECT_TOKEN?.trim() ?? "";
 
 const missingTokenMessage =
@@ -19,6 +21,24 @@ const withoutFragment = (url: string) => {
   return fragmentStart === -1 ? url : url.slice(0, fragmentStart);
 };
 
+// Runs on every event before it leaves the browser.
+export const withoutPageUrlFragments: BeforeSendFn = (event) => {
+  if (event === null) {
+    return null;
+  }
+
+  for (const key of pageUrlProperties) {
+    const url: unknown = event.properties[key];
+
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- PostHog types properties as any: this is the boundary parse, and a non-string is left alone
+    if (typeof url === "string") {
+      event.properties[key] = withoutFragment(url);
+    }
+  }
+
+  return event;
+};
+
 let loadedPostHog: ReturnType<typeof loadPostHog> | undefined;
 
 const loadPostHog = async () => {
@@ -27,22 +47,7 @@ const loadPostHog = async () => {
   posthog.init(postHogProjectToken, {
     api_host: "https://us.i.posthog.com",
     autocapture: false,
-    before_send: (event) => {
-      if (event === null) {
-        return null;
-      }
-
-      for (const key of pageUrlProperties) {
-        const url: unknown = event.properties[key];
-
-        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- PostHog types properties as any: this is the boundary parse, and a non-string is left alone
-        if (typeof url === "string") {
-          event.properties[key] = withoutFragment(url);
-        }
-      }
-
-      return event;
-    },
+    before_send: withoutPageUrlFragments,
     capture_exceptions: true,
     capture_pageleave: false,
     capture_pageview: false,

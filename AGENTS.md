@@ -63,7 +63,7 @@ apps/*               entry points, handlers, layers      → the above
 
 Each is stated in full in the doc it links to. These stay here because breaking them is irreversible, a security leak, or can happen without opening that area's doc.
 
-- **Merging:** agents work on feature branches. They commit, push and open PRs freely, and may review and merge a PR whose base is another feature branch (stacked work). They never merge a PR into `main` or push to `main`; the developer merges those (`docs/plans/software-factory/DECISIONS.md` D-013, D-014). `main` has a GitHub ruleset: PR only, squash, required checks. Deploys are the developer's.
+- **Merging:** agents work on feature branches. They commit, push and open PRs freely, and may review and merge a PR whose base is another feature branch (stacked work). They never merge a PR into `main` or push to `main`; the developer merges those (`docs/plans/software-factory/DECISIONS.md` D-013, D-014). Software factory plan slices merge into the `software-factory` umbrella branch; one that touches a protected path merges there only if it purely adds or tightens a check (D-015). `main` has a GitHub ruleset: PR only, squash, required checks. Deploys are the developer's.
 - **Logging and secrets:** never log, print or put in a wide event a signed stimulus URL or its signature, a session credential or invitation (or the `Sec-WebSocket-Protocol` header), an OAuth code or an auth request's query string. Wide events carry ids, flags and counts only, never note titles or search text. Worker invocation logs stay off on every Worker (`workerObservability`); log through wide events ([observability](docs/agents/observability.md)). `POSTHOG_PROJECT_TOKEN` stays in `.env`, out of git.
 - **Data:** D1 migrations are forward-only; never edit an applied file. Never write to `changes` by hand; a new synced table needs its own triggers ([real-time sync](docs/agents/realtime-sync.md)). `stimulus_assets` and `assessment_definition_versions` are immutable: a change is a new version in a new migration ([assessment library](docs/agents/assessment-library.md)). Never hand out a raw R2 key or bucket URL; issue a signed URL after an access check.
 - **Auth:** the Auth Worker's D1 holds only Better Auth's tables: never add SQL files or app tables to it. Never rotate `BetterAuthSecret` or change its instance id or stage. Scope every assessor query to `CurrentUser`'s id, never a payload field ([auth](docs/agents/auth.md)).
@@ -83,6 +83,7 @@ Each is stated in full in the doc it links to. These stay here because breaking 
 | Web UI primitives (shadcn/ui, Tailwind, touch sizes) | [docs/agents/shadcn.md](docs/agents/shadcn.md) and the `design-system` skill |
 | Mobile | `apps/mobile/AGENTS.md` |
 | Reproducing a bug; which `verify:*` tier to run when | [docs/agents/debugging.md](docs/agents/debugging.md) |
+| Coverage and mutation testing (advisory; finding untested behaviour) | [docs/agents/coverage-and-mutation.md](docs/agents/coverage-and-mutation.md) |
 | Lint errors, lint plugins, upgrading Oxlint / Effect tooling | [docs/agents/linting.md](docs/agents/linting.md) |
 | Which `fallow` command for a task | the `fallow` skill |
 
