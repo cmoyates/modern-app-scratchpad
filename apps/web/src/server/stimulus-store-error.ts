@@ -7,6 +7,5 @@ export class StimulusStoreError extends taggedErrorClass<
   StimulusStoreError,
   { readonly brand: unique symbol }
 >()("StimulusStoreError", { cause: Schema.Defect() }) {
-  // fallow-ignore-next-line unused-class-member -- the issue title in error tracking; details are in `cause`
   override readonly message = "Stimulus store failed";
 }

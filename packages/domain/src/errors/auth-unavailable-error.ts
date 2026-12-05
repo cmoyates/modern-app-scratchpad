@@ -12,6 +12,5 @@ export class AuthUnavailableError extends taggedErrorClass<
   // it to this error; reporting this cause-less copy too would double count.
   readonly [ErrorReporter.ignore] = true;
 
-  // fallow-ignore-next-line unused-class-member -- read by the Error machinery, not by our code
   override readonly message = "Sign-in is unavailable, try again";
 }

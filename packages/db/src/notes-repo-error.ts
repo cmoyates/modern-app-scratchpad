@@ -7,7 +7,6 @@ export class NotesRepoError extends taggedErrorClass<
   NotesRepoError,
   { readonly brand: unique symbol }
 >()("NotesRepoError", { cause: Schema.Defect() }) {
-  // fallow-ignore-next-line unused-class-member -- the issue title in error tracking; details are in `cause`
   override readonly message = "Notes store failed";
 }
 

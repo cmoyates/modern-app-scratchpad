@@ -7,7 +7,6 @@ export class AttemptsRepoError extends taggedErrorClass<
   AttemptsRepoError,
   { readonly brand: unique symbol }
 >()("AttemptsRepoError", { cause: Schema.Defect() }) {
-  // fallow-ignore-next-line unused-class-member -- the issue title in error tracking; details are in `cause`
   override readonly message = "Attempts store failed";
 }
 

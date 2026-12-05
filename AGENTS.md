@@ -342,6 +342,13 @@ Use fallow for code-quality, cleanup, and setup tasks in this repository. Fallow
 
 Audit defaults to `gate=new-only`: only findings introduced by the current changeset affect the verdict. Inherited findings on touched files are reported under `attribution` and annotated with `introduced: false`, but do not block the commit. Set `"audit": { "gate": "all" }` in `.fallowrc.json` to gate every finding in changed files.
 
+This repo's policy (`.fallowrc.json`; CI runs `bunx fallow` on the whole project, so any finding fails):
+
+- Entry exports are checked (`includeEntryExports`): a `packages/*` export with no consumer fails. Un-export it, or tag one kept on purpose `/** @expected-unused */`. A type that only appears in an exported signature may stay un-exported (`private-type-leaks` is off on purpose); export it when a consumer needs it.
+- A file a tool loads by export name (router factory, Alchemy stack, Workers test entry) goes in `ignoreExports`, by name.
+- Suppressions carry a reason (`// fallow-ignore-next-line <rule> -- <why>`); a stale one fails. The same exception in many files goes in the config instead (e.g. `usedClassMembers: ["message"]`).
+- `complexity-crap` is `warn`: fallow gets no coverage, so CRAP is a static estimate.
+
 For non-skill agents, treat the task map below as the local onboarding source: run the listed fallow command before destructive edits, before commits, and before pull request handoff.
 
 ## Fallow task map

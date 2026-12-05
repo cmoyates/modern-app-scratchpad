@@ -8,7 +8,6 @@ export class AssessmentLibraryRepoError extends taggedErrorClass<
   AssessmentLibraryRepoError,
   { readonly brand: unique symbol }
 >()("AssessmentLibraryRepoError", { cause: Schema.Defect() }) {
-  // fallow-ignore-next-line unused-class-member -- the issue title in error tracking; details are in `cause`
   override readonly message = "Assessment library store failed";
 }
 

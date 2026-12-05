@@ -30,6 +30,9 @@
     //   "**/generated/**"     // OpenAPI, Protobuf codegen
     // ]
   },
+  // An error class's `message` is read by the Error machinery (and error
+  // tracking's issue title), never by our code.
+  "usedClassMembers": ["message"],
   // shadcn primitives: each file's parts (FieldTitle, buttonVariants, ...)
   // are the component's public API, used or not yet.
   "ignoreExports": [

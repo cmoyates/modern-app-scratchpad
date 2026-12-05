@@ -7,6 +7,5 @@ export class SessionControlError extends taggedErrorClass<
   SessionControlError,
   { readonly brand: unique symbol }
 >()("SessionControlError", { cause: Schema.Defect() }) {
-  // fallow-ignore-next-line unused-class-member -- the issue title in error tracking; details are in `cause`
   override readonly message = "Session control call failed";
 }
