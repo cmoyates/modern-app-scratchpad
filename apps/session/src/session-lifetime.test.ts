@@ -120,6 +120,7 @@ const runSession = <A, E>(
               d1.down
                 ? Effect.die(new Error("D1 is down"))
                 : real.finalize(results),
+            read: real.read,
           });
         })
       );

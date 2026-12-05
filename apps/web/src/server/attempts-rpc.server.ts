@@ -7,6 +7,7 @@ import { CurrentUser } from "@repo/contracts/current-user";
 import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import {
   AssessmentLibraryRepo,
+  AttemptResultsRepo,
   AttemptsRepo,
   toAttemptsRepoError,
 } from "@repo/db";
@@ -53,6 +54,7 @@ const annotateAttemptId = (id: string) =>
 export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
   Effect.gen(function* makeAttemptsRpcHandlers() {
     const attempts = yield* AttemptsRepo;
+    const results = yield* AttemptResultsRepo;
     const library = yield* AssessmentLibraryRepo;
     const stimulusUrls = yield* StimulusUrls;
     const sessions = yield* SessionControl;
@@ -79,6 +81,19 @@ export const AttemptsRpcHandlers = AttemptsRpc.toLayer(
         annotateAttemptId(id).pipe(
           Effect.andThen(asOwner((ownerId) => attempts.get(ownerId, id))),
           Effect.tap(annotateAttempt),
+          Effect.catchTag("AttemptsRepoError", toUnavailable)
+        ),
+      // Counts and statuses only on the wide event: no taps, regions or points.
+      getAttemptResults: ({ id }) =>
+        annotateAttemptId(id).pipe(
+          Effect.andThen(asOwner((ownerId) => results.read(ownerId, id))),
+          Effect.tap((result) =>
+            annotateWideEvent({
+              "attempt.answers_count":
+                result.status === "discarded" ? 0 : result.answers.length,
+              "attempt.status": result.status,
+            })
+          ),
           Effect.catchTag("AttemptsRepoError", toUnavailable)
         ),
       // Only the attempt's owner gets URLs for the version it pinned.

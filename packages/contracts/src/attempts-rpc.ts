@@ -3,6 +3,7 @@
 // subject) is "not found". Served as part of `AssessorRpc`, so tags name
 // their entity. Going live is `startAttemptSession`; ending is the session's
 // move (#40), not a call here.
+import { AttemptResultViewSchema } from "@repo/domain/attempt-results";
 import {
   AttemptIdInputSchema,
   AttemptSchema,
@@ -10,6 +11,7 @@ import {
   ListAttemptsInputSchema,
 } from "@repo/domain/attempts";
 import { AssessmentNotFoundError } from "@repo/domain/errors/assessment-not-found-error";
+import { AttemptNotEndedError } from "@repo/domain/errors/attempt-not-ended-error";
 import { AttemptNotFoundError } from "@repo/domain/errors/attempt-not-found-error";
 import { AttemptNotLiveError } from "@repo/domain/errors/attempt-not-live-error";
 import { AttemptTransitionRejectedError } from "@repo/domain/errors/attempt-transition-rejected-error";
@@ -77,6 +79,18 @@ export class AttemptsRpc extends RpcGroup.make(
     error: NotFoundOrUnavailable,
     payload: AttemptIdInputSchema,
     success: AssessmentWithStimuliSchema,
+  }),
+  // A finished attempt's results (#38): each answered question with its
+  // answer and replaced taps, or the status alone for a discarded one. An
+  // attempt that hasn't ended (or was cancelled) is `AttemptNotEndedError`.
+  Rpc.make("getAttemptResults", {
+    error: Schema.Union([
+      AttemptNotFoundError,
+      AttemptNotEndedError,
+      AttemptsUnavailableError,
+    ]),
+    payload: AttemptIdInputSchema,
+    success: AttemptResultViewSchema,
   }),
   // Takes a created attempt live in a new session, or re-enters the session
   // of a live one, and returns the presenter's credential (#28). An ended

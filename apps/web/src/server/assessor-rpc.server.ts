@@ -6,6 +6,7 @@ import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
 import type { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import type {
   AssessmentLibraryRepo,
+  AttemptResultsRepo,
   AttemptsRepo,
   SubjectsRepo,
 } from "@repo/db";
@@ -30,6 +31,7 @@ type AssessorRpcErrorTag = Rpc.Error<RpcGroup.Rpcs<typeof AssessorRpc>>["_tag"];
 const errorKinds = {
   AssessmentLibraryUnavailableError: "fault",
   AssessmentNotFoundError: "outcome",
+  AttemptNotEndedError: "outcome",
   AttemptNotFoundError: "outcome",
   AttemptNotLiveError: "outcome",
   AttemptTransitionRejectedError: "outcome",
@@ -50,6 +52,7 @@ export const makeAssessorRpcHandler = <E>(
     | SubjectsRepo
     | AssessmentLibraryRepo
     | AttemptsRepo
+    | AttemptResultsRepo
     | StimulusUrls
     | SessionControl
     | AuthSessions

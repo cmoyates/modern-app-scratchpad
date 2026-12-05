@@ -4,7 +4,9 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
 import { StimulusUrls } from "@repo/contracts/stimulus-urls";
+import { AttemptResultsRepo } from "@repo/db";
 import { makeTestAttemptsServices } from "@repo/db/testing";
+import type { AttemptResults } from "@repo/domain/attempt-results";
 import { OwnerIdSchema } from "@repo/domain/auth";
 import type { SignedInUser } from "@repo/domain/auth";
 import { env } from "cloudflare:workers";
@@ -808,4 +810,177 @@ describe("AttemptsRpc handler", () => {
         expect([...harness.reported, ...ended.reported]).toEqual([]);
       })
   );
+
+  describe("getAttemptResults", () => {
+    const endedAt = Date.UTC(2026, 11, 4, 12, 30);
+
+    const tapOf = (
+      ordinal: number,
+      questionId: string,
+      regionId: string | null
+    ) => ({
+      at: endedAt - 60_000 + ordinal * 1000,
+      by: ordinal % 2 === 0 ? ("presenter" as const) : ("viewer" as const),
+      commandId: `tap-${ordinal}`,
+      ordinal,
+      point: { x: 0.25, y: 0.75 },
+      questionId,
+      regionId,
+    });
+
+    // Starts Alice's attempt, then ends it the way its session does (#40).
+    const endedAttempt = (
+      runAs: ReturnType<typeof makeHarness>["runAs"],
+      outcome: AttemptResults["outcome"]
+    ) =>
+      Effect.gen(function* endAttempt() {
+        const { attempt } = yield* aliceWithAttempt(runAs);
+
+        const { sessionId } = yield* runAs("session=alice", (client) =>
+          client.startAttemptSession({ id: attempt.id })
+        );
+
+        const kept = outcome !== "discarded";
+
+        yield* Effect.gen(function* finalizeAttempt() {
+          const repo = yield* AttemptResultsRepo;
+
+          return yield* repo.finalize({
+            answers: kept
+              ? [
+                  {
+                    commandId: "tap-1",
+                    correct: true,
+                    questionId: "q1",
+                    questionIndex: 0,
+                    regionId: "q1-a",
+                  },
+                ]
+              : [],
+            attemptId: attempt.id,
+            endedAt,
+            outcome,
+            sessionId,
+            taps: kept ? [tapOf(0, "q1", "q1-b"), tapOf(1, "q1", "q1-a")] : [],
+          });
+        }).pipe(Effect.provide(makeTestAttemptsServices(env.DB)), Effect.orDie);
+
+        return attempt;
+      });
+
+    // Fails if the handler returns the repo's rows without the status and
+    // outcome, or if the contract's schema drops `replaced`.
+    it.effect(
+      "completed and incomplete attempts read back with answers and replaced taps",
+      () =>
+        Effect.gen(function* test() {
+          const { logged, runAs } = makeHarness();
+          const completed = yield* endedAttempt(runAs, "completed");
+          const timedOut = yield* endedAttempt(runAs, "expired_incomplete");
+
+          const [first, second] = yield* runAs("session=alice", (client) =>
+            Effect.forEach(
+              [completed, timedOut],
+              ({ id }) => client.getAttemptResults({ id }),
+              { concurrency: 1 }
+            )
+          );
+
+          const answers = [
+            {
+              ...tapOf(1, "q1", "q1-a"),
+              correct: true,
+              questionIndex: 0,
+              replaced: [tapOf(0, "q1", "q1-b")],
+            },
+          ];
+
+          expect(first).toEqual({
+            answers,
+            outcome: "completed",
+            status: "completed",
+          });
+          expect(second).toEqual({
+            answers,
+            outcome: "expired_incomplete",
+            status: "incomplete",
+          });
+          expect(logged.at(-1)?.annotations).toMatchObject({
+            "attempt.answers_count": 1,
+            "attempt.status": "incomplete",
+            "rpc.method": "getAttemptResults",
+          });
+          expect(encodeJson(logged)).not.toContain("q1-a");
+        })
+    );
+
+    // Fails if a discarded attempt returns taps or answers.
+    it.effect("a discarded attempt is its status alone", () =>
+      Effect.gen(function* test() {
+        const { runAs } = makeHarness();
+        const attempt = yield* endedAttempt(runAs, "discarded");
+
+        const result = yield* runAs("session=alice", (client) =>
+          client.getAttemptResults({ id: attempt.id })
+        );
+
+        expect(result).toEqual({ status: "discarded" });
+      })
+    );
+
+    // Fails if the handler reads the owner from anywhere but `CurrentUser`
+    // (so a foreign attempt reads), or reports a foreign one differently.
+    it.effect("only the owner can read an attempt's results", () =>
+      Effect.gen(function* test() {
+        const { reported, runAs } = makeHarness();
+        const attempt = yield* endedAttempt(runAs, "completed");
+
+        const [foreign, signedOut] = yield* Effect.all(
+          [
+            runAs("session=bob", (client) =>
+              client.getAttemptResults({ id: attempt.id }).pipe(Effect.flip)
+            ),
+            runAs(null, (client) =>
+              client.getAttemptResults({ id: attempt.id }).pipe(Effect.flip)
+            ),
+          ],
+          { concurrency: 1 }
+        );
+
+        expect(foreign).toMatchObject({ _tag: "AttemptNotFoundError" });
+        expect(signedOut).toMatchObject({ _tag: "UnauthorizedError" });
+        expect(reported).toEqual([]);
+      })
+    );
+
+    // Fails if a created, live or cancelled attempt reads as an empty result.
+    it.effect("an attempt that hasn't ended is reported as such", () =>
+      Effect.gen(function* test() {
+        const { reported, runAs } = makeHarness();
+        const { attempt: created } = yield* aliceWithAttempt(runAs);
+        const { attempt: live } = yield* aliceWithAttempt(runAs);
+        const { attempt: cancelled } = yield* aliceWithAttempt(runAs);
+
+        const failures = yield* runAs("session=alice", (client) =>
+          Effect.gen(function* readEach() {
+            yield* client.startAttemptSession({ id: live.id });
+            yield* client.cancelAttempt({ id: cancelled.id });
+
+            return yield* Effect.forEach(
+              [created, live, cancelled],
+              ({ id }) => client.getAttemptResults({ id }).pipe(Effect.flip),
+              { concurrency: 1 }
+            );
+          })
+        );
+
+        expect(failures).toMatchObject([
+          { _tag: "AttemptNotEndedError", status: "created" },
+          { _tag: "AttemptNotEndedError", status: "live" },
+          { _tag: "AttemptNotEndedError", status: "discarded" },
+        ]);
+        expect(reported).toEqual([]);
+      })
+    );
+  });
 });
