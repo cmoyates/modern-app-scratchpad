@@ -6,6 +6,29 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · S14 implementer loop, product work · in progress
+
+**Runs:**
+
+| Issue | PR | Runs | Checks | Verifier | Result |
+| --- | --- | --- | --- | --- | --- |
+| #141, the results server half (#38) | #142 | 1 | 7/7 | pass | merged |
+| #145, the results page | #150 | 3 | 7/7 | inconclusive (browser) | merged |
+| #155, the subjects list and create (#37, part 1) | #159 | 1 | 7/7 after a merge from `main` | inconclusive (browser) | merged |
+
+For each merged PR, the developer checked the diff, re-ran mutants by hand, and ran the live browser check with `verify-web` at 390 and 1280 wide.
+
+**Loop fixes the runs forced:**
+- **#147:** `verify:pr`'s output gets cut off, so run the steps one at a time. `bunx fallow` and `bun run build` are allowed.
+- **#149:** rebase onto `main` before pushing. GitHub refuses the App a branch that is behind `main` on a workflow file.
+
+**Open gaps:**
+1. **Merges during a run.** A branch still goes stale when `main` moves between the agent's push and the developer's review. #159 conflicted in the verify-web README after #150 merged, and CI never ran on it. The developer merged `main` in by hand.
+2. **The verifier can't check UI.** It can't run a browser, so every UI PR gets `inconclusive`, and the live check is still the developer's. That closes when CI can run the app (S7).
+3. **Edits beyond the issue.** In #159 the agent added a `Checkbox` primitive and also swapped it into `notes.tsx`, which the issue didn't ask for. The swap follows the repo's rule against raw inputs, but it changes a page outside the issue. The live check caught nothing broken.
+
+**Next:** #156 (a subject's page) and #157 (a new attempt), then #158 (the rest of `useCurrentUser`'s tests).
+
 ## 2026-12-05 · S15 Session Worker CPU measured · done (measurement), findings in #151
 
 **How (the developer's OK):**
