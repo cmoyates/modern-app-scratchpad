@@ -5,6 +5,8 @@ declare namespace Cloudflare {
   interface Env {
     readonly Database: D1Database;
     readonly SessionRoom: DurableObjectNamespace;
+    // Bare SQLite objects for the unit tests (`src/testing.ts`).
+    readonly TEST_SESSION_STORAGE: DurableObjectNamespace;
     readonly TEST_MIGRATIONS: import("cloudflare:test").D1Migration[];
   }
 

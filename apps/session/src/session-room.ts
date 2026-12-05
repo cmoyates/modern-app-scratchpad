@@ -203,14 +203,7 @@ export class SessionRoom extends Cloudflare.DurableObject<SessionRoom>()(
       ).pipe(Effect.orDie);
 
       // The engine needs synchronous SQL (see `SessionSql`): the native API.
-      const sql = Layer.succeed(
-        SessionSql,
-        SessionSql.of({
-          exec: (query, ...bindings) =>
-            state.storage.sql.raw.exec(query, ...bindings).toArray(),
-          transaction: (work) => state.raw.storage.transactionSync(work),
-        })
-      );
+      const sql = SessionSql.layerStorage(state.raw.storage);
 
       // Closes every socket of a role (a revoked or ended seat). Their next
       // connect is refused by the same checks.

@@ -1,16 +1,15 @@
-// Endings, the resume window, the cap and finalization (#40), on SQLite on
-// both sides: the session's own (`bun:sqlite`, real migrations) and D1's
-// (`@repo/db/testing`, real migrations and triggers). Time is `TestClock`;
+// Endings, the resume window, the cap and finalization (#40), on real storage
+// on both sides: the session's own (a Durable Object's SQLite, real
+// migrations) and D1 (`@repo/db/testing`, real migrations and triggers). Time is `TestClock`;
 // alarms are `runDue` over in-memory durable callbacks.
-import type { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
-
+import { describe, expect, it } from "@effect/vitest";
 import { AttemptResultsRepo, AttemptsRepo, SubjectsRepo } from "@repo/db";
 import { makeTestAttemptsServices } from "@repo/db/testing";
 import type {
   AssessmentCommand,
   AssessmentDefinition,
 } from "@repo/domain/assessment-session";
+import { env } from "cloudflare:workers";
 import { Duration, Effect, Layer, Option } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
@@ -20,7 +19,8 @@ import { SessionFinalizer } from "./session-finalizer";
 import { SessionLifetime, resumeWindow, sessionCap } from "./session-lifetime";
 import { SessionSeats } from "./session-seats";
 import { SessionSockets } from "./session-sockets";
-import { openTestSessionDatabase, testSessionSqlLayer } from "./testing";
+import { SessionSql } from "./session-sql";
+import { inSessionStorage } from "./testing";
 import { makeTestCallbacks, testRuntimeContext } from "./testing-callbacks";
 
 const alice = "user-alice";
@@ -91,83 +91,78 @@ const fakeSockets = (log: SocketLog) =>
 
 // A live attempt in D1 and its session's services over both databases.
 // `d1Down` fails every save while it is true.
-const runSession = async <A, E>(
+const runSession = <A, E>(
   program: (context: {
     readonly attemptId: string;
-    readonly database: Database;
     readonly log: SocketLog;
     readonly d1: { down: boolean };
     readonly runDue: Effect.Effect<void>;
     readonly pending: Effect.Effect<readonly { at: number; job: string }[]>;
   }) => Effect.Effect<A, E, Services>
-) => {
-  const database = openTestSessionDatabase();
-  const log: SocketLog = { closedAll: 0, open: 0, told: [] };
-  const d1 = { down: false };
-  const callbacks = Effect.runSync(makeTestCallbacks);
+) =>
+  inSessionStorage(
+    Effect.gen(function* withSessionStorage() {
+      const log: SocketLog = { closedAll: 0, open: 0, told: [] };
+      const d1 = { down: false };
+      const callbacks = yield* makeTestCallbacks;
 
-  const d1Services = makeTestAttemptsServices();
+      const d1Services = makeTestAttemptsServices(env.Database);
 
-  // The real repo, unless D1 is "down".
-  const flakyResults = Layer.effect(
-    AttemptResultsRepo,
-    Effect.gen(function* makeFlakyResults() {
-      const real = yield* AttemptResultsRepo;
+      // The real repo, unless D1 is "down".
+      const flakyResults = Layer.effect(
+        AttemptResultsRepo,
+        Effect.gen(function* makeFlakyResults() {
+          const real = yield* AttemptResultsRepo;
 
-      return AttemptResultsRepo.of({
-        finalize: (results) =>
-          d1.down
-            ? Effect.die(new Error("D1 is down"))
-            : real.finalize(results),
-      });
+          return AttemptResultsRepo.of({
+            finalize: (results) =>
+              d1.down
+                ? Effect.die(new Error("D1 is down"))
+                : real.finalize(results),
+          });
+        })
+      );
+
+      // `SessionSql` comes from the test's object (`inSessionStorage`).
+      const core = Layer.mergeAll(SessionEngine.layer, SessionSeats.layer);
+
+      const lifetime = SessionLifetime.layer.pipe(
+        Layer.provideMerge(
+          SessionFinalizer.layer.pipe(
+            Layer.provide(flakyResults),
+            Layer.provideMerge(fakeSockets(log))
+          )
+        ),
+        Layer.provideMerge(core),
+        Layer.provide([callbacks.layer, testRuntimeContext])
+      );
+
+      return yield* Effect.gen(function* withSession() {
+        const attempts = yield* AttemptsRepo;
+        const subjects = yield* SubjectsRepo;
+
+        const { id: subjectId } = yield* subjects.create(alice, {
+          displayName: "Sam",
+        });
+
+        const { id: attemptId } = yield* attempts.create(alice, {
+          definitionId: "everyday-objects",
+          definitionVersion: 1,
+          subjectId,
+        });
+
+        yield* attempts.start(alice, attemptId, sessionId);
+
+        return yield* program({
+          attemptId,
+          d1,
+          log,
+          pending: callbacks.pending,
+          runDue: callbacks.runDue,
+        }).pipe(Effect.provide(lifetime));
+      }).pipe(Effect.provide(d1Services));
     })
   );
-
-  const sql = testSessionSqlLayer(database);
-
-  const core = Layer.mergeAll(SessionEngine.layer, SessionSeats.layer).pipe(
-    Layer.provideMerge(sql)
-  );
-
-  const lifetime = SessionLifetime.layer.pipe(
-    Layer.provideMerge(
-      SessionFinalizer.layer.pipe(
-        Layer.provide(flakyResults),
-        Layer.provideMerge(fakeSockets(log))
-      )
-    ),
-    Layer.provideMerge(core),
-    Layer.provide([callbacks.layer, testRuntimeContext])
-  );
-
-  return await Effect.runPromise(
-    Effect.gen(function* withSession() {
-      const attempts = yield* AttemptsRepo;
-      const subjects = yield* SubjectsRepo;
-
-      const { id: subjectId } = yield* subjects.create(alice, {
-        displayName: "Sam",
-      });
-
-      const { id: attemptId } = yield* attempts.create(alice, {
-        definitionId: "everyday-objects",
-        definitionVersion: 1,
-        subjectId,
-      });
-
-      yield* attempts.start(alice, attemptId, sessionId);
-
-      return yield* program({
-        attemptId,
-        d1,
-        database,
-        log,
-        pending: callbacks.pending,
-        runDue: callbacks.runDue,
-      }).pipe(Effect.provide(lifetime));
-    }).pipe(Effect.provide(Layer.merge(d1Services, TestClock.layer())))
-  );
-};
 
 type Services =
   | SessionEngine
@@ -177,7 +172,8 @@ type Services =
   | SessionSockets
   | AttemptResultsRepo
   | AttemptsRepo
-  | SqlClient.SqlClient;
+  | SqlClient.SqlClient
+  | SessionSql;
 
 const start = (attemptId: string) =>
   Effect.gen(function* startSession() {
@@ -250,7 +246,7 @@ const attemptRow = (attemptId: string) =>
   });
 
 // Rows left in the session's own tables (the scheduler's live elsewhere).
-const sessionRows = (database: Database) =>
+const sessionRows = Effect.map(Effect.service(SessionSql), (sql) =>
   [
     "session",
     "events",
@@ -258,102 +254,128 @@ const sessionRows = (database: Database) =>
     "guest_access",
     "finalization",
   ]
-    .map(
-      (table) =>
-        database
-          .query<{ count: number }, []>(
-            `SELECT COUNT(*) AS count FROM ${table}`
-          )
-          .get()?.count ?? 0
-    )
-    .reduce((sum, count) => sum + count, 0);
+    .map((table) => {
+      const [row] = sql.exec(`SELECT COUNT(*) AS count FROM ${table}`);
+
+      return Number(row?.count ?? 0);
+    })
+    .reduce((sum, count) => sum + count, 0)
+);
 
 describe("SessionLifetime", () => {
-  test("completed: every tap and the scores reach D1, then the session is cleared", async () => {
-    const result = await runSession(({ attemptId, database, log, runDue }) =>
-      Effect.gen(function* completed() {
-        yield* start(attemptId);
-        yield* command("viewer", { _tag: "Tap", point: inB, questionId: "q1" });
-        yield* command("presenter", {
-          _tag: "Tap",
-          point: inA,
-          questionId: "q1",
+  it.effect(
+    "completed: every tap and the scores reach D1, then the session is cleared",
+    () =>
+      Effect.gen(function* test() {
+        const result = yield* runSession(({ attemptId, log, runDue }) =>
+          Effect.gen(function* completed() {
+            yield* start(attemptId);
+            yield* command("viewer", {
+              _tag: "Tap",
+              point: inB,
+              questionId: "q1",
+            });
+            yield* command("presenter", {
+              _tag: "Tap",
+              point: inA,
+              questionId: "q1",
+            });
+            yield* command("presenter", { _tag: "Next", questionId: "q1" });
+            yield* command("viewer", {
+              _tag: "Tap",
+              point: inA,
+              questionId: "q2",
+            });
+            yield* command("presenter", { _tag: "Next", questionId: "q2" });
+
+            expect(log.told).toEqual(["saving"]);
+
+            yield* runDue;
+
+            return {
+              attempt: yield* attemptRow(attemptId),
+              log,
+              rows: yield* sessionRows,
+            };
+          })
+        );
+
+        expect(result.attempt).toEqual({
+          answers: 2,
+          outcome: "completed",
+          status: "completed",
+          taps: 3,
         });
-        yield* command("presenter", { _tag: "Next", questionId: "q1" });
-        yield* command("viewer", { _tag: "Tap", point: inA, questionId: "q2" });
-        yield* command("presenter", { _tag: "Next", questionId: "q2" });
-
-        expect(log.told).toEqual(["saving"]);
-
-        yield* runDue;
-
-        return {
-          attempt: yield* attemptRow(attemptId),
-          log,
-          rows: sessionRows(database),
-        };
+        expect(result.log).toEqual({
+          closedAll: 1,
+          open: 0,
+          told: ["saving", "saved"],
+        });
+        expect(result.rows).toBe(0);
       })
-    );
+  );
 
-    expect(result.attempt).toEqual({
-      answers: 2,
-      outcome: "completed",
-      status: "completed",
-      taps: 3,
-    });
-    expect(result.log).toEqual({
-      closedAll: 1,
-      open: 0,
-      told: ["saving", "saved"],
-    });
-    expect(result.rows).toBe(0);
-  });
+  it.effect("a tap on the last question doesn't complete the attempt", () =>
+    Effect.gen(function* test() {
+      const result = yield* runSession(({ attemptId, runDue }) =>
+        Effect.gen(function* tapLast() {
+          yield* start(attemptId);
+          yield* command("presenter", { _tag: "Next", questionId: "q1" });
+          yield* command("viewer", {
+            _tag: "Tap",
+            point: inA,
+            questionId: "q2",
+          });
+          yield* command("viewer", {
+            _tag: "Tap",
+            point: inB,
+            questionId: "q2",
+          });
+          yield* runDue;
 
-  test("a tap on the last question doesn't complete the attempt", async () => {
-    const result = await runSession(({ attemptId, runDue }) =>
-      Effect.gen(function* tapLast() {
-        yield* start(attemptId);
-        yield* command("presenter", { _tag: "Next", questionId: "q1" });
-        yield* command("viewer", { _tag: "Tap", point: inA, questionId: "q2" });
-        yield* command("viewer", { _tag: "Tap", point: inB, questionId: "q2" });
-        yield* runDue;
+          const engine = yield* SessionEngine;
 
-        const engine = yield* SessionEngine;
+          return {
+            attempt: yield* attemptRow(attemptId),
+            status: (yield* engine.view("presenter")).view.status,
+          };
+        })
+      );
 
-        return {
-          attempt: yield* attemptRow(attemptId),
-          status: (yield* engine.view("presenter")).view.status,
-        };
-      })
-    );
+      expect(result.status).toBe("active");
+      expect(result.attempt.status).toBe("live");
+    })
+  );
 
-    expect(result.status).toBe("active");
-    expect(result.attempt.status).toBe("live");
-  });
+  it.effect("save and exit keeps the answers so far, incomplete", () =>
+    Effect.gen(function* test() {
+      const attempt = yield* runSession(({ attemptId, runDue }) =>
+        Effect.gen(function* saveAndExit() {
+          yield* start(attemptId);
+          yield* command("viewer", {
+            _tag: "Tap",
+            point: inA,
+            questionId: "q1",
+          });
+          yield* command("presenter", { _tag: "SaveAndExit" });
+          yield* runDue;
 
-  test("save and exit keeps the answers so far, incomplete", async () => {
-    const attempt = await runSession(({ attemptId, runDue }) =>
-      Effect.gen(function* saveAndExit() {
-        yield* start(attemptId);
-        yield* command("viewer", { _tag: "Tap", point: inA, questionId: "q1" });
-        yield* command("presenter", { _tag: "SaveAndExit" });
-        yield* runDue;
+          return yield* attemptRow(attemptId);
+        })
+      );
 
-        return yield* attemptRow(attemptId);
-      })
-    );
+      expect(attempt).toEqual({
+        answers: 1,
+        outcome: "saved_incomplete",
+        status: "incomplete",
+        taps: 1,
+      });
+    })
+  );
 
-    expect(attempt).toEqual({
-      answers: 1,
-      outcome: "saved_incomplete",
-      status: "incomplete",
-      taps: 1,
-    });
-  });
-
-  test("exit without saving writes the status only", async () => {
-    const [attempt, rows] = await runSession(
-      ({ attemptId, database, runDue }) =>
+  it.effect("exit without saving writes the status only", () =>
+    Effect.gen(function* test() {
+      const [attempt, rows] = yield* runSession(({ attemptId, runDue }) =>
         Effect.gen(function* exitWithoutSaving() {
           yield* start(attemptId);
           yield* command("viewer", {
@@ -364,318 +386,362 @@ describe("SessionLifetime", () => {
           yield* command("presenter", { _tag: "ExitWithoutSaving" });
           yield* runDue;
 
-          return [yield* attemptRow(attemptId), sessionRows(database)] as const;
+          return [yield* attemptRow(attemptId), yield* sessionRows] as const;
         })
-    );
+      );
 
-    expect(attempt).toEqual({
-      answers: 0,
-      outcome: "discarded",
-      status: "discarded",
-      taps: 0,
-    });
-    expect(rows).toBe(0);
-  });
+      expect(attempt).toEqual({
+        answers: 0,
+        outcome: "discarded",
+        status: "discarded",
+        taps: 0,
+      });
+      expect(rows).toBe(0);
+    })
+  );
 
-  test("the resume window starts at the last disconnect, stops on a reconnect, and expires into incomplete", async () => {
-    const result = await runSession(({ attemptId, log, pending, runDue }) =>
-      Effect.gen(function* resumeWindowExpires() {
-        const lifetime = yield* SessionLifetime;
-        const window = Duration.toMillis(resumeWindow);
+  it.effect(
+    "the resume window starts at the last disconnect, stops on a reconnect, and expires into incomplete",
+    () =>
+      Effect.gen(function* test() {
+        const result = yield* runSession(
+          ({ attemptId, log, pending, runDue }) =>
+            Effect.gen(function* resumeWindowExpires() {
+              const lifetime = yield* SessionLifetime;
+              const window = Duration.toMillis(resumeWindow);
 
-        yield* start(attemptId);
-        log.open = 2;
-        yield* lifetime.connected;
-        yield* command("viewer", { _tag: "Tap", point: inA, questionId: "q1" });
+              yield* start(attemptId);
+              log.open = 2;
+              yield* lifetime.connected;
+              yield* command("viewer", {
+                _tag: "Tap",
+                point: inA,
+                questionId: "q1",
+              });
 
-        // One of two leaves: no window.
-        log.open = 1;
-        yield* lifetime.disconnected;
-        const withOneLeft = (yield* pending).map(({ job }) => job);
+              // One of two leaves: no window.
+              log.open = 1;
+              yield* lifetime.disconnected;
+              const withOneLeft = (yield* pending).map(({ job }) => job);
 
-        // The last one leaves, and comes back just in time.
-        log.open = 0;
-        yield* lifetime.disconnected;
-        yield* TestClock.adjust(window - 1000);
-        log.open = 1;
-        yield* lifetime.connected;
-        yield* TestClock.adjust(5000);
-        yield* runDue;
-        const afterReconnect = yield* attemptRow(attemptId);
+              // The last one leaves, and comes back just in time.
+              log.open = 0;
+              yield* lifetime.disconnected;
+              yield* TestClock.adjust(window - 1000);
+              log.open = 1;
+              yield* lifetime.connected;
+              yield* TestClock.adjust(5000);
+              yield* runDue;
+              const afterReconnect = yield* attemptRow(attemptId);
 
-        // Gone for good.
-        log.open = 0;
-        yield* lifetime.disconnected;
-        yield* TestClock.adjust(window - 1000);
-        yield* runDue;
-        const beforeExpiry = yield* attemptRow(attemptId);
+              // Gone for good.
+              log.open = 0;
+              yield* lifetime.disconnected;
+              yield* TestClock.adjust(window - 1000);
+              yield* runDue;
+              const beforeExpiry = yield* attemptRow(attemptId);
 
-        yield* TestClock.adjust(1000);
-        yield* runDue;
+              yield* TestClock.adjust(1000);
+              yield* runDue;
 
-        return {
-          afterReconnect,
-          beforeExpiry,
-          expired: yield* attemptRow(attemptId),
-          withOneLeft,
-        };
-      })
-    );
-
-    expect(result.withOneLeft).toEqual(["cap/cap"]);
-    expect(result.afterReconnect.status).toBe("live");
-    expect(result.beforeExpiry.status).toBe("live");
-    expect(result.expired).toEqual({
-      answers: 1,
-      outcome: "expired_incomplete",
-      status: "incomplete",
-      taps: 1,
-    });
-  });
-
-  test("a session nobody joins expires after one resume window", async () => {
-    const attempt = await runSession(({ attemptId, runDue }) =>
-      Effect.gen(function* nobodyJoins() {
-        yield* start(attemptId);
-        yield* TestClock.adjust(resumeWindow);
-        yield* runDue;
-
-        return yield* attemptRow(attemptId);
-      })
-    );
-
-    expect(attempt.outcome).toBe("expired_incomplete");
-  });
-
-  test("the absolute cap ends a session people are still in", async () => {
-    const result = await runSession(({ attemptId, log, runDue }) =>
-      Effect.gen(function* capped() {
-        const lifetime = yield* SessionLifetime;
-        const engine = yield* SessionEngine;
-
-        yield* start(attemptId);
-        log.open = 2;
-        yield* lifetime.connected;
-
-        // A re-entry (`start` again) doesn't move the cap.
-        yield* TestClock.adjust(Duration.hours(1));
-        yield* start(attemptId);
-
-        yield* TestClock.adjust(
-          Duration.toMillis(sessionCap) -
-            Duration.toMillis(Duration.hours(1)) -
-            1
+              return {
+                afterReconnect,
+                beforeExpiry,
+                expired: yield* attemptRow(attemptId),
+                withOneLeft,
+              };
+            })
         );
-        yield* runDue;
-        const justBefore = yield* attemptRow(attemptId);
 
-        yield* TestClock.adjust(1);
-        yield* runDue;
-
-        return {
-          justBefore,
-          after: yield* attemptRow(attemptId),
-          identity: yield* Effect.flip(engine.identity),
-          log,
-        };
+        expect(result.withOneLeft).toEqual(["cap/cap"]);
+        expect(result.afterReconnect.status).toBe("live");
+        expect(result.beforeExpiry.status).toBe("live");
+        expect(result.expired).toEqual({
+          answers: 1,
+          outcome: "expired_incomplete",
+          status: "incomplete",
+          taps: 1,
+        });
       })
-    );
+  );
 
-    expect(result.justBefore.status).toBe("live");
-    expect(result.after.outcome).toBe("expired_incomplete");
-    expect(result.identity._tag).toBe("SessionNotInitializedError");
-    expect(result.log.closedAll).toBe(1);
-  });
+  it.effect("a session nobody joins expires after one resume window", () =>
+    Effect.gen(function* test() {
+      const attempt = yield* runSession(({ attemptId, runDue }) =>
+        Effect.gen(function* nobodyJoins() {
+          yield* start(attemptId);
+          yield* TestClock.adjust(resumeWindow);
+          yield* runDue;
 
-  test("a session started without timers gets them on its next socket, the cap counted from then", async () => {
-    const result = await runSession(({ attemptId, log, pending, runDue }) =>
-      Effect.gen(function* timersHealedOnConnect() {
-        const engine = yield* SessionEngine;
-        const lifetime = yield* SessionLifetime;
+          return yield* attemptRow(attemptId);
+        })
+      );
 
-        // Started before #40: pinned, no timers.
-        yield* engine.initialize({ attemptId, definition, sessionId });
-        const before = yield* pending;
+      expect(attempt.outcome).toBe("expired_incomplete");
+    })
+  );
 
-        yield* TestClock.adjust(Duration.hours(1));
-        log.open = 1;
-        yield* lifetime.connected;
-        const after = yield* pending;
-
-        // Not twice: a second socket leaves the cap where it is.
-        yield* TestClock.adjust(Duration.minutes(5));
-        log.open = 2;
-        yield* lifetime.connected;
-        const again = yield* pending;
-
-        yield* TestClock.adjust(Duration.toMillis(sessionCap));
-        yield* runDue;
-
-        return { after, again, before, row: yield* attemptRow(attemptId) };
-      })
-    );
-
-    // The wake (1 h in) plus the cap.
-    const capAt = Duration.toMillis(
-      Duration.sum(Duration.hours(1), sessionCap)
-    );
-
-    expect(result.before).toEqual([]);
-    expect(result.after).toEqual([{ at: capAt, job: "cap/cap" }]);
-    expect(result.again).toEqual(result.after);
-    expect(result.row.outcome).toBe("expired_incomplete");
-  });
-
-  test("a session started without timers gets them on a re-entry, then expires if nobody comes", async () => {
-    const row = await runSession(({ attemptId, runDue }) =>
-      Effect.gen(function* timersHealedOnReentry() {
-        const engine = yield* SessionEngine;
-
-        yield* engine.initialize({ attemptId, definition, sessionId });
-        // Re-entry: `start` again, the session already pinned.
-        yield* start(attemptId);
-        yield* TestClock.adjust(resumeWindow);
-        yield* runDue;
-
-        return yield* attemptRow(attemptId);
-      })
-    );
-
-    expect(row.outcome).toBe("expired_incomplete");
-  });
-
-  test("D1 down: storage is kept, the presenter hears retrying, and it saves once D1 is back", async () => {
-    const result = await runSession(
-      ({ attemptId, d1, database, log, pending, runDue }) =>
-        Effect.gen(function* d1Down() {
+  it.effect("the absolute cap ends a session people are still in", () =>
+    Effect.gen(function* test() {
+      const result = yield* runSession(({ attemptId, log, runDue }) =>
+        Effect.gen(function* capped() {
           const lifetime = yield* SessionLifetime;
+          const engine = yield* SessionEngine;
 
           yield* start(attemptId);
-          yield* command("viewer", {
-            _tag: "Tap",
-            point: inA,
-            questionId: "q1",
-          });
-          d1.down = true;
-          yield* command("presenter", { _tag: "SaveAndExit" });
-          yield* runDue;
-          yield* runDue;
+          log.open = 2;
+          yield* lifetime.connected;
 
-          const whileDown = {
-            attempt: yield* attemptRow(attemptId),
-            pending: (yield* pending).map(({ job }) => job),
-            rows: sessionRows(database),
-          };
+          // A re-entry (`start` again) doesn't move the cap.
+          yield* TestClock.adjust(Duration.hours(1));
+          yield* start(attemptId);
 
-          // The presenter comes back: told where the save is, and it retries
-          // at once (still down: backs off again).
-          log.told.length = 0;
-          yield* lifetime.presenterGreeted;
+          yield* TestClock.adjust(
+            Duration.toMillis(sessionCap) -
+              Duration.toMillis(Duration.hours(1)) -
+              1
+          );
           yield* runDue;
-          const toldOnReturn = [...log.told];
+          const justBefore = yield* attemptRow(attemptId);
 
-          d1.down = false;
-          yield* TestClock.adjust(Duration.seconds(2));
+          yield* TestClock.adjust(1);
           yield* runDue;
 
           return {
+            justBefore,
             after: yield* attemptRow(attemptId),
-            rows: sessionRows(database),
-            toldOnReturn,
-            whileDown,
+            identity: yield* Effect.flip(engine.identity),
+            log,
           };
         })
-    );
+      );
 
-    expect(result.whileDown.attempt.status).toBe("live");
-    expect(result.whileDown.pending).toContain("finalize/finalize");
-    expect(result.whileDown.rows).toBeGreaterThan(0);
-    expect(result.toldOnReturn).toEqual(["retrying", "retrying"]);
-    expect(result.after).toEqual({
-      answers: 1,
-      outcome: "saved_incomplete",
-      status: "incomplete",
-      taps: 1,
-    });
-    expect(result.rows).toBe(0);
-  });
+      expect(result.justBefore.status).toBe("live");
+      expect(result.after.outcome).toBe("expired_incomplete");
+      expect(result.identity._tag).toBe("SessionNotInitializedError");
+      expect(result.log.closedAll).toBe(1);
+    })
+  );
 
-  test("a crash between the D1 write and the cleanup: the re-run only cleans up", async () => {
-    const result = await runSession(({ attemptId, database, runDue }) =>
-      Effect.gen(function* crashAfterD1() {
-        const engine = yield* SessionEngine;
-        const repo = yield* AttemptResultsRepo;
+  it.effect(
+    "a session started without timers gets them on its next socket, the cap counted from then",
+    () =>
+      Effect.gen(function* test() {
+        const result = yield* runSession(
+          ({ attemptId, log, pending, runDue }) =>
+            Effect.gen(function* timersHealedOnConnect() {
+              const engine = yield* SessionEngine;
+              const lifetime = yield* SessionLifetime;
 
-        yield* start(attemptId);
-        yield* command("viewer", { _tag: "Tap", point: inA, questionId: "q1" });
-        yield* command("presenter", { _tag: "SaveAndExit" });
+              // Started before #40: pinned, no timers.
+              yield* engine.initialize({ attemptId, definition, sessionId });
+              const before = yield* pending;
 
-        // The write that landed before the crash.
-        const results = Option.getOrThrow(yield* engine.results);
-        yield* repo.finalize(results);
+              yield* TestClock.adjust(Duration.hours(1));
+              log.open = 1;
+              yield* lifetime.connected;
+              const after = yield* pending;
 
-        yield* runDue;
+              // Not twice: a second socket leaves the cap where it is.
+              yield* TestClock.adjust(Duration.minutes(5));
+              log.open = 2;
+              yield* lifetime.connected;
+              const again = yield* pending;
 
-        return {
-          attempt: yield* attemptRow(attemptId),
-          rows: sessionRows(database),
-        };
+              yield* TestClock.adjust(Duration.toMillis(sessionCap));
+              yield* runDue;
+
+              return {
+                after,
+                again,
+                before,
+                row: yield* attemptRow(attemptId),
+              };
+            })
+        );
+
+        // The wake (1 h in) plus the cap.
+        const capAt = Duration.toMillis(
+          Duration.sum(Duration.hours(1), sessionCap)
+        );
+
+        expect(result.before).toEqual([]);
+        expect(result.after).toEqual([{ at: capAt, job: "cap/cap" }]);
+        expect(result.again).toEqual(result.after);
+        expect(result.row.outcome).toBe("expired_incomplete");
       })
-    );
+  );
 
-    expect(result.attempt).toEqual({
-      answers: 1,
-      outcome: "saved_incomplete",
-      status: "incomplete",
-      taps: 1,
-    });
-    expect(result.rows).toBe(0);
-  });
+  it.effect(
+    "a session started without timers gets them on a re-entry, then expires if nobody comes",
+    () =>
+      Effect.gen(function* test() {
+        const row = yield* runSession(({ attemptId, runDue }) =>
+          Effect.gen(function* timersHealedOnReentry() {
+            const engine = yield* SessionEngine;
 
-  test("after an ending: commands, invitations and resume are refused", async () => {
-    const result = await runSession(({ attemptId, runDue }) =>
-      Effect.gen(function* afterEnding() {
-        const seats = yield* SessionSeats;
-        const attempts = yield* AttemptsRepo;
-        const finalizer = yield* SessionFinalizer;
+            yield* engine.initialize({ attemptId, definition, sessionId });
+            // Re-entry: `start` again, the session already pinned.
+            yield* start(attemptId);
+            yield* TestClock.adjust(resumeWindow);
+            yield* runDue;
 
-        yield* start(attemptId);
-        yield* command("presenter", { _tag: "SaveAndExit" });
+            return yield* attemptRow(attemptId);
+          })
+        );
 
-        // Ended, not yet saved.
-        const lateTap = yield* command("viewer", {
-          _tag: "Tap",
-          point: inA,
-          questionId: "q1",
+        expect(row.outcome).toBe("expired_incomplete");
+      })
+  );
+
+  it.effect(
+    "D1 down: storage is kept, the presenter hears retrying, and it saves once D1 is back",
+    () =>
+      Effect.gen(function* test() {
+        const result = yield* runSession(
+          ({ attemptId, d1, log, pending, runDue }) =>
+            Effect.gen(function* d1Down() {
+              const lifetime = yield* SessionLifetime;
+
+              yield* start(attemptId);
+              yield* command("viewer", {
+                _tag: "Tap",
+                point: inA,
+                questionId: "q1",
+              });
+              d1.down = true;
+              yield* command("presenter", { _tag: "SaveAndExit" });
+              yield* runDue;
+              yield* runDue;
+
+              const whileDown = {
+                attempt: yield* attemptRow(attemptId),
+                pending: (yield* pending).map(({ job }) => job),
+                rows: yield* sessionRows,
+              };
+
+              // The presenter comes back: told where the save is, and it retries
+              // at once (still down: backs off again).
+              log.told.length = 0;
+              yield* lifetime.presenterGreeted;
+              yield* runDue;
+              const toldOnReturn = [...log.told];
+
+              d1.down = false;
+              yield* TestClock.adjust(Duration.seconds(2));
+              yield* runDue;
+
+              return {
+                after: yield* attemptRow(attemptId),
+                rows: yield* sessionRows,
+                toldOnReturn,
+                whileDown,
+              };
+            })
+        );
+
+        expect(result.whileDown.attempt.status).toBe("live");
+        expect(result.whileDown.pending).toContain("finalize/finalize");
+        expect(result.whileDown.rows).toBeGreaterThan(0);
+        expect(result.toldOnReturn).toEqual(["retrying", "retrying"]);
+        expect(result.after).toEqual({
+          answers: 1,
+          outcome: "saved_incomplete",
+          status: "incomplete",
+          taps: 1,
         });
-
-        const lateInvite = yield* seats.invite({ expiresAt: 0, hash: "h" });
-
-        yield* runDue;
-
-        return {
-          lateInvite,
-          lateTap,
-          // Saved and cleared: nothing left to command or finalize.
-          rerun: yield* finalizer.finalize,
-          tapAfterCleanup: yield* Effect.flip(
-            command("viewer", { _tag: "Tap", point: inA, questionId: "q1" })
-          ),
-          // The attempt is final in D1: no new session for it.
-          resume: yield* Effect.flip(
-            attempts.start(alice, attemptId, "session-2")
-          ),
-        };
+        expect(result.rows).toBe(0);
       })
-    );
+  );
 
-    expect(result.lateTap).toMatchObject({
-      _tag: "Rejected",
-      reason: "session_ended",
-    });
-    expect(Option.isNone(result.lateInvite)).toBe(true);
-    expect(result.rerun).toEqual({ _tag: "Cleared" });
-    expect(result.tapAfterCleanup._tag).toBe("SessionNotInitializedError");
-    expect(result.resume._tag).toBe("AttemptTransitionRejectedError");
-  });
+  it.effect(
+    "a crash between the D1 write and the cleanup: the re-run only cleans up",
+    () =>
+      Effect.gen(function* test() {
+        const result = yield* runSession(({ attemptId, runDue }) =>
+          Effect.gen(function* crashAfterD1() {
+            const engine = yield* SessionEngine;
+            const repo = yield* AttemptResultsRepo;
+
+            yield* start(attemptId);
+            yield* command("viewer", {
+              _tag: "Tap",
+              point: inA,
+              questionId: "q1",
+            });
+            yield* command("presenter", { _tag: "SaveAndExit" });
+
+            // The write that landed before the crash.
+            const results = Option.getOrThrow(yield* engine.results);
+            yield* repo.finalize(results);
+
+            yield* runDue;
+
+            return {
+              attempt: yield* attemptRow(attemptId),
+              rows: yield* sessionRows,
+            };
+          })
+        );
+
+        expect(result.attempt).toEqual({
+          answers: 1,
+          outcome: "saved_incomplete",
+          status: "incomplete",
+          taps: 1,
+        });
+        expect(result.rows).toBe(0);
+      })
+  );
+
+  it.effect(
+    "after an ending: commands, invitations and resume are refused",
+    () =>
+      Effect.gen(function* test() {
+        const result = yield* runSession(({ attemptId, runDue }) =>
+          Effect.gen(function* afterEnding() {
+            const seats = yield* SessionSeats;
+            const attempts = yield* AttemptsRepo;
+            const finalizer = yield* SessionFinalizer;
+
+            yield* start(attemptId);
+            yield* command("presenter", { _tag: "SaveAndExit" });
+
+            // Ended, not yet saved.
+            const lateTap = yield* command("viewer", {
+              _tag: "Tap",
+              point: inA,
+              questionId: "q1",
+            });
+
+            const lateInvite = yield* seats.invite({ expiresAt: 0, hash: "h" });
+
+            yield* runDue;
+
+            return {
+              lateInvite,
+              lateTap,
+              // Saved and cleared: nothing left to command or finalize.
+              rerun: yield* finalizer.finalize,
+              tapAfterCleanup: yield* Effect.flip(
+                command("viewer", { _tag: "Tap", point: inA, questionId: "q1" })
+              ),
+              // The attempt is final in D1: no new session for it.
+              resume: yield* Effect.flip(
+                attempts.start(alice, attemptId, "session-2")
+              ),
+            };
+          })
+        );
+
+        expect(result.lateTap).toMatchObject({
+          _tag: "Rejected",
+          reason: "session_ended",
+        });
+        expect(Option.isNone(result.lateInvite)).toBe(true);
+        expect(result.rerun).toEqual({ _tag: "Cleared" });
+        expect(result.tapAfterCleanup._tag).toBe("SessionNotInitializedError");
+        expect(result.resume._tag).toBe("AttemptTransitionRejectedError");
+      })
+  );
 });
