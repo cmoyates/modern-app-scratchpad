@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
-    "test": "bun test src && vitest run",
+    "test": "vitest run",
     "smoke": "bun scripts/session-smoke.ts"
   },
   "dependencies": {
@@ -27,7 +27,6 @@
     "@cloudflare/workers-types": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@types/bun": "catalog:",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vitest": "catalog:"

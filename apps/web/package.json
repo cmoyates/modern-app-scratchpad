@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
-    "test": "bun test",
+    "test": "vitest run",
     "build": "vite build"
   },
   "dependencies": {
@@ -36,11 +36,12 @@
   "devDependencies": {
     "@alchemy.run/cloudflare": "catalog:",
     "@alchemy.run/cloudflare-runtime": "catalog:",
+    "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
+    "@effect/vitest": "catalog:",
     "@posthog/rollup-plugin": "^1.8.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/redact": "0.3.1",
-    "@types/bun": "catalog:",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -51,6 +52,7 @@
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.4.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "catalog:"
   }
 }

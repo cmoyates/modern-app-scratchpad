@@ -9,7 +9,8 @@
     // Extra Alchemy stacks, run as `alchemy deploy <file>`.
     "infra/*.run.ts",
     // Workers Vitest pool `main`s, named only in a `vitest.config.ts`.
-    "**/test/worker-entry.ts"
+    "**/test/worker-entry.ts",
+    "**/test/storage-entry.ts"
   ],
   "workspaces": {
     "patterns": ["apps/*", "apps/mobile/Modules/*", "packages/*"]

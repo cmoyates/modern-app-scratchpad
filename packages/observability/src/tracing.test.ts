@@ -1,7 +1,8 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
-
+import { expect, it } from "@effect/vitest";
 import { Effect, Option, Redacted } from "effect";
+import { afterAll, beforeEach } from "vitest";
 
+import { startTestReceiver } from "./testing-receiver";
 import {
   continueTraceFrom,
   currentTraceparent,
@@ -9,36 +10,15 @@ import {
   makeTelemetryLayer,
 } from "./tracing";
 
-interface ReceivedExport {
-  readonly path: string;
-  readonly authorization: string | null;
-  readonly contentType: string | null;
-  readonly body: Uint8Array;
-}
-
-const receivedExports: ReceivedExport[] = [];
-
 // A stand-in OTLP receiver: records each POST and answers like PostHog.
-const receiver = Bun.serve({
-  fetch: async (request) => {
-    receivedExports.push({
-      authorization: request.headers.get("authorization"),
-      body: new Uint8Array(await request.arrayBuffer()),
-      contentType: request.headers.get("content-type"),
-      path: new URL(request.url).pathname,
-    });
-
-    return Response.json({});
-  },
-  port: 0,
-});
+const receiver = await startTestReceiver("{}");
 
 afterAll(async () => {
-  await receiver.stop(true);
+  await receiver.stop();
 });
 
 beforeEach(() => {
-  receivedExports.length = 0;
+  receiver.received.length = 0;
 });
 
 const syntheticToken = "phc_synthetic_test_token";
@@ -57,76 +37,78 @@ const tracedWork = Effect.logInfo("telemetry-test-log").pipe(
 
 const bodyAt = (path: string) =>
   new TextDecoder().decode(
-    receivedExports.find((received) => received.path === path)?.body
+    receiver.received.find((received) => received.path === path)?.body
   );
 
-test("exports nothing until flushed, then one authorized protobuf batch per signal", async () => {
-  await Effect.gen(function* exportOnce() {
-    yield* tracedWork;
-    // No export timer: spans and logs wait for an explicit flush.
-    yield* Effect.promise(async () => {
-      await Bun.sleep(50);
-    });
-    expect(receivedExports).toHaveLength(0);
+// Live clock: the exports go over a real socket.
+it.live(
+  "exports nothing until flushed, then one authorized protobuf batch per signal",
+  () =>
+    Effect.gen(function* exportOnce() {
+      yield* tracedWork;
+      // No export timer: spans and logs wait for an explicit flush.
+      yield* Effect.sleep("50 millis");
+      expect(receiver.received).toHaveLength(0);
 
-    yield* flushTelemetry;
-  }).pipe(
-    Effect.provide(telemetryTo(Option.some(Redacted.make(syntheticToken)))),
-    Effect.runPromise
-  );
+      yield* flushTelemetry;
 
-  expect(receivedExports.map((received) => received.path).toSorted()).toEqual([
-    "/i/v1/logs",
-    "/i/v1/traces",
-  ]);
+      expect(
+        receiver.received.map((received) => received.path).toSorted()
+      ).toEqual(["/i/v1/logs", "/i/v1/traces"]);
 
-  for (const received of receivedExports) {
-    expect(received.authorization).toBe(`Bearer ${syntheticToken}`);
-    expect(received.contentType).toBe("application/x-protobuf");
-  }
+      for (const received of receiver.received) {
+        expect(received.headers.authorization).toBe(`Bearer ${syntheticToken}`);
+        expect(received.headers["content-type"]).toBe("application/x-protobuf");
+      }
 
-  // Protobuf keeps strings readable: span, log and service names are in it.
-  expect(bodyAt("/i/v1/traces")).toContain("TracingTest.work");
-  expect(bodyAt("/i/v1/logs")).toContain("telemetry-test-log");
-  expect(bodyAt("/i/v1/logs")).toContain("observability-test");
-});
+      // Protobuf keeps strings readable: span, log and service names are in it.
+      expect(bodyAt("/i/v1/traces")).toContain("TracingTest.work");
+      expect(bodyAt("/i/v1/logs")).toContain("telemetry-test-log");
+      expect(bodyAt("/i/v1/logs")).toContain("observability-test");
+    }).pipe(
+      Effect.provide(telemetryTo(Option.some(Redacted.make(syntheticToken))))
+    )
+);
 
-test.each([
+it.live.each([
   ["no token", Option.none()],
   ["a blank token", Option.some(Redacted.make("  "))],
-])("with %s, spans, logs and flushes send nothing", async (_label, token) => {
-  await Effect.gen(function* exportDisabled() {
+] as const)("with %s, spans, logs and flushes send nothing", ([, token]) =>
+  Effect.gen(function* exportDisabled() {
     yield* tracedWork;
     yield* flushTelemetry;
-  }).pipe(Effect.provide(telemetryTo(token)), Effect.runPromise);
 
-  expect(receivedExports).toHaveLength(0);
-});
+    expect(receiver.received).toHaveLength(0);
+  }).pipe(Effect.provide(telemetryTo(token)))
+);
 
-test("a traceparent carries the trace into another Worker or Durable Object", async () => {
-  const { caller, callee } = await Effect.gen(function* callAcross() {
-    const callerSpan = yield* Effect.currentSpan;
-    const traceparent = yield* currentTraceparent;
+it.effect(
+  "a traceparent carries the trace into another Worker or Durable Object",
+  () =>
+    Effect.gen(function* callAcross() {
+      const callerSpan = yield* Effect.currentSpan;
+      const traceparent = yield* currentTraceparent;
 
-    // What the callee runs, given only the string that crossed the boundary.
-    const calleeSpan = yield* Effect.currentSpan.pipe(
+      // What the callee runs, given only the string that crossed the boundary.
+      const calleeSpan = yield* Effect.currentSpan.pipe(
+        Effect.withSpan("TracingTest.callee"),
+        continueTraceFrom(traceparent)
+      );
+
+      expect(calleeSpan.traceId).toBe(callerSpan.traceId);
+      expect(Option.getOrUndefined(calleeSpan.parent)?.spanId).toBe(
+        callerSpan.spanId
+      );
+    }).pipe(Effect.withSpan("TracingTest.caller"))
+);
+
+it.effect("without a traceparent the callee starts its own trace", () =>
+  Effect.gen(function* startOwnTrace() {
+    const callee = yield* Effect.currentSpan.pipe(
       Effect.withSpan("TracingTest.callee"),
-      continueTraceFrom(traceparent)
+      continueTraceFrom(undefined)
     );
 
-    return { callee: calleeSpan, caller: callerSpan };
-  }).pipe(Effect.withSpan("TracingTest.caller"), Effect.runPromise);
-
-  expect(callee.traceId).toBe(caller.traceId);
-  expect(Option.getOrUndefined(callee.parent)?.spanId).toBe(caller.spanId);
-});
-
-test("without a traceparent the callee starts its own trace", async () => {
-  const callee = await Effect.currentSpan.pipe(
-    Effect.withSpan("TracingTest.callee"),
-    continueTraceFrom(undefined),
-    Effect.runPromise
-  );
-
-  expect(Option.isNone(callee.parent)).toBe(true);
-});
+    expect(Option.isNone(callee.parent)).toBe(true);
+  })
+);

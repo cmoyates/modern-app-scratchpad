@@ -1,11 +1,10 @@
-import type { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
-
+import { describe, expect, it } from "@effect/vitest";
 import type { AssessmentDefinition } from "@repo/domain/assessment-session";
-import { Effect, Layer } from "effect";
+import { Effect } from "effect";
 
 import { SessionEngine } from "./session-engine";
-import { openTestSessionDatabase, testSessionSqlLayer } from "./testing";
+import { SessionSql } from "./session-sql";
+import { inSessionStorage } from "./testing";
 
 const square = (x: number, y: number) => ({ height: 0.4, width: 0.4, x, y });
 
@@ -45,300 +44,357 @@ const onA = { x: 0.1, y: 0.1 };
 const onB = { x: 0.7, y: 0.7 };
 
 // One activation of the session object: a fresh engine (fresh memory) over
-// `database`. Calling it again on the same database is a reactivation.
-const activation = async <A, E>(
-  database: Database,
+// the test's storage. Calling it again is a reactivation.
+const activation = <A, E>(
   program: (engine: SessionEngine["Service"]) => Effect.Effect<A, E>
 ) =>
-  await Effect.runPromise(
-    Effect.service(SessionEngine).pipe(
-      Effect.flatMap(program),
-      Effect.provide(
-        SessionEngine.layer.pipe(Layer.provide(testSessionSqlLayer(database)))
-      )
+  Effect.service(SessionEngine).pipe(
+    Effect.flatMap(program),
+    Effect.provide(SessionEngine.layer)
+  );
+
+const initialized = activation((engine) =>
+  engine.initialize({ attemptId, definition, sessionId })
+);
+
+const eventRows = Effect.map(
+  Effect.service(SessionSql),
+  (sql) => sql.exec("SELECT seq FROM events ORDER BY seq").length
+);
+
+describe("SessionEngine", () => {
+  it.effect("refuses to run before it is initialized", () =>
+    inSessionStorage(
+      Effect.gen(function* test() {
+        const error = yield* activation((engine) =>
+          engine
+            .handle("presenter", {
+              _tag: "Tap",
+              commandId: "c1",
+              point: onA,
+              questionId: "q1",
+            })
+            .pipe(Effect.flip)
+        );
+
+        expect(error._tag).toBe("SessionNotInitializedError");
+      })
     )
   );
 
-const initialized = async () => {
-  const database = openTestSessionDatabase();
+  it.effect(
+    "initialize is idempotent for its attempt and refuses another",
+    () =>
+      inSessionStorage(
+        Effect.gen(function* test() {
+          yield* initialized;
 
-  await activation(database, (engine) =>
-    engine.initialize({ attemptId, definition, sessionId })
+          const [again, otherAttempt, otherSession, identity] =
+            yield* activation((engine) =>
+              Effect.all(
+                [
+                  engine
+                    .initialize({ attemptId, definition, sessionId })
+                    .pipe(Effect.exit),
+                  engine
+                    .initialize({
+                      attemptId: "attempt-2",
+                      definition,
+                      sessionId,
+                    })
+                    .pipe(Effect.flip),
+                  engine
+                    .initialize({
+                      attemptId,
+                      definition,
+                      sessionId: "session-2",
+                    })
+                    .pipe(Effect.flip),
+                  engine.identity,
+                ],
+                { concurrency: 1 }
+              )
+            );
+
+          expect(again._tag).toBe("Success");
+          expect(otherAttempt._tag).toBe("SessionAttemptMismatchError");
+          expect(otherSession._tag).toBe("SessionAttemptMismatchError");
+          expect(identity).toEqual({ attemptId, sessionId });
+        })
+      )
   );
 
-  return database;
-};
+  it.effect("a tap is committed as one event row before it is accepted", () =>
+    inSessionStorage(
+      Effect.gen(function* test() {
+        yield* initialized;
 
-const eventRows = (database: Database) =>
-  database.query("SELECT seq FROM events ORDER BY seq").all().length;
+        const [outcome, presenter, viewer] = yield* activation((engine) =>
+          Effect.all(
+            [
+              engine.handle("viewer", {
+                _tag: "Tap",
+                commandId: "c1",
+                point: onB,
+                questionId: "q1",
+              }),
+              engine.view("presenter"),
+              engine.view("viewer"),
+            ],
+            { concurrency: 1 }
+          )
+        );
 
-describe("SessionEngine", () => {
-  test("refuses to run before it is initialized", async () => {
-    const database = openTestSessionDatabase();
+        expect(outcome).toEqual({
+          _tag: "Accepted",
+          changed: true,
+          commandId: "c1",
+          revision: 1,
+        });
+        expect(yield* eventRows).toBe(1);
+        expect(presenter._tag).toBe("PresenterView");
+        expect(presenter.view.revision).toBe(1);
+        expect(viewer).toMatchObject({
+          _tag: "ViewerView",
+          view: { revision: 1, selectedRegionIndex: 1 },
+        });
+      })
+    )
+  );
 
-    const error = await activation(database, (engine) =>
-      engine
-        .handle("presenter", {
+  it.effect(
+    "concurrent commands from both roles are each applied once, in order",
+    () =>
+      inSessionStorage(
+        Effect.gen(function* test() {
+          yield* initialized;
+
+          const outcomes = yield* activation((engine) =>
+            Effect.all(
+              [
+                engine.handle("presenter", {
+                  _tag: "Tap",
+                  commandId: "p1",
+                  point: onA,
+                  questionId: "q1",
+                }),
+                engine.handle("viewer", {
+                  _tag: "Tap",
+                  commandId: "v1",
+                  point: onB,
+                  questionId: "q1",
+                }),
+              ],
+              { concurrency: "unbounded" }
+            )
+          );
+
+          const revisions = outcomes.map((outcome) =>
+            outcome._tag === "Accepted" ? outcome.revision : -1
+          );
+
+          expect(revisions.toSorted((left, right) => left - right)).toEqual([
+            1, 2,
+          ]);
+          expect(yield* eventRows).toBe(2);
+        })
+      )
+  );
+
+  it.effect("a duplicate command id is accepted again with no new events", () =>
+    inSessionStorage(
+      Effect.gen(function* test() {
+        yield* initialized;
+
+        const tap = {
           _tag: "Tap",
           commandId: "c1",
           point: onA,
           questionId: "q1",
-        })
-        .pipe(Effect.flip)
-    );
+        } as const;
 
-    expect(error._tag).toBe("SessionNotInitializedError");
-  });
-
-  test("initialize is idempotent for its attempt and refuses another", async () => {
-    const database = await initialized();
-
-    const [again, otherAttempt, otherSession, identity] = await activation(
-      database,
-      (engine) =>
-        Effect.all(
-          [
-            engine
-              .initialize({ attemptId, definition, sessionId })
-              .pipe(Effect.exit),
-            engine
-              .initialize({ attemptId: "attempt-2", definition, sessionId })
-              .pipe(Effect.flip),
-            engine
-              .initialize({ attemptId, definition, sessionId: "session-2" })
-              .pipe(Effect.flip),
-            engine.identity,
-          ],
-          { concurrency: 1 }
-        )
-    );
-
-    expect(again._tag).toBe("Success");
-    expect(otherAttempt._tag).toBe("SessionAttemptMismatchError");
-    expect(otherSession._tag).toBe("SessionAttemptMismatchError");
-    expect(identity).toEqual({ attemptId, sessionId });
-  });
-
-  test("a tap is committed as one event row before it is accepted", async () => {
-    const database = await initialized();
-
-    const [outcome, presenter, viewer] = await activation(database, (engine) =>
-      Effect.all(
-        [
-          engine.handle("viewer", {
-            _tag: "Tap",
-            commandId: "c1",
-            point: onB,
-            questionId: "q1",
-          }),
-          engine.view("presenter"),
-          engine.view("viewer"),
-        ],
-        { concurrency: 1 }
-      )
-    );
-
-    expect(outcome).toEqual({
-      _tag: "Accepted",
-      changed: true,
-      commandId: "c1",
-      revision: 1,
-    });
-    expect(eventRows(database)).toBe(1);
-    expect(presenter._tag).toBe("PresenterView");
-    expect(presenter.view.revision).toBe(1);
-    expect(viewer).toMatchObject({
-      _tag: "ViewerView",
-      view: { revision: 1, selectedRegionIndex: 1 },
-    });
-  });
-
-  test("concurrent commands from both roles are each applied once, in order", async () => {
-    const database = await initialized();
-
-    const outcomes = await activation(database, (engine) =>
-      Effect.all(
-        [
-          engine.handle("presenter", {
-            _tag: "Tap",
-            commandId: "p1",
-            point: onA,
-            questionId: "q1",
-          }),
-          engine.handle("viewer", {
-            _tag: "Tap",
-            commandId: "v1",
-            point: onB,
-            questionId: "q1",
-          }),
-        ],
-        { concurrency: "unbounded" }
-      )
-    );
-
-    const revisions = outcomes.map((outcome) =>
-      outcome._tag === "Accepted" ? outcome.revision : -1
-    );
-
-    expect(revisions.toSorted((left, right) => left - right)).toEqual([1, 2]);
-    expect(eventRows(database)).toBe(2);
-  });
-
-  test("a duplicate command id is accepted again with no new events", async () => {
-    const database = await initialized();
-
-    const tap = {
-      _tag: "Tap",
-      commandId: "c1",
-      point: onA,
-      questionId: "q1",
-    } as const;
-
-    const [first, retry] = await activation(database, (engine) =>
-      Effect.all([engine.handle("viewer", tap), engine.handle("viewer", tap)], {
-        concurrency: 1,
-      })
-    );
-
-    expect(first).toMatchObject({ changed: true, revision: 1 });
-    expect(retry).toEqual({
-      _tag: "Accepted",
-      changed: false,
-      commandId: "c1",
-      revision: 1,
-    });
-    expect(eventRows(database)).toBe(1);
-  });
-
-  test("a command from a stale screen is rejected and stores nothing", async () => {
-    const database = await initialized();
-
-    const stale = await activation(database, (engine) =>
-      engine
-        .handle("presenter", {
-          _tag: "Next",
-          commandId: "n1",
-          questionId: "q1",
-        })
-        .pipe(
-          Effect.andThen(
-            engine.handle("viewer", {
-              _tag: "Tap",
-              commandId: "late",
-              point: onA,
-              questionId: "q1",
-            })
+        const [first, retry] = yield* activation((engine) =>
+          Effect.all(
+            [engine.handle("viewer", tap), engine.handle("viewer", tap)],
+            {
+              concurrency: 1,
+            }
           )
-        )
-    );
+        );
 
-    expect(stale).toEqual({
-      _tag: "Rejected",
-      commandId: "late",
-      reason: "stale_question",
-    });
-    expect(eventRows(database)).toBe(1);
-  });
-
-  test("the viewer can't drive progression", async () => {
-    const database = await initialized();
-
-    const outcome = await activation(database, (engine) =>
-      engine.handle("viewer", {
-        _tag: "Next",
-        commandId: "n1",
-        questionId: "q1",
-      })
-    );
-
-    expect(outcome).toMatchObject({
-      _tag: "Rejected",
-      reason: "not_permitted",
-    });
-  });
-
-  test("a retry after a reconnect, across a reactivation, adds nothing", async () => {
-    const database = await initialized();
-
-    const tap = {
-      _tag: "Tap",
-      commandId: "c1",
-      point: onA,
-      questionId: "q1",
-    } as const;
-
-    // Accepted, then the socket dropped before the client saw the reply.
-    await activation(database, (engine) => engine.handle("viewer", tap));
-
-    // The object hibernated; the client reconnects and resends.
-    const retry = await activation(database, (engine) =>
-      engine.handle("viewer", tap)
-    );
-
-    expect(retry).toMatchObject({ changed: false, revision: 1 });
-    expect(eventRows(database)).toBe(1);
-  });
-
-  test("a reactivation between accepted commands rebuilds the same state", async () => {
-    const database = await initialized();
-
-    const before = await activation(database, (engine) =>
-      Effect.gen(function* tapAndAdvance() {
-        yield* engine.handle("viewer", {
-          _tag: "Tap",
+        expect(first).toMatchObject({ changed: true, revision: 1 });
+        expect(retry).toEqual({
+          _tag: "Accepted",
+          changed: false,
           commandId: "c1",
-          point: onB,
-          questionId: "q1",
+          revision: 1,
         });
-        yield* engine.handle("presenter", {
-          _tag: "Next",
-          commandId: "n1",
-          questionId: "q1",
-        });
-
-        return yield* engine.view("presenter");
+        expect(yield* eventRows).toBe(1);
       })
-    );
+    )
+  );
 
-    const [after, next] = await activation(database, (engine) =>
-      Effect.all(
-        [
-          engine.view("presenter"),
-          // The next command sees the replayed question, not the first one.
-          engine.handle("viewer", {
-            _tag: "Tap",
-            commandId: "c2",
-            point: onA,
-            questionId: "q2",
-          }),
-        ],
-        { concurrency: 1 }
+  it.effect(
+    "a command from a stale screen is rejected and stores nothing",
+    () =>
+      inSessionStorage(
+        Effect.gen(function* test() {
+          yield* initialized;
+
+          const stale = yield* activation((engine) =>
+            engine
+              .handle("presenter", {
+                _tag: "Next",
+                commandId: "n1",
+                questionId: "q1",
+              })
+              .pipe(
+                Effect.andThen(
+                  engine.handle("viewer", {
+                    _tag: "Tap",
+                    commandId: "late",
+                    point: onA,
+                    questionId: "q1",
+                  })
+                )
+              )
+          );
+
+          expect(stale).toEqual({
+            _tag: "Rejected",
+            commandId: "late",
+            reason: "stale_question",
+          });
+          expect(yield* eventRows).toBe(1);
+        })
       )
-    );
+  );
 
-    expect(after).toEqual(before);
-    expect(next).toMatchObject({ _tag: "Accepted", revision: 3 });
-  });
+  it.effect("the viewer can't drive progression", () =>
+    inSessionStorage(
+      Effect.gen(function* test() {
+        yield* initialized;
 
-  test("an ended session rejects further commands", async () => {
-    const database = await initialized();
-
-    const [ended, late] = await activation(database, (engine) =>
-      Effect.all(
-        [
-          engine.handle("presenter", { _tag: "SaveAndExit", commandId: "s1" }),
+        const outcome = yield* activation((engine) =>
           engine.handle("viewer", {
+            _tag: "Next",
+            commandId: "n1",
+            questionId: "q1",
+          })
+        );
+
+        expect(outcome).toMatchObject({
+          _tag: "Rejected",
+          reason: "not_permitted",
+        });
+      })
+    )
+  );
+
+  it.effect(
+    "a retry after a reconnect, across a reactivation, adds nothing",
+    () =>
+      inSessionStorage(
+        Effect.gen(function* test() {
+          yield* initialized;
+
+          const tap = {
             _tag: "Tap",
             commandId: "c1",
             point: onA,
             questionId: "q1",
-          }),
-        ],
-        { concurrency: 1 }
-      )
-    );
+          } as const;
 
-    expect(ended).toMatchObject({ _tag: "Accepted", changed: true });
-    expect(late).toMatchObject({ _tag: "Rejected", reason: "session_ended" });
-  });
+          // Accepted, then the socket dropped before the client saw the reply.
+          yield* activation((engine) => engine.handle("viewer", tap));
+
+          // The object hibernated; the client reconnects and resends.
+          const retry = yield* activation((engine) =>
+            engine.handle("viewer", tap)
+          );
+
+          expect(retry).toMatchObject({ changed: false, revision: 1 });
+          expect(yield* eventRows).toBe(1);
+        })
+      )
+  );
+
+  it.effect(
+    "a reactivation between accepted commands rebuilds the same state",
+    () =>
+      inSessionStorage(
+        Effect.gen(function* test() {
+          yield* initialized;
+
+          const before = yield* activation((engine) =>
+            Effect.gen(function* tapAndAdvance() {
+              yield* engine.handle("viewer", {
+                _tag: "Tap",
+                commandId: "c1",
+                point: onB,
+                questionId: "q1",
+              });
+              yield* engine.handle("presenter", {
+                _tag: "Next",
+                commandId: "n1",
+                questionId: "q1",
+              });
+
+              return yield* engine.view("presenter");
+            })
+          );
+
+          const [after, next] = yield* activation((engine) =>
+            Effect.all(
+              [
+                engine.view("presenter"),
+                // The next command sees the replayed question, not the first one.
+                engine.handle("viewer", {
+                  _tag: "Tap",
+                  commandId: "c2",
+                  point: onA,
+                  questionId: "q2",
+                }),
+              ],
+              { concurrency: 1 }
+            )
+          );
+
+          expect(after).toEqual(before);
+          expect(next).toMatchObject({ _tag: "Accepted", revision: 3 });
+        })
+      )
+  );
+
+  it.effect("an ended session rejects further commands", () =>
+    inSessionStorage(
+      Effect.gen(function* test() {
+        yield* initialized;
+
+        const [ended, late] = yield* activation((engine) =>
+          Effect.all(
+            [
+              engine.handle("presenter", {
+                _tag: "SaveAndExit",
+                commandId: "s1",
+              }),
+              engine.handle("viewer", {
+                _tag: "Tap",
+                commandId: "c1",
+                point: onA,
+                questionId: "q1",
+              }),
+            ],
+            { concurrency: 1 }
+          )
+        );
+
+        expect(ended).toMatchObject({ _tag: "Accepted", changed: true });
+        expect(late).toMatchObject({
+          _tag: "Rejected",
+          reason: "session_ended",
+        });
+      })
+    )
+  );
 });

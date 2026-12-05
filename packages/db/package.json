@@ -12,7 +12,7 @@
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
-    "test": "bun test src && vitest run"
+    "test": "vitest run"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
@@ -25,9 +25,8 @@
     "@alchemy.run/cloudflare-runtime": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "@cloudflare/workers-types": "catalog:",
-    "@effect/sql-sqlite-bun": "catalog:",
     "@effect/vitest": "catalog:",
-    "@types/bun": "catalog:",
+    "@types/node": "^26.6.11",
     "vitest": "catalog:"
   }
 }

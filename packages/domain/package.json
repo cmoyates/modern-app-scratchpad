@@ -17,12 +17,12 @@
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
-    "test": "bun test"
+    "test": "vitest run"
   },
   "dependencies": {
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@types/bun": "catalog:"
+    "vitest": "catalog:"
   }
 }

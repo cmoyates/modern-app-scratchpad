@@ -11,13 +11,14 @@
   },
   "scripts": {
     "generate": "bun scripts/generate.ts",
-    "test": "bun test",
+    "test": "vitest run",
     "typecheck": "bun check --no-script -p tsconfig.json"
   },
   "dependencies": {
     "@radix-ui/colors": "^3.0.0"
   },
   "devDependencies": {
-    "@types/bun": "catalog:"
+    "@types/node": "^26.6.11",
+    "vitest": "catalog:"
   }
 }

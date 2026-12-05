@@ -33,7 +33,6 @@
           "@effect/atom-react",
           "@effect/platform-node",
           "@effect/sql-d1",
-          "@effect/sql-sqlite-bun",
           "@effect/vitest"
         ]
       }

@@ -1,4 +1,4 @@
-// Test entry for the Workers Vitest pool (#53 spike). Mirrors the entry Alchemy
+// Test entry for the Workers Vitest pool. Mirrors the entry Alchemy
 // generates when it bundles an Effect-native Worker
 // (`makeEffectVirtualEntry`, `@alchemy.run/cloudflare/src/Workers/Sources/Rolldown.ts`):
 // the pool can't run `session.ts` directly, because its default export is an

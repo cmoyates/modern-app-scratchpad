@@ -1,6 +1,6 @@
 // Finalization (#40): an ended session's one write to D1, then its own
 // cleanup. Transport-free: `SessionLifetime` runs it from a durable callback
-// and tells the sockets; tests run it on `bun:sqlite` on both sides.
+// and tells the sockets; tests run it on real storage on both sides.
 //
 // Order is the point. The results go to D1 first; only once D1 has them (or
 // already had them: a re-run after a crash) are this session's rows deleted.

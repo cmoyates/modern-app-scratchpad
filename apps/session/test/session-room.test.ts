@@ -256,6 +256,79 @@ it.live(
 );
 
 it.live(
+  "a guest seat: an invitation redeems once, and a new link revokes the old seat with 4403",
+  () =>
+    Effect.gen(function* test() {
+      const sessionId = "s-seat";
+
+      yield* liveAttempt(startRequest.attemptId, sessionId);
+      yield* control(
+        `/sessions/${sessionId}/start`,
+        encodeStartRequest(startRequest),
+        StartSessionResponseSchema
+      );
+
+      const invite = control(
+        `/sessions/${sessionId}/invite`,
+        "{}",
+        InviteViewerResponseSchema
+      );
+
+      const redeem = <Reply extends Schema.Top>(
+        invitation: string,
+        reply: Reply
+      ) => control("/redeem", encodeRedeemRequest({ invitation }), reply);
+
+      const first = yield* invite;
+
+      const seat = yield* redeem(
+        first.invitation,
+        RedeemInvitationResponseSchema
+      );
+
+      // A second browser with the same link.
+      const secondBrowser = yield* redeem(
+        first.invitation,
+        RedeemRefusedResponseSchema
+      );
+
+      expect(secondBrowser.refusal).toBe("already_used");
+
+      const viewer = yield* connect(sessionId, seat.credential);
+
+      yield* viewer.send({ _tag: "Hello" });
+      yield* viewer.next("ViewerView");
+
+      // "Issue a new link": the bound seat's socket closes at once, its
+      // credential is dead, the old link is replaced, the new one redeems.
+      const second = yield* invite;
+
+      expect(yield* viewer.closed).toBe(sessionCloseCodes.credentialRevoked);
+
+      const deadSeat = yield* connect(sessionId, seat.credential);
+
+      expect(yield* deadSeat.closed).toBe(sessionCloseCodes.credentialRevoked);
+
+      const oldLink = yield* redeem(
+        first.invitation,
+        RedeemRefusedResponseSchema
+      );
+
+      expect(oldLink.refusal).toBe("replaced");
+
+      const newSeat = yield* redeem(
+        second.invitation,
+        RedeemInvitationResponseSchema
+      );
+
+      const newViewer = yield* connect(sessionId, newSeat.credential);
+
+      yield* newViewer.send({ _tag: "Hello" });
+      yield* newViewer.next("ViewerView");
+    }).pipe(Effect.scoped)
+);
+
+it.live(
   "finalizes: D1 gets the results, the presenter hears saved, storage is cleared, stale access is refused",
   () =>
     Effect.gen(function* test() {

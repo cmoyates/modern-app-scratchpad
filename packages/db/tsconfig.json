@@ -5,8 +5,7 @@
     "types": [
       "@cloudflare/workers-types",
       "@cloudflare/vitest-plugin/types",
-      "node",
-      "bun"
+      "node"
     ]
   },
   "include": ["src", "test", "vitest.config.ts"]

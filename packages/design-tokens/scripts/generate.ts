@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import { tokensCss } from "../src/css";
 
-await Bun.write(new URL("../tokens.css", import.meta.url), tokensCss());
+await writeFile(new URL("../tokens.css", import.meta.url), tokensCss());

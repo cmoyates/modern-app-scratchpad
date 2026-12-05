@@ -6,8 +6,18 @@
     "module": "ESNext",
     // TanStack Start: verbatimModuleSyntax can leak server bundles into the client.
     "verbatimModuleSyntax": false,
-    "types": ["vite/client", "@cloudflare/workers-types"],
+    "types": [
+      "vite/client",
+      "@cloudflare/workers-types",
+      "@cloudflare/vitest-plugin/types"
+    ],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "vite.config.ts", "website.resource.ts"]
+  "include": [
+    "src",
+    "test",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "website.resource.ts"
+  ]
 }

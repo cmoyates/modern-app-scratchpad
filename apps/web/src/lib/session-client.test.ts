@@ -1,8 +1,7 @@
 // The live session client against an in-memory session under a test clock:
 // Hello on every connection, newest view wins, reconnect with backoff and
 // resend, terminal close codes, the silence watchdog, and credential expiry.
-import { describe, expect, test } from "bun:test";
-
+import { describe, expect, it } from "@effect/vitest";
 import {
   SessionClientMessageJson,
   SessionServerMessageJson,
@@ -16,7 +15,6 @@ import type {
 } from "@repo/contracts/session-socket";
 import type { ViewerView } from "@repo/domain/assessment-session";
 import { Effect, Latch, Queue, Schema, SubscriptionRef } from "effect";
-import type { Scope } from "effect";
 import { SecureRandom } from "effect/crypto";
 import * as Socket from "effect/socket/Socket";
 import { TestClock } from "effect/testing";
@@ -155,11 +153,6 @@ const startClient = (session: FakeSession, forTarget = target) =>
     return client;
   });
 
-const runTest = async <A, E>(effect: Effect.Effect<A, E, Scope.Scope>) =>
-  await Effect.runPromise(
-    effect.pipe(Effect.scoped, Effect.provide(TestClock.layer()))
-  );
-
 const lastConnection = (session: FakeSession) => {
   const connection = session.connections.at(-1);
 
@@ -176,275 +169,257 @@ const tagsSent = (connection: FakeConnection) =>
   );
 
 describe("session client", () => {
-  test("says Hello, keeps the view and asks for its image once", async () => {
-    await runTest(
-      Effect.gen(function* helloAndView() {
-        const session = makeSession();
-        const client = yield* startClient(session);
-        const connection = lastConnection(session);
-        const state = yield* SubscriptionRef.get(client.state);
+  it.effect("says Hello, keeps the view and asks for its image once", () =>
+    Effect.gen(function* helloAndView() {
+      const session = makeSession();
+      const client = yield* startClient(session);
+      const connection = lastConnection(session);
+      const state = yield* SubscriptionRef.get(client.state);
 
-        expect(state.connection._tag).toBe("Connected");
-        expect(state.view?.view.revision).toBe(1);
-        expect(tagsSent(connection)).toEqual(["Hello", "StimulusRequest"]);
+      expect(state.connection._tag).toBe("Connected");
+      expect(state.view?.view.revision).toBe(1);
+      expect(tagsSent(connection)).toEqual(["Hello", "StimulusRequest"]);
 
-        // A tap's new view on the same image asks for nothing.
-        yield* deliver(connection, {
-          _tag: "ViewerView",
-          view: viewerView(2),
-        });
-        yield* deliver(connection, {
-          _tag: "Stimulus",
-          assetId: "asset-1",
-          expiresAt: 300,
-          url: "/api/stimuli/asset-1?sig=x",
-        });
-        yield* settle;
+      // A tap's new view on the same image asks for nothing.
+      yield* deliver(connection, {
+        _tag: "ViewerView",
+        view: viewerView(2),
+      });
+      yield* deliver(connection, {
+        _tag: "Stimulus",
+        assetId: "asset-1",
+        expiresAt: 300,
+        url: "/api/stimuli/asset-1?sig=x",
+      });
+      yield* settle;
 
-        const updated = yield* SubscriptionRef.get(client.state);
-        expect(updated.stimuli.get("asset-1")?.expiresAt).toBe(300);
-        expect(tagsSent(connection)).toEqual(["Hello", "StimulusRequest"]);
-      })
-    );
-  });
+      const updated = yield* SubscriptionRef.get(client.state);
+      expect(updated.stimuli.get("asset-1")?.expiresAt).toBe(300);
+      expect(tagsSent(connection)).toEqual(["Hello", "StimulusRequest"]);
+    })
+  );
 
-  test("keeps where an ended session's save is; saved stays saved", async () => {
-    await runTest(
-      Effect.gen(function* finalization() {
-        const session = makeSession();
-        const client = yield* startClient(session);
-        const connection = lastConnection(session);
+  it.effect("keeps where an ended session's save is; saved stays saved", () =>
+    Effect.gen(function* finalization() {
+      const session = makeSession();
+      const client = yield* startClient(session);
+      const connection = lastConnection(session);
 
-        const saved = () =>
-          SubscriptionRef.get(client.state).pipe(
-            Effect.map((state) => state.finalization)
-          );
-
-        expect(yield* saved()).toBeNull();
-
-        yield* deliver(connection, { _tag: "Finalization", state: "retrying" });
-        yield* settle;
-        expect(yield* saved()).toBe("retrying");
-
-        yield* deliver(connection, { _tag: "Finalization", state: "saved" });
-        yield* deliver(connection, { _tag: "Finalization", state: "retrying" });
-        yield* settle;
-        expect(yield* saved()).toBe("saved");
-      })
-    );
-  });
-
-  test("asks again for an image whose URL expired while on another", async () => {
-    await runTest(
-      Effect.gen(function* stimulusExpiry() {
-        const session = makeSession();
-        const client = yield* startClient(session);
-        const connection = lastConnection(session);
-
-        const stimulusRequests = () =>
-          connection.sent.filter(
-            (message) =>
-              message !== sessionPing && message._tag === "StimulusRequest"
-          );
-
-        yield* deliver(connection, {
-          _tag: "Stimulus",
-          assetId: "asset-1",
-          expiresAt: 300,
-          url: "/api/stimuli/asset-1?sig=x",
-        });
-        yield* deliver(connection, {
-          _tag: "ViewerView",
-          view: viewerView(2, "asset-2"),
-        });
-        yield* settle;
-        expect(stimulusRequests()).toHaveLength(2);
-
-        // Five minutes on the second image, then back to the first.
-        yield* advance(301_000);
-        yield* deliver(connection, {
-          _tag: "ViewerView",
-          view: viewerView(3, "asset-1"),
-        });
-        yield* settle;
-
-        expect(stimulusRequests()).toHaveLength(3);
-        expect(stimulusRequests().at(-1)).toEqual({
-          _tag: "StimulusRequest",
-          assetId: "asset-1",
-        });
-        expect((yield* SubscriptionRef.get(client.state)).connection._tag).toBe(
-          "Connected"
-        );
-      })
-    );
-  });
-
-  test("ignores a view older than the one it has", async () => {
-    await runTest(
-      Effect.gen(function* newestViewWins() {
-        const session = makeSession();
-        const client = yield* startClient(session);
-        const connection = lastConnection(session);
-
-        yield* deliver(connection, {
-          _tag: "ViewerView",
-          view: viewerView(5),
-        });
-        yield* deliver(connection, {
-          _tag: "ViewerView",
-          view: viewerView(3),
-        });
-        yield* settle;
-
-        const state = yield* SubscriptionRef.get(client.state);
-        expect(state.view?.view.revision).toBe(5);
-      })
-    );
-  });
-
-  test("reconnects after a drop and resends what wasn't answered", async () => {
-    await runTest(
-      Effect.gen(function* reconnectAndResend() {
-        const session = makeSession();
-        const client = yield* startClient(session);
-        const first = lastConnection(session);
-
-        const tap = {
-          _tag: "Tap",
-          point: { x: 0.5, y: 0.5 },
-          questionId: "q1",
-        } as const;
-
-        expect(yield* client.send(tap)).toBe(true);
-        expect(yield* client.send({ ...tap, point: { x: 0.1, y: 0.1 } })).toBe(
-          true
-        );
-        yield* settle;
-
-        const [answered, unanswered] = first.sent.filter(
-          (message) => message !== sessionPing && message._tag === "Command"
+      const saved = () =>
+        SubscriptionRef.get(client.state).pipe(
+          Effect.map((state) => state.finalization)
         );
 
-        if (answered?._tag !== "Command" || unanswered?._tag !== "Command") {
-          throw new Error("Expected two commands");
-        }
+      expect(yield* saved()).toBeNull();
 
-        yield* deliver(first, {
-          _tag: "Accepted",
-          commandId: answered.command.commandId,
-          revision: 2,
-        });
-        yield* settle;
-        yield* Queue.fail(first.frames, closeError(1006));
-        yield* settle;
+      yield* deliver(connection, { _tag: "Finalization", state: "retrying" });
+      yield* settle;
+      expect(yield* saved()).toBe("retrying");
 
-        const dropped = yield* SubscriptionRef.get(client.state);
-        expect(dropped.connection._tag).toBe("Reconnecting");
-        expect(yield* client.send(tap)).toBe(false);
+      yield* deliver(connection, { _tag: "Finalization", state: "saved" });
+      yield* deliver(connection, { _tag: "Finalization", state: "retrying" });
+      yield* settle;
+      expect(yield* saved()).toBe("saved");
+    })
+  );
 
-        // The first backoff delay is at most 500 ms.
-        yield* advance(500);
-        const second = lastConnection(session);
-        expect(session.connections).toHaveLength(2);
+  it.effect("asks again for an image whose URL expired while on another", () =>
+    Effect.gen(function* stimulusExpiry() {
+      const session = makeSession();
+      const client = yield* startClient(session);
+      const connection = lastConnection(session);
 
-        const resent = second.sent.filter(
-          (message) => message !== sessionPing && message._tag === "Command"
+      const stimulusRequests = () =>
+        connection.sent.filter(
+          (message) =>
+            message !== sessionPing && message._tag === "StimulusRequest"
         );
 
-        expect(tagsSent(second)[0]).toBe("Hello");
-        expect(resent).toEqual([unanswered]);
-        expect((yield* SubscriptionRef.get(client.state)).connection._tag).toBe(
-          "Connected"
-        );
-      })
-    );
-  });
+      yield* deliver(connection, {
+        _tag: "Stimulus",
+        assetId: "asset-1",
+        expiresAt: 300,
+        url: "/api/stimuli/asset-1?sig=x",
+      });
+      yield* deliver(connection, {
+        _tag: "ViewerView",
+        view: viewerView(2, "asset-2"),
+      });
+      yield* settle;
+      expect(stimulusRequests()).toHaveLength(2);
 
-  test("stops for good on a terminal close code", async () => {
-    await runTest(
-      Effect.gen(function* terminalClose() {
-        const session = makeSession();
-        const client = yield* startClient(session);
+      // Five minutes on the second image, then back to the first.
+      yield* advance(301_000);
+      yield* deliver(connection, {
+        _tag: "ViewerView",
+        view: viewerView(3, "asset-1"),
+      });
+      yield* settle;
 
-        yield* Queue.fail(
-          lastConnection(session).frames,
-          closeError(sessionCloseCodes.credentialRevoked)
-        );
-        yield* advance(60_000);
+      expect(stimulusRequests()).toHaveLength(3);
+      expect(stimulusRequests().at(-1)).toEqual({
+        _tag: "StimulusRequest",
+        assetId: "asset-1",
+      });
+      expect((yield* SubscriptionRef.get(client.state)).connection._tag).toBe(
+        "Connected"
+      );
+    })
+  );
 
-        const state = yield* SubscriptionRef.get(client.state);
-        expect(state.connection).toEqual({
-          _tag: "Closed",
-          reason: "replaced",
-        });
-        expect(state.view?.view.revision).toBe(1);
-        expect(session.connections).toHaveLength(1);
-      })
-    );
-  });
+  it.effect("ignores a view older than the one it has", () =>
+    Effect.gen(function* newestViewWins() {
+      const session = makeSession();
+      const client = yield* startClient(session);
+      const connection = lastConnection(session);
 
-  test("treats a silent connection as lost and keeps a pinging one", async () => {
-    await runTest(
-      Effect.gen(function* silenceWatchdog() {
-        const session = makeSession();
-        yield* startClient(session);
+      yield* deliver(connection, {
+        _tag: "ViewerView",
+        view: viewerView(5),
+      });
+      yield* deliver(connection, {
+        _tag: "ViewerView",
+        view: viewerView(3),
+      });
+      yield* settle;
 
-        // Pongs come back: the connection stays.
-        yield* advance(60_000);
-        expect(session.connections).toHaveLength(1);
-        expect(tagsSent(lastConnection(session))).toContain(sessionPing);
+      const state = yield* SubscriptionRef.get(client.state);
+      expect(state.view?.view.revision).toBe(5);
+    })
+  );
 
-        // A half-open socket: nothing comes back.
-        session.answersPings = false;
-        yield* advance(30_000);
-        yield* advance(500);
-        expect(session.connections).toHaveLength(2);
-      })
-    );
-  });
+  it.effect("reconnects after a drop and resends what wasn't answered", () =>
+    Effect.gen(function* reconnectAndResend() {
+      const session = makeSession();
+      const client = yield* startClient(session);
+      const first = lastConnection(session);
 
-  test("reconnects at once when the browser is back online", async () => {
-    await runTest(
-      Effect.gen(function* backOnline() {
-        const session = makeSession();
-        const client = yield* startClient(session);
+      const tap = {
+        _tag: "Tap",
+        point: { x: 0.5, y: 0.5 },
+        questionId: "q1",
+      } as const;
 
-        // Grow the backoff past a few seconds with quick drops.
-        for (let drop = 0; drop < 6; drop += 1) {
-          yield* Queue.fail(lastConnection(session).frames, closeError(1006));
-          yield* advance(30_000);
-        }
+      expect(yield* client.send(tap)).toBe(true);
+      expect(yield* client.send({ ...tap, point: { x: 0.1, y: 0.1 } })).toBe(
+        true
+      );
+      yield* settle;
 
-        session.online = false;
+      const [answered, unanswered] = first.sent.filter(
+        (message) => message !== sessionPing && message._tag === "Command"
+      );
+
+      if (answered?._tag !== "Command" || unanswered?._tag !== "Command") {
+        throw new Error("Expected two commands");
+      }
+
+      yield* deliver(first, {
+        _tag: "Accepted",
+        commandId: answered.command.commandId,
+        revision: 2,
+      });
+      yield* settle;
+      yield* Queue.fail(first.frames, closeError(1006));
+      yield* settle;
+
+      const dropped = yield* SubscriptionRef.get(client.state);
+      expect(dropped.connection._tag).toBe("Reconnecting");
+      expect(yield* client.send(tap)).toBe(false);
+
+      // The first backoff delay is at most 500 ms.
+      yield* advance(500);
+      const second = lastConnection(session);
+      expect(session.connections).toHaveLength(2);
+
+      const resent = second.sent.filter(
+        (message) => message !== sessionPing && message._tag === "Command"
+      );
+
+      expect(tagsSent(second)[0]).toBe("Hello");
+      expect(resent).toEqual([unanswered]);
+      expect((yield* SubscriptionRef.get(client.state)).connection._tag).toBe(
+        "Connected"
+      );
+    })
+  );
+
+  it.effect("stops for good on a terminal close code", () =>
+    Effect.gen(function* terminalClose() {
+      const session = makeSession();
+      const client = yield* startClient(session);
+
+      yield* Queue.fail(
+        lastConnection(session).frames,
+        closeError(sessionCloseCodes.credentialRevoked)
+      );
+      yield* advance(60_000);
+
+      const state = yield* SubscriptionRef.get(client.state);
+      expect(state.connection).toEqual({
+        _tag: "Closed",
+        reason: "replaced",
+      });
+      expect(state.view?.view.revision).toBe(1);
+      expect(session.connections).toHaveLength(1);
+    })
+  );
+
+  it.effect("treats a silent connection as lost and keeps a pinging one", () =>
+    Effect.gen(function* silenceWatchdog() {
+      const session = makeSession();
+      yield* startClient(session);
+
+      // Pongs come back: the connection stays.
+      yield* advance(60_000);
+      expect(session.connections).toHaveLength(1);
+      expect(tagsSent(lastConnection(session))).toContain(sessionPing);
+
+      // A half-open socket: nothing comes back.
+      session.answersPings = false;
+      yield* advance(30_000);
+      yield* advance(500);
+      expect(session.connections).toHaveLength(2);
+    })
+  );
+
+  it.effect("reconnects at once when the browser is back online", () =>
+    Effect.gen(function* backOnline() {
+      const session = makeSession();
+      const client = yield* startClient(session);
+
+      // Grow the backoff past a few seconds with quick drops.
+      for (let drop = 0; drop < 6; drop += 1) {
         yield* Queue.fail(lastConnection(session).frames, closeError(1006));
-        yield* settle;
+        yield* advance(30_000);
+      }
 
-        const offline = yield* SubscriptionRef.get(client.state);
-        expect(offline.connection).toEqual({
-          _tag: "Reconnecting",
-          offline: true,
-        });
+      session.online = false;
+      yield* Queue.fail(lastConnection(session).frames, closeError(1006));
+      yield* settle;
 
-        const before = session.connections.length;
-        session.online = true;
-        yield* session.backOnline.open;
-        yield* settle;
-        expect(session.connections).toHaveLength(before + 1);
-      })
-    );
-  });
+      const offline = yield* SubscriptionRef.get(client.state);
+      expect(offline.connection).toEqual({
+        _tag: "Reconnecting",
+        offline: true,
+      });
 
-  test("doesn't connect with an expired credential", async () => {
-    await runTest(
-      Effect.gen(function* expiredCredential() {
-        const session = makeSession();
-        const client = yield* startClient(session, { ...target, expiresAt: 0 });
+      const before = session.connections.length;
+      session.online = true;
+      yield* session.backOnline.open;
+      yield* settle;
+      expect(session.connections).toHaveLength(before + 1);
+    })
+  );
 
-        const state = yield* SubscriptionRef.get(client.state);
-        expect(state.connection).toEqual({ _tag: "Closed", reason: "expired" });
-        expect(session.connections).toHaveLength(0);
-      })
-    );
-  });
+  it.effect("doesn't connect with an expired credential", () =>
+    Effect.gen(function* expiredCredential() {
+      const session = makeSession();
+      const client = yield* startClient(session, { ...target, expiresAt: 0 });
+
+      const state = yield* SubscriptionRef.get(client.state);
+      expect(state.connection).toEqual({ _tag: "Closed", reason: "expired" });
+      expect(session.connections).toHaveLength(0);
+    })
+  );
 });
