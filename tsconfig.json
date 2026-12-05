@@ -6,5 +6,5 @@
     "types": ["node"],
     "jsx": "react-jsx"
   },
-  "include": ["alchemy.run.ts", "infra/*.run.ts"]
+  "include": ["alchemy.run.ts", "infra/*.run.ts", "tools/**/*.ts"]
 }

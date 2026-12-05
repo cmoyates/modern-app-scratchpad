@@ -1,0 +1,57 @@
+# Decisions
+
+Newest last. A decision is reopened only with a concrete new blocker or the developer's instruction.
+
+## Developer-approved (2026-12-05, closed)
+
+| ID | Area | Decision |
+| --- | --- | --- |
+| D-001 | GitHub | Stay on private GitHub Free. Autonomous agents run sandbox- or patch-only; no canonical write/merge credential. A human transfers approved changes. |
+| D-002 | Cloud verification | Prefer hermetic verification; an isolated non-production Cloudflare account if necessary. |
+| D-003 | Agent execution | Official subscription-supported Claude Code mechanisms first. |
+| D-004 | Deploy | Manual, human-controlled. |
+| D-005 | Mobile | Verification deferred until mobile has features. |
+| D-006 | Orchestration | GitHub-driven coordination first; durable Effect orchestration when justified. |
+
+Not authorized by these: buying plans, changing repo visibility or account settings, exposing credentials, creating external resources, deploying.
+
+## D-007 Protected verification assets: flagged by path, decided by a human
+
+2026-12-05, S1. Status: proposed (needs the developer's review with S1).
+
+- Two PR jobs, kept separate so the expected red one can't hide the other:
+  - `Protected paths` (`tools/protected-paths.ts`) fails when a change touches CI, hooks, Fallow/Oxlint/Vitest/Turbo/tsconfig config, `tools/`, `alchemy.run.ts` or `infra/`, changes any package's `scripts`, or removes or renames away a test file. It diffs without rename detection, so a moved file still lists its old path.
+  - `Integrity` must stay green. It runs `fallow audit` (`weakened-tests`) and `tools/test-integrity-diff.ts`, which fails on added `weakened-tests` suppressions, `vitest/*` disables and `.fails`.
+- Exception process: a red `Protected paths` job on a deliberate safeguard change is expected. The human reviewer reads the listed files and merges deliberately, and the PR body carries a "Protected changes" section explaining each. A red `Integrity` job is an exception too, handled the same way with its reason stated. Nothing else can approve either.
+- This is a review signal, not access control. On private Free no check is required, and the PR can edit the checker or the workflow. It becomes authoritative only when run from a trusted base outside the implementer's reach (Phase 1, S5).
+
+## D-008 Test-integrity layering
+
+2026-12-05, S1. Status: proposed.
+
+Five layers, cheapest first, each covering what the previous misses:
+
+1. **Oxlint `vitest` rules**: `no-focused-tests`, `no-disabled-tests`, `no-commented-out-tests`, `no-test-prefixes`, `no-identical-title` (error). This is editor and commit-time feedback. The rules see plain `it/test/describe` only, not `it.effect.*` or `layer(...)`'s `it`.
+2. **`tools/vitest/no-skipped-tests.ts` reporter** in every package's `test` script fails a full run that has any skipped or todo test, in any form. It is form-independent and needs no git base.
+3. **Fallow `weakened-tests: error`** catches the diff: new skip/only, dropped assertions, removed tests, loosened Fallow config. It runs in the commit gate and the PR job against the PR base SHA. Turning the rule off reports too, because the stricter of base and head wins.
+4. **`tools/test-integrity-diff.ts`** scans added lines for whatever switches the layers above off. Fallow honours `fallow-ignore-next-line` and `fallow-ignore-file weakened-tests`, so the audit alone passes them (probes P7, P8). The scan also catches an Oxlint `vitest/*` disable and `.fails`, which turns a regressed test green past every other layer (P10).
+5. **Commit gate strict** (`fallow hooks install --target agent --strict`): if the audit can't run, the commit or push is blocked.
+
+Rejected:
+
+- Ultracite's whole vitest preset: about 60 mostly stylistic rules, which would churn the tests.
+- A custom Oxlint plugin for the Effect forms: layer 2 already covers them.
+- A Vitest `allowOnly` change: Vitest already refuses `.only` under `CI`.
+
+Known gaps:
+
+- A same-count assertion swap (`expect(x).toBe(1)` → `expect(true).toBe(true)`) passes every layer. That belongs to mutation testing (S11).
+- The diff scans read tracked files: locally, a brand-new untracked file is invisible until it is staged. CI sees everything committed.
+
+## D-009 Program state lives in the repo
+
+2026-12-05, S0. Program docs in `docs/plans/software-factory/` (existing `docs/plans/` convention), audits immutable under `audits/<date>/`. Progressive disclosure: README → PROGRESS (last entry) → PLAN (one slice). No separate ARCHITECTURE.md until the control plane needs one; the three-layer model is in PLAN.md.
+
+## D-010 No push or PR without the developer's OK
+
+2026-12-05. The brief forbids pushing, merging or deploying without human authorization. That overrides the standing "commit and push as you go" preference for this program: slices are committed locally on a branch, and the developer chooses when to push.

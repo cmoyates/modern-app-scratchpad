@@ -56,7 +56,8 @@
     "oxlint-tsgolint": "7.0.2009",
     "turbo": "^2.11.13",
     "typescript": "^7.0.2",
-    "ultracite": "8.3.2"
+    "ultracite": "8.3.2",
+    "vitest": "catalog:"
   },
   "packageManager": "bun@1.4.4"
 }

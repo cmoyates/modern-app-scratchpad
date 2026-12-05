@@ -8,7 +8,9 @@
     "infra/*.run.ts",
     // Workers Vitest pool `main`s, named only in a `vitest.config.ts`.
     "**/test/worker-entry.ts",
-    "**/test/storage-entry.ts"
+    "**/test/storage-entry.ts",
+    // Repo tooling loaded by path from package scripts (Vitest reporters).
+    "tools/**/*.ts"
   ],
   // Check the exports of entry files too: every `packages/*` file is an entry
   // through its package's `exports` subpath, and nothing here is published.
@@ -42,6 +44,8 @@
     // Durable Object classes are named in `vitest.config.ts`).
     { "file": "apps/web/src/router.tsx", "exports": ["getRouter"] },
     { "file": "infra/*.run.ts", "exports": ["default"] },
+    // Vitest reporters, constructed from a path in a `test` script.
+    { "file": "tools/vitest/*.ts", "exports": ["default"] },
     {
       "file": "apps/session/test/worker-entry.ts",
       "exports": ["default", "SessionRoom"]
@@ -65,6 +69,7 @@
       "allowUnmatched": [
         "alchemy.run.ts",
         "infra/**",
+        "tools/**",
         "**/*.config.{ts,mts}",
         "**/*.d.ts",
         "apps/*/test/**",
@@ -187,6 +192,11 @@
     "require-suppression-reason": "error",
     "stale-suppressions": "error",
     "boundary-violation": "error",
+    // Test integrity (software factory G3): a change that skips, focuses or
+    // removes tests, drops assertions or loosens this config fails
+    // `fallow audit` (commit gate, PR job). Base vs head: the stricter
+    // severity wins, so turning this off reports too.
+    "weakened-tests": "error",
     // No rule packs: boundaries, oxlint and the Effect language service
     // cover the policy.
     "policy-violation": "off"
