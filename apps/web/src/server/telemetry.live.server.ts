@@ -9,14 +9,24 @@ import { Effect, Layer, Option, Redacted } from "effect";
 
 import { env } from "./env.server";
 
-const postHogSettings = () => ({
-  environment: env.ALCHEMY_STAGE,
+// The variables the telemetry reads; the live layers pass `env`, a test passes
+// its own.
+interface TelemetryEnv {
+  readonly ALCHEMY_STAGE?: string | undefined;
+  readonly POSTHOG_PROJECT_TOKEN?: string | undefined;
+  readonly SERVICE_VERSION?: string | undefined;
+}
+
+export const makePostHogSettings = (settings: TelemetryEnv) => ({
+  environment: settings.ALCHEMY_STAGE,
   serviceName: "web",
-  token: Option.fromNullishOr(env.POSTHOG_PROJECT_TOKEN).pipe(
+  token: Option.fromNullishOr(settings.POSTHOG_PROJECT_TOKEN).pipe(
     Option.map(Redacted.make)
   ),
-  version: env.SERVICE_VERSION,
+  version: settings.SERVICE_VERSION,
 });
+
+const postHogSettings = () => makePostHogSettings(env);
 
 export const TelemetryLive = Layer.unwrap(
   Effect.sync(() => makeTelemetryLayer(postHogSettings()))
@@ -40,11 +50,12 @@ export const ErrorReportingLive = Layer.unwrap(
 // On every wide event: the commit stamped at deploy, and the Alchemy stage
 // (`dev_<user>` under `alchemy dev`, `live_<user>` deployed) to tell dev
 // traffic apart in PostHog.
+export const makeWideEventEnvironment = (settings: TelemetryEnv) =>
+  layerWideEventEnvironment({
+    "deployment.environment.name": settings.ALCHEMY_STAGE,
+    "service.version": settings.SERVICE_VERSION,
+  });
+
 export const WideEventEnvironmentLive = Layer.unwrap(
-  Effect.sync(() =>
-    layerWideEventEnvironment({
-      "deployment.environment.name": env.ALCHEMY_STAGE,
-      "service.version": env.SERVICE_VERSION,
-    })
-  )
+  Effect.sync(() => makeWideEventEnvironment(env))
 );
