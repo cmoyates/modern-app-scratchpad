@@ -2,11 +2,40 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) merged there; S15a in a PR. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a (#99) merged there; S15b (Auth exceptions) in a PR. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
 
 ---
 
-## 2026-12-05 · S15a Release identity on exceptions (G9) · review
+## 2026-12-05 · S15b Auth Worker exceptions (G9) · review
+
+**Problem:** Better Auth turns internal failures into 500 responses. So the Worker's Effect succeeded, `auth.request` stayed `Info`, and no `$exception` was sent: an Auth outage was invisible to error tracking.
+
+**Choice, with the advisor:** `$exception` rather than alerting on Error-level wide events in PostHog Logs. Web already reports that way, and S16 can then deduplicate on one key, PostHog's error-tracking issue id. Recorded here as an implementation choice within S15.
+
+**Change:**
+
+- **`sendException`** (`@repo/observability/errors`): one `$exception` linked to the current span, for Alchemy Effect Workers, which have no `ErrorReporter` boundary. It shares its send with the web reporter.
+- **Auth Worker:** a 5xx, or a rejected Better Auth handler (now answered 500), fails `auth.request` (`Error`) with `AuthServerError` and reports it in `Cloudflare.waitUntil`.
+- **Content:** the status, plus a rejected handler's error class. Never Better Auth's error text (emails, OAuth state). The path stays out of the message, so one fault is one PostHog issue. A rejected handler's message no longer reaches `error.message` on the wide event either.
+- **Path redaction:** `url.path` replaced the token in Better Auth's `/reset-password/:token` route. No reset token can be issued today (no `sendResetPassword`), so nothing has leaked.
+
+**Evidence:**
+
+- **Tests:** `sendException` sends one event with the release and trace ids, and sends nothing without a token.
+- **Error fields:** a test shows an error's other fields aren't sent. It first failed because posthog-node attaches source lines, and the test's literal was in them. Source lines hold code, never runtime values; the test's value is now built at run time.
+- **Forced 5xx under `alchemy dev`:** a temporary route died with a run-time marker (not committed). It showed:
+  - the caller got 500;
+  - `auth.request` had outcome `failure`, `AuthServerError`, `Auth answered 500 (TypeError)` and no marker;
+  - one `$exception` in PostHog: `service.name` `auth`, the stage `dev_<user>`, the version `<commit>-dirty`, a trace id, the same type and message, no marker.
+- **Reset path:** a GET of `/reset-password/<value>` logged `url.path` as `/reset-password/:token`.
+- **Local app:** under `alchemy dev`, email sign-in, `/api/me` and `get-session` answer 200, and `auth.request` events are `Info`.
+
+**Unverified:**
+
+- **Deployed Worker:** an Auth `$exception` from a deployed Worker hasn't been seen.
+- **No tests:** `apps/auth` has no tests. A Vitest config there is a protected change, for its own PR.
+
+## 2026-12-05 · S15a Release identity on exceptions (G9) · merged #99
 
 **Problem:** an `$exception` didn't say which deploy raised it. Without that, the factory can't tie an error to a release or check whether a fix stopped it.
 
