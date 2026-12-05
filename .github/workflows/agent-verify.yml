@@ -184,6 +184,29 @@ jobs:
       - name: Install the candidate's dependencies
         working-directory: pr-head
         run: bun install --frozen-lockfile --ignore-scripts
+      # The issues the PR closes, fetched here rather than left to the model
+      # (it judged #142 from the PR's restatement). Untrusted text, in a file
+      # outside both checkouts' code.
+      - name: Fetch the linked issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.gate.outputs.pr }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/verify"
+          out="$RUNNER_TEMP/verify/issues.md"
+          numbers=$(gh pr view "$PR" --repo "$REPO" --json closingIssuesReferences -q '.closingIssuesReferences[].number')
+          if [ -z "$numbers" ]; then
+            echo "The PR links no issue (no closing reference)." >"$out"
+          else
+            : >"$out"
+            for number in $numbers; do
+              gh issue view "$number" --repo "$REPO" --json number,title,body -q '"# #\(.number) \(.title)\n\n\(.body)\n"' >>"$out"
+            done
+          fi
+          cp "$out" verify-issues.md
+          echo "Linked issues: ${numbers:-none}"
       - name: Install sandbox dependencies
         run: |
           sudo apt-get update -qq
@@ -221,9 +244,13 @@ jobs:
             CI's 7 required checks all passed on that commit. Find what they
             miss.
 
-            1. Read `scenarios/README.md`. Read the PR (`gh pr view`,
-               `gh pr diff`) and its linked issue (`gh issue view`). Restate
-               what the issue asks, as acceptance criteria.
+            1. Read `scenarios/README.md`. Read `verify-issues.md` at the
+               repo root: the text of the issues this PR closes, fetched before
+               you started. That is the requirement; the PR body is only the
+               implementer's claim. If it says the PR links no issue, the
+               verdict can't be better than `inconclusive` on intent. Read the
+               PR too (`gh pr view`, `gh pr diff`). Restate what the issue asks,
+               as acceptance criteria.
             2. Map the change to the scenarios in `scenarios/` it touches, if
                any.
             3. Read the implementation in `pr-head/`.
@@ -252,6 +279,19 @@ jobs:
                  block a pass).
 
             Never print secrets, tokens, signed URLs or invitation fragments.
+
+      # Which calls the permission rules refused, so a run's
+      # `permission_denials_count` can be diagnosed. Only the tool and its
+      # command or path, cut short; never the transcript.
+      - name: List refused tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          jq -r '[.[] | select(.type == "result") | .permission_denials[]?]
+            | if length == 0 then "No refused calls."
+              else .[] | "\(.tool_name): \((.tool_input.command // .tool_input.file_path // .tool_input.path // "") | tostring | .[0:200])"
+              end' "$EXECUTION_FILE" || echo "No execution file to read."
 
   publish:
     name: Publish
