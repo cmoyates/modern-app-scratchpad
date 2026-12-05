@@ -26,7 +26,7 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 - before: 96 killed, 34 survived, 16 never run;
 - after: 125 killed, 8 survived, 13 never run (the browser transport and socket URL, which the tests replace).
 
-The 8 survivors are listed in BP-006: seven are equivalent or unreachable, and the last is the exact 5 s boundary.
+The 8 survivors are listed in BP-006: six are equivalent or unreachable; the initial `Connecting` state and the exact 5 s boundary aren't pinned.
 
 **Left in #94:** `current-user.ts`, `session-atoms.ts`, browser error tracking's loading and init, and the three live adapters.
 

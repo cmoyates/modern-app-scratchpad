@@ -76,7 +76,7 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
 - **Mechanism:** stronger assertions and new tests, per item in #94.
 - **Approval:** none (tests only). **Status:** partly done.
   - **`session-client.ts` (#107):** 11 behaviour tests; survivors went from 34 to 8.
-    - Seven of the eight are equivalent or unreachable: the pong check, a write with no open socket, the `"Lost"` tag, the close-error tag check, the never-opened case, the service key.
+    - Six of the eight are equivalent or unreachable: the pong check, a write with no open socket, the `"Lost"` tag, the close-error tag check, the never-opened case, the service key.
     - Not pinned: the initial `Connecting` state, and the reconnect-delay reset at exactly 5 s.
   - **Rest of #94:** open.
 
