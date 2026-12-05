@@ -48,6 +48,7 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        id: claude
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           label_trigger: ready-for-agent
@@ -91,3 +92,15 @@ jobs:
             5. Never merge a PR. Never change a protected path (see
                tools/protected-paths.ts) unless the issue asks for it, and say
                so in the PR if you do. Never print or commit a secret.
+      # Which calls the permission rules refused, so a run's
+      # `permission_denials_count` can be diagnosed. Only the tool and its
+      # command or path, cut short; never the transcript.
+      - name: List refused tool calls
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          jq -r '[.[] | select(.type == "result") | .permission_denials[]?]
+            | if length == 0 then "No refused calls."
+              else .[] | "\(.tool_name): \((.tool_input.command // .tool_input.file_path // .tool_input.path // "") | tostring | .[0:200])"
+              end' "$EXECUTION_FILE" || echo "No execution file to read."
