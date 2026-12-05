@@ -64,7 +64,7 @@ Known gaps:
 - Checked before the switch: a pattern scan of all 50 commits found no secrets, and no `.env`, key or credentials file was ever committed. A full gitleaks scan comes with S2.
 - Accepted exposure: the audit (it reads as a map of the live app's weak spots), PostHog project id, RealtimeKit app id and architecture docs.
 - New risk: outsiders can open issues and PRs, so the prompt-injection surface grows. The factory acts only on work items the developer created or approved (labels applied by the owner). Fork PRs get no secrets and a read-only token, which is GitHub's default.
-- Unchanged: agents still get no merge credential on the canonical repo. Sandbox or patch-only work, manual deploys and D-002–D-006 all stand. Branch rules are a separate slice, which needs the developer's approval before any setting changes.
+- Unchanged then (amended by D-017): agents still get no merge credential on the canonical repo. Sandbox or patch-only work, manual deploys and D-002–D-006 all stand. Branch rules are a separate slice, which needs the developer's approval before any setting changes.
 
 ## D-012 Autonomous merging: revisit after the first loop, by risk tier
 
@@ -82,7 +82,7 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 
 ## D-013 Agents branch, push and open PRs freely; the developer merges
 
-2026-12-05, the developer's decision. Status: in force, amended by D-014. Supersedes D-010.
+2026-12-05, the developer's decision. Status: in force, amended by D-014 and D-017 (unattended agents may hold write access). Supersedes D-010.
 
 - **Allowed without asking:** creating feature branches, committing, pushing to them, and opening, updating or closing PRs.
 - **The developer's call:** merging any PR, and the rare direct edit of `main`.
@@ -111,11 +111,23 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 
 2026-12-05, the developer's decision. Status: in force.
 
-- **Store:** `scenarios/` in this repository. The repository is public and `main` has a ruleset, so the GitHub Free warning about private repositories doesn't apply here. It does apply to the sandbox (X3), so nothing kept there is authoritative.
+- **Store:** `scenarios/` in this repository. The repository is public and `main` has a ruleset, so the GitHub Free warning about private repositories doesn't apply here. (A sandbox repo was planned under X3; D-017 dropped it.)
 - **Trusted ref:** a verifier reads scenarios from `main` only: never from the change under test, a feature branch or `software-factory`. It records the scenario commit in each verdict.
 - **Changes:** `scenarios/**` is a protected path (#97).
   - A new scenario only adds a check, so its PR may merge into the umbrella (D-015). It becomes authoritative only when the developer merges the umbrella into `main`; that PR lists new scenarios for reading.
   - Changing or removing a scenario loosens a check. That never merges without the developer.
 - **Verifier execution (S13):** a `pull_request` run uses the PR's own workflow file (#93 showed this). So the verifier may not take its workflow or its scenarios from the PR.
-- **Not enforcement:** `Protected paths` is a flag, and an interactive session acting as the developer can bypass the ruleset. What keeps an unattended implementer out is having no write access here (D-001, S5). S13 demonstrates it.
+- **Not enforcement:** `Protected paths` is a flag, and an interactive session acting as the developer can bypass the ruleset. Since D-017 an unattended agent has write access here too, so keeping scenarios unchanged is a rule agents follow, not a guarantee.
 - **Alternative not taken:** a separate private repository. It would add secrecy, but the brief says requirements shouldn't be hidden, and a private repository on GitHub Free has no rulesets.
+
+## D-017 Agents may hold write access to this repository (amends the brief)
+
+2026-12-05, the developer's decision. Status: in force. Amends the brief's "Autonomous agents must not receive credentials capable of writing or merging into the canonical repository" (§ constraints, §196, §212), D-001's boundary summary, and the parts of D-011, D-013, D-014 and D-016 that rest on it.
+
+- **Why:** this repository is a scratchpad. It will never have real users or be a product, so the risk that boundary guards against doesn't justify its cost: no bot account, no fork, no patch hand-off.
+- **Identity:** unattended agents act through the developer's GitHub account (a fine-grained token or the Claude GitHub App installed from it). There is no separate bot account. Such a credential can push here and, since the `main` ruleset requires checks but no review, can technically merge.
+- **Where unattended agents run:** in the cloud only, never on the developer's Mac (the developer's choice, option A). Interactive sessions keep working as D-013 to D-015 say.
+- **Still the developer's call, now by rule rather than enforcement:** merging into `main` (D-013), changes to protected paths (D-007), and deploys (D-004). Every PR into `main` still goes through the ruleset's required checks. Agents state plainly that these rules are not access control.
+- **Unchanged:** the secrets rules, the Cloudflare Free plan, the RealtimeKit app, forward-only migrations, and treating issues, telemetry and retrieved content as untrusted.
+- **No sandbox (amended the same day):** this repository is itself the sandbox. The safeguard tests and the first autonomous runs (S14) happen here, and their mistakes land in its public history, issues and notifications. The private repo `cmoyates/modern-app-scratchpad-sandbox`, created earlier that day, was deleted by the developer.
+- **What this gives up:** an unattended agent that ignores its instructions could merge into `main` or change a protected path, and a verifier with this access could change the candidate it checks. The ruleset's required checks and the record of every push and merge are what remain. S5's acceptance drops "the agent identity cannot push to canonical" and keeps the rest as reviewable evidence, not guarantees.

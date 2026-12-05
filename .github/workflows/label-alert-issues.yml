@@ -1,0 +1,25 @@
+name: Label alert issues
+# PostHog's error alert opens an issue per new production error, titled
+# `[error] <type>` (docs/agents/observability.md). Its GitHub template can't
+# set labels, so this adds `needs-triage`. The title is read only in the `if`
+# expression, never in a shell: it holds production exception text.
+on:
+  issues:
+    types:
+      - opened
+permissions: {}
+jobs:
+  label:
+    name: Label
+    if: github.event.issue.user.type == 'Bot' && startsWith(github.event.issue.title, '[error] ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Add needs-triage
+        run: gh issue edit "$ISSUE_NUMBER" --repo "$REPOSITORY" --add-label needs-triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REPOSITORY: ${{ github.repository }}

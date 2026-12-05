@@ -18,12 +18,12 @@ Turn this repo into a cloud software factory: agents investigate, implement, ver
 | `PLAN.md` | Dependency-ordered slices, acceptance criteria, status, external blockers |
 | `DECISIONS.md` | Approved decisions and later decision records |
 | `PROGRESS.md` | Per-slice log: commits, commands, results, evidence, next task |
-| `capabilities.current.json` | Living maturity inventory (audit scale 0–5), canonical vs sandbox |
+| `capabilities.current.json` | Living maturity inventory (audit scale 0–5) |
 | `probes/` | Re-runnable failure probes proving a safeguard fires |
 
 ## Boundaries (summary of D-001–D-006)
 
-- Private GitHub Free: no branch protection, required checks or CODEOWNERS enforcement. Nothing here claims otherwise. Autonomous agents never get canonical write or merge credentials; they work in a disposable sandbox repo or produce patches.
+- Private GitHub Free: no branch protection, required checks or CODEOWNERS enforcement. Nothing here claims otherwise. Since D-017, unattended agents may act through the developer's account with write access here (scratchpad, no users), and this repo is the sandbox; merging into `main`, protected changes and deploys stay the developer's by rule, not enforcement.
 - Deploys stay manual and human-run. No production credentials in agent or verifier sessions.
 - Cloudflare Free plan only. Hermetic verification first; an isolated non-production Cloudflare account only if needed and authorized.
 - Claude Code subscription mechanisms first (cloud sessions, routines, GitHub Action); no unofficial auth.

@@ -6,6 +6,72 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · S5 decisions: D-017, sandbox repo · recorded
+
+**Decisions (the developer's):**
+
+- **Option A:** unattended agents run in the cloud only, never on the developer's Mac (resolves X4).
+- **D-017:** no bot account. Agents may act through the developer's account with write access here, because this is a scratchpad with no users. This amends the brief's no-canonical-credentials boundary. Merging into `main`, protected changes and deploys stay the developer's by rule, not enforcement.
+
+**Done:** created `cmoyates/modern-app-scratchpad-sandbox`, private, holding only `main` at a9f6842 (no other branches, no remote added locally). Its `Check` workflow runs on that push, against private-repo Actions minutes.
+
+**Then dropped:** the developer decided this repo is itself the sandbox. D-017 now says so; the sandbox repo is unused.
+
+**Next:** the S5 design for the developer's approval: what is still proven in the sandbox, how the cloud agent gets its credential, and the S14 loop.
+
+## 2026-12-05 · #94 Session atoms · merged #108
+
+**Change: tests only.** `session-atoms.test.ts` mounts the atoms in a real `AtomRegistry` over a counting fake transport:
+
+- a target connects, the state atom reaches `Connected`, a command is sent (`true`), and unmounting closes the socket;
+- with no target, nothing connects, commands are refused (`false`) and the state atom has no success;
+- a target arriving later (the viewer joining) connects, and a new target closes the old socket and opens another.
+
+**Found:** with no target, the state atom ends in `Failure(NoSuchElementError)` (an empty stream), not an empty result. It recovers when a target arrives. No screen shows it: `ViewerSession` renders only once a seat exists, and the presenter's target is never null. Noted in the test, not changed.
+
+**Checked:** `fallow mutation` on the file went from no coverage (19 mutants) to 18 killed. The survivor is equivalent from the screen's side (above).
+
+**Left in #94:** `current-user.ts` (a React hook; the web tests have no DOM), browser error tracking's loading and init, and the three live adapters.
+
+## 2026-12-05 · #94 Session client survivors · merged #107
+
+**Change: tests only.** `session-client.test.ts` has 11 new tests, for behaviour rather than mutants:
+
+- an image's URL is kept while the question stays on it, even past its expiry;
+- going back to an image whose URL is still good asks for nothing; at its expiry it asks;
+- a new connection asks again for an image that was never answered;
+- the presenter's view is kept;
+- a rejected command isn't resent after a reconnect;
+- unreadable frames, `Signal` and `BadMessage` change nothing;
+- any frame after a ping counts as the answer;
+- a connection that stayed up 5 s resets the reconnect delay;
+- the credential running out while reconnecting closes as `expired`;
+- the `ended` and `expired` close codes say so.
+
+**Checked:** `fallow mutation` on the file:
+
+- before: 96 killed, 34 survived, 16 never run;
+- after: 125 killed, 8 survived, 13 never run (the browser transport and socket URL, which the tests replace).
+
+The 8 survivors are listed in BP-006: six are equivalent or unreachable; the initial `Connecting` state and the exact 5 s boundary aren't pinned.
+
+**Left in #94:** `current-user.ts`, `session-atoms.ts`, browser error tracking's loading and init, and the three live adapters.
+
+## 2026-12-05 · Umbrella merged and deployed · done
+
+**Merged:** the developer had #105 (`software-factory` → `main`) merged as a9f6842 and deployed to `live_cristopheryates`. This was live's first Session Worker, `SessionRoom`, Stimuli bucket and seed, so remote assessment is now live too.
+
+**Checks:**
+
+- **Routes:** `/` and `/join` answer 200, and `/api/me` answers 401 signed out.
+- **Version:** live wide events carry `a9f68426797b`, and PostHog has the matching source-map release.
+- **Sign-in:** a Google sign-in by the developer produced no Auth spans, and none of its logs holds `code=` or `state=` (BP-007).
+
+**Not seen yet:**
+
+- a live `$exception` with the version;
+- the alert opening a GitHub issue. Both need a real error.
+
 ## 2026-12-05 · S18 Backpressure loop · review
 
 **Problem:** fixed defects left no record of why the gates missed them, or what now catches them.
