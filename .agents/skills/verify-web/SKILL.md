@@ -11,9 +11,13 @@ Scope: `apps/web` and the Workers it reaches through bindings. Not covered: `app
 
 ## Launch
 
+Prerequisite: Cloudflare credentials for Alchemy's state store, even for local `alchemy dev`. Either `bunx alchemy profile` once (interactive), or `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the environment (headless). Without them, launch fails early with the error in `dev.log`.
+
 ```bash
 .agents/skills/verify-web/scripts/launch.sh        # optional arg: timeout seconds (default 240)
 ```
+
+- The previous run's log is kept as `.verify/run/dev.previous.log` before a new `dev.log` starts.
 
 - Starts `bun run dev -- --no-input` in the background, records the pid in `.verify/run/dev.pid`, logs to `.verify/run/dev.log`.
 - Ready = `GET /` renders the `Modern App Scratchpad` heading (SSR ran its D1 loader) and anonymous `GET /api/me` is `401` (the Auth Worker answers through the Website). It prints `launch: ready at http://localhost:3000`. Cold start takes 30-90 s.
@@ -54,6 +58,7 @@ agent-browser --session verify-web find role button click --name "Add"
 ## Evidence
 
 - Location: `.verify/evidence/<run-id>/<feature>/` (gitignored). Use a run id like `20261205-1412`.
+- Start every run with `.agents/skills/verify-web/scripts/evidence.sh <run-id>` after launch is ready. It creates the directory, prints its absolute path, and writes `provenance.json`: commit, branch, the count of uncommitted files (Vite serves the working tree, so non-zero means the app ran code that isn't in the commit), the stage the app reports (from its wide events) and the time. Report the commit and that count with your results.
 - **Pass absolute paths** to `screenshot`. A relative path is ignored and the file lands in `~/.agent-browser/tmp`.
 - Per feature: the action and the resulting state. That means a screenshot (`screenshot /abs/path.png`) or an ARIA snapshot (`snapshot -c > file.aria.txt`) before and after, plus a second, independent view of every write. For notes, that view is a reload and the SSR home page (`curl -fsS http://localhost:3000/`). For sessions, it is the other participant's screen and the `session.*` wide events.
 - Proof goes through the real user path. Don't call RPCs or set state directly where a screen exists. The one exception is creating an attempt: there is no screen for it yet, so `bun run smoke -- --create-attempt` (in `apps/session`) uses the real `/api/assessor` endpoint the future screen will call.
@@ -62,9 +67,11 @@ agent-browser --session verify-web find role button click --name "Add"
 ## Cleanup
 
 ```bash
-.agents/skills/verify-web/scripts/cleanup.sh [session...]   # default session: verify-web
-# e.g. cleanup.sh verify-web verify-web-guest
+.agents/skills/verify-web/scripts/cleanup.sh [--run <run-id>] [session...]   # default session: verify-web
+# e.g. cleanup.sh --run 20261205-1412 verify-web verify-web-guest
 ```
+
+- `--run <run-id>` copies `dev.log` (the server-side wide events) into `.verify/evidence/<run-id>/dev.log` after the dev tree stops. Pass it for every run with evidence.
 
 - Closes the named agent-browser sessions, then stops the dev process tree recorded in the pid file (TERM, then KILL), deepest child first. It never kills by process name, so other `alchemy dev` processes (other stacks, the user's own) survive.
 - Afterwards `:3000` must be free. If it isn't, the script says so and exits 1.

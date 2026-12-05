@@ -28,6 +28,11 @@ if lsof -nP -iTCP:3000 -sTCP:LISTEN >/dev/null 2>&1; then
 fi
 
 mkdir -p "$run_dir" "$repo_root/.verify/evidence"
+# Keep the previous run's log instead of truncating it: cleanup.sh --run copies
+# a run's log into its evidence, and an earlier run may not have done so yet.
+if [[ -s "$log_file" ]]; then
+  cp "$log_file" "$run_dir/dev.previous.log"
+fi
 cd "$repo_root"
 # --no-input: plain logs, no TUI; nothing here may prompt.
 nohup bun run dev -- --no-input >"$log_file" 2>&1 &

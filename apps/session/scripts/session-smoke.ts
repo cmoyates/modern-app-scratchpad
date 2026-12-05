@@ -149,7 +149,7 @@ const signIn = Effect.gen(function* signIn() {
   // An unknown account on a fresh local database: create it (signs in too).
   const response =
     createAttemptOnly && firstTry.status === 401
-      ? yield* postAuth("sign-up/email", { email, name: "Smoke", password })
+      ? yield* postAuth("sign-up/email", { email, name: "Check", password })
       : firstTry;
 
   if (!isOk(response.status)) {
