@@ -74,7 +74,11 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
 
 - **Gap:** surviving mutants in `session-client.ts`. Also no coverage for current-user, session atoms, live services, the R2 adapter and telemetry live. Tracked in #94.
 - **Mechanism:** stronger assertions and new tests, per item in #94.
-- **Approval:** none (tests only). **Status:** open.
+- **Approval:** none (tests only). **Status:** partly done.
+  - **`session-client.ts` (#107):** 11 behaviour tests; survivors went from 34 to 8.
+    - Six of the eight are equivalent or unreachable: the pong check, a write with no open socket, the `"Lost"` tag, the close-error tag check, the never-opened case, the service key.
+    - Not pinned: the initial `Connecting` state, and the reconnect-delay reset at exactly 5 s.
+  - **Rest of #94:** open.
 
 ### BP-007 OAuth callback codes reached PostHog in request spans
 
