@@ -17,6 +17,7 @@ An assessor gives a subject an image-pointing assessment remotely. The subject a
 
 - The assessor has a subject and a published assessment definition with at least two questions.
 - No live session exists for the attempt.
+- The definition shows the guest their selection (viewer feedback `selection`; with `none`, steps 4–6 show the selection on the assessor's screen only).
 
 ## Steps
 
@@ -33,7 +34,7 @@ An assessor gives a subject an image-pointing assessment remotely. The subject a
 
 - The attempt is `completed`.
 - Its results hold, per question, the last tap's region and whether it was correct, and every tap in order with who made it.
-- Read back through the assessor's attempt history.
+- Read back through the assessor's attempt history. Until #38 adds results to it, only the status can be read back through a supported interface; the responses are `blocked`, never read from the database directly.
 
 ## Invariants
 

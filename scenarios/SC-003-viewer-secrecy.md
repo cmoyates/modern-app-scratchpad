@@ -15,7 +15,7 @@ The subject answers without being shown what's correct. Only the assessor contro
 
 ## Initial state and preconditions
 
-A live session with a joined guest. The definition has admin notes and correct answers.
+A live session with a joined guest. The definition has admin notes and correct answers, and shows the guest their selection (viewer feedback `selection`).
 
 ## Steps
 

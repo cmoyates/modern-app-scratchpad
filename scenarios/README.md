@@ -28,6 +28,10 @@ One file per scenario, `SC-NNN-<slug>.md`. Every file has the same sections, in 
 
 A step names a user-visible result ("the guest sees the session ended"), not a component, function or table. Exact UI names and commands live in the `verify-web` skill's feature recipes; a scenario may point to one for how to drive it.
 
+## Evidence from tests
+
+Some steps can't be run in a browser (hours of waiting, a failing store) and name a deterministic test as their evidence. That test must be one the verifier trusts: the copy on `main`, or one the verifier wrote. Never the change's own test, which the implementer controls.
+
 ## Verdicts
 
 Per scenario: `pass`, `fail`, `blocked` (a precondition can't be met), `inconclusive` (the evidence doesn't decide it) or `stale` (the change or the scenario moved after the run). A failed deterministic check is never overridden by judgement.
@@ -42,5 +46,5 @@ Per scenario: `pass`, `fail`, `blocked` (a precondition can't be met), `inconclu
 | SC-004 | [Every ending is final, and stores exactly what it should](SC-004-endings.md) |
 | SC-005 | [A dropped session can be resumed within the window, then times out](SC-005-resume-window.md) |
 | SC-006 | [Assessors see and change only their own records](SC-006-assessor-isolation.md) |
-| SC-007 | [Stimulus images reach only those allowed to see them](SC-007-stimulus-access.md) |
+| SC-007 | [Image links are issued only after an access check, last minutes, and open one image](SC-007-stimulus-access.md) |
 | SC-008 | [Secrets never leave where they belong](SC-008-secrets-stay-put.md) |

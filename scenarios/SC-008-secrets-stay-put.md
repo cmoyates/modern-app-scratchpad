@@ -20,7 +20,8 @@ A run of SC-001 and SC-002 with telemetry on, on a dev stage.
 
 1. Run SC-002 through step 4, and trigger a browser error on the join page before and after joining.
 2. Run SC-001 through step 8.
-3. Collect everything the run sent or recorded:
+3. The assessor signs in with Google, and searches their subjects.
+4. Collect everything the run sent or recorded:
    - every request the browsers made to third parties (analytics, error tracking), with bodies;
    - every wide event and log line of every Worker;
    - every page URL the browsers sent anywhere.
@@ -37,11 +38,12 @@ Nothing collected contains:
 - a session credential, or the WebSocket subprotocol header that carries one;
 - a signed image link or its signature;
 - an OAuth code, or an auth request's query string;
-- note titles or search text.
+- subject names or search text.
 
 Worker invocation logs stay off.
 
 ## Evidence
 
+- Proof that telemetry was actually flowing: at least one browser error event and one analytics configuration request (posthog-js `/flags`) seen leaving the browser, and Worker wide events for the session. Analytics drops headless-browser traffic and doesn't load without its project token; with nothing sent, the verdict is `inconclusive`, never `pass`.
 - The collected requests and events, searched for the run's actual secret values. The secrets are never printed: only whether each was found, and where.
 - The run's configuration (stage, commit).

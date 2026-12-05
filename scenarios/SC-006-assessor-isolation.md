@@ -21,7 +21,7 @@ A has a subject with an attempt and saved results. B has their own subject.
 ## Steps
 
 1. B lists and searches subjects. A's subject doesn't appear.
-2. B asks for A's subject, attempt or results by id. Each answers "not found", exactly as for an id that doesn't exist.
+2. B asks for A's subject or attempt by id (and A's results, once #38 exposes them). Each answers "not found", exactly as for an id that doesn't exist.
 3. B tries to rename or archive A's subject, create an attempt on it, or start, resume or connect to A's session. Each is refused as not found, and nothing changes.
 4. A request that names another owner in its payload acts on the signed-in assessor's records only.
 5. The signed-out visitor calls any assessor endpoint and is refused as unauthorized.

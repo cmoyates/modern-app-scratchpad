@@ -39,7 +39,8 @@ After each ending:
 | Timed out           | as save and exit; status `incomplete`                |
 
 - Each is stored exactly once, even if the ending is triggered twice or the store fails and recovers.
-- Nothing of the live session is kept after the ending has been stored.
+- The status is read back through the attempt. The responses can't be read back through a supported interface until #38; until then that part is `blocked`.
+- None of the live session's responses, events, credentials or invitations are kept after the ending has been stored. (Empty bookkeeping may remain: #59.)
 
 ## Invariants
 

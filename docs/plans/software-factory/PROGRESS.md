@@ -33,6 +33,15 @@ Each scenario has the same sections: intent, sources, actors and interfaces, ini
 
 They now state only what the docs require. Steps that need 10 minutes or 4 hours say so, and name a deterministic test with a controlled clock as their evidence.
 
+**Corrected after review, before merge** (a merged scenario can't be corrected without the developer):
+
+- **SC-007:** now matches the documented design. An image link works for whoever holds it until it expires; the requirement is an access check before issue, a short life and one image per link.
+- **SC-008:** a run where no telemetry is sent is `inconclusive`, not `pass` (posthog-js drops headless traffic). Steps now reach sign-in and search, so their invariants can fail.
+- **Evidence from tests:** test evidence must come from `main` or the verifier, never the change's own tests.
+- **Results:** no supported interface returns saved responses yet, so those read-backs are `blocked` until #38.
+- **Cleanup:** SC-004's "nothing kept" is narrowed to session data, with a pointer to #59's empty bookkeeping.
+- **Feedback mode:** `viewerFeedback: selection` is now a precondition where the guest must see their selection.
+
 **Not yet exercised:** no verifier has run these. S13 does, and demonstrates that an implementer can't change them to pass.
 
 ## 2026-12-05 · Fix: a viewer invitation could reach PostHog in page-URL properties and the `/flags` request · merged #96

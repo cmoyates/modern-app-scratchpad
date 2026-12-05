@@ -1,8 +1,8 @@
-# SC-007 Stimulus images reach only those allowed to see them
+# SC-007 Image links are issued only after an access check, last minutes, and open one image
 
 ## Intent
 
-Assessment images are shown to the session's participants, and to nobody who merely gets hold of a link.
+Assessment images are shown to the session's participants through links that are issued only after checking access, stop working within minutes, and open only the image they were issued for. Until it expires, a link works for whoever holds it (by design: `docs/agents/assessment-library.md`, Delivery).
 
 ## Sources
 
