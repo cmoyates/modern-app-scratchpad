@@ -41,5 +41,6 @@ Keep implementation detail out. Name only user paths, stable handles, required s
 - [Notes](./notes.md): add, complete, filter/sort and delete notes. Writes sync live and persist in D1.
 - [Account](./account.md): create an account, sign in and out with email and password. The nav shows who is signed in.
 - [Presenter session](./presenter-session.md): the assessor's live session for an attempt. Questions, taps, viewer link, endings.
+- [Attempt results](./attempt-results.md): one ended attempt's answers over the stimulus, how each was reached, and the ending.
 - [Guest join](./guest-join.md): an accountless viewer opens the invitation link, joins, and sees the session end.
 - [Home and scratch](./home-and-scratch.md): the server-rendered home page (recent notes, streamed stats) and the browser-local scratch draft.
