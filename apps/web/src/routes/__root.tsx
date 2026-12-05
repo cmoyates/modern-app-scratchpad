@@ -32,6 +32,7 @@ const AppNav = () => (
     <Link to="/">Home</Link>
     <Link to="/notes">Notes</Link>
     <Link to="/scratch">Scratch</Link>
+    <Link to="/subjects">Subjects</Link>
     <SessionLink />
   </nav>
 );

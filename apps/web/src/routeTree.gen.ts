@@ -14,6 +14,7 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as JoinRouteImport } from './routes/join'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ScratchRouteImport } from './routes/scratch'
+import { Route as SubjectsRouteImport } from './routes/subjects'
 import { Route as ApiAssessorRouteImport } from './routes/api.assessor'
 import { Route as ApiJoinRouteImport } from './routes/api.join'
 import { Route as ApiMeRouteImport } from './routes/api.me'
@@ -47,6 +48,11 @@ const NotesRoute = NotesRouteImport.update({
 const ScratchRoute = ScratchRouteImport.update({
   id: '/scratch',
   path: '/scratch',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SubjectsRoute = SubjectsRouteImport.update({
+  id: '/subjects',
+  path: '/subjects',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAssessorRoute = ApiAssessorRouteImport.update({
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/join': typeof JoinRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/subjects': typeof SubjectsRoute
   '/api/assessor': typeof ApiAssessorRoute
   '/api/join': typeof ApiJoinRoute
   '/api/me': typeof ApiMeRoute
@@ -118,6 +125,7 @@ export interface FileRoutesByTo {
   '/join': typeof JoinRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/subjects': typeof SubjectsRoute
   '/api/assessor': typeof ApiAssessorRoute
   '/api/join': typeof ApiJoinRoute
   '/api/me': typeof ApiMeRoute
@@ -135,6 +143,7 @@ export interface FileRoutesById {
   '/join': typeof JoinRoute
   '/notes': typeof NotesRoute
   '/scratch': typeof ScratchRoute
+  '/subjects': typeof SubjectsRoute
   '/api/assessor': typeof ApiAssessorRoute
   '/api/join': typeof ApiJoinRoute
   '/api/me': typeof ApiMeRoute
@@ -153,6 +162,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/notes'
     | '/scratch'
+    | '/subjects'
     | '/api/assessor'
     | '/api/join'
     | '/api/me'
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/notes'
     | '/scratch'
+    | '/subjects'
     | '/api/assessor'
     | '/api/join'
     | '/api/me'
@@ -185,6 +196,7 @@ export interface FileRouteTypes {
     | '/join'
     | '/notes'
     | '/scratch'
+    | '/subjects'
     | '/api/assessor'
     | '/api/join'
     | '/api/me'
@@ -202,6 +214,7 @@ export interface RootRouteChildren {
   JoinRoute: typeof JoinRoute
   NotesRoute: typeof NotesRoute
   ScratchRoute: typeof ScratchRoute
+  SubjectsRoute: typeof SubjectsRoute
   ApiAssessorRoute: typeof ApiAssessorRoute
   ApiJoinRoute: typeof ApiJoinRoute
   ApiMeRoute: typeof ApiMeRoute
@@ -248,6 +261,13 @@ declare module '@tanstack/react-router' {
       path: '/scratch'
       fullPath: '/scratch'
       preLoaderRoute: typeof ScratchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/subjects': {
+      id: '/subjects'
+      path: '/subjects'
+      fullPath: '/subjects'
+      preLoaderRoute: typeof SubjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/assessor': {
@@ -322,6 +342,7 @@ const rootRouteChildren: RootRouteChildren = {
   JoinRoute: JoinRoute,
   NotesRoute: NotesRoute,
   ScratchRoute: ScratchRoute,
+  SubjectsRoute: SubjectsRoute,
   ApiAssessorRoute: ApiAssessorRoute,
   ApiJoinRoute: ApiJoinRoute,
   ApiMeRoute: ApiMeRoute,

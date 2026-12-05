@@ -11,6 +11,7 @@ import { Schema } from "effect";
 import { useState } from "react";
 
 import { Button } from "../design-system/components/button";
+import { Checkbox } from "../design-system/components/checkbox";
 import { Input } from "../design-system/components/input";
 import {
   NativeSelect,
@@ -47,10 +48,9 @@ const NoteItem = ({
 }) => (
   <li>
     <label>
-      <input
+      <Checkbox
         checked={note.done}
-        type="checkbox"
-        onChange={() => {
+        onCheckedChange={() => {
           onWrite(
             notesCollection.update(note.id, (draft) => {
               draft.done = !draft.done;
