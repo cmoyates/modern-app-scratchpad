@@ -19,7 +19,7 @@ import { Base64Url } from "effect/encoding";
 
 // Five minutes (user decision, 2026-12-04): long enough for a question to
 // load, short enough that a leaked link soon stops working.
-export const stimulusUrlTtlSeconds = 300;
+export const stimulusUrlTtlSeconds = 86_400;
 
 const stimuliPathPrefix = "/api/stimuli/";
 

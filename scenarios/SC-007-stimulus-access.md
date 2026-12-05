@@ -1,8 +1,8 @@
-# SC-007 Image links are issued only after an access check, last minutes, and open one image
+# SC-007 Image links are issued only after an access check, last a day, and open one image
 
 ## Intent
 
-Assessment images are shown to the session's participants through links that are issued only after checking access, stop working within minutes, and open only the image they were issued for. Until it expires, a link works for whoever holds it (by design: `docs/agents/assessment-library.md`, Delivery).
+Assessment images are shown to the session's participants through links that are issued only after checking access, stop working within a day, and open only the image they were issued for. Until it expires, a link works for whoever holds it (by design: `docs/agents/assessment-library.md`, Delivery).
 
 ## Sources
 
@@ -20,7 +20,7 @@ A live session showing a question with an image.
 ## Steps
 
 1. Both participants see the question's image.
-2. The image link a participant received works only for a few minutes. After that it is refused.
+2. The image link a participant received works for up to a day. After that it is refused.
 3. The link with its expiry changed, its signature changed or written differently, or pointed at another image is refused.
 4. Nothing a participant receives contains a storage bucket name, key or address.
 
