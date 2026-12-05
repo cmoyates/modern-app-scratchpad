@@ -69,6 +69,7 @@ const reportFailureOf = (error: StoreBroke) =>
         schedule: keepPending,
         serviceName: "observability-test",
         token: Option.some(Redacted.make("phc_synthetic_test_token")),
+        version: "abc1234",
       })
     ),
     Effect.tap(settlePendingSends)
@@ -88,6 +89,7 @@ it.live(
         properties: {
           "deployment.environment.name": "test",
           "service.name": "observability-test",
+          "service.version": "abc1234",
           span_id: span.spanId,
           trace_id: span.traceId,
         },

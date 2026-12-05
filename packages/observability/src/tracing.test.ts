@@ -29,6 +29,7 @@ const telemetryTo = (token: Option.Option<Redacted.Redacted>) =>
     serviceName: "observability-test",
     token,
     url: new URL("/i", receiver.url).href,
+    version: "abc1234",
   });
 
 const tracedWork = Effect.logInfo("telemetry-test-log").pipe(
@@ -65,6 +66,9 @@ it.live(
       expect(bodyAt("/i/v1/traces")).toContain("TracingTest.work");
       expect(bodyAt("/i/v1/logs")).toContain("telemetry-test-log");
       expect(bodyAt("/i/v1/logs")).toContain("observability-test");
+      // The release, on both signals' resource.
+      expect(bodyAt("/i/v1/traces")).toContain("abc1234");
+      expect(bodyAt("/i/v1/logs")).toContain("abc1234");
     }).pipe(
       Effect.provide(telemetryTo(Option.some(Redacted.make(syntheticToken))))
     )

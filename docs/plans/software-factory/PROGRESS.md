@@ -2,11 +2,36 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) and `scenarios/` protection (#97) merged there; S12 in a PR. **Next:** S15 and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) merged there; S15a in a PR. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
 
 ---
 
-## 2026-12-05 · S12 Acceptance scenarios (G21) · review
+## 2026-12-05 · S15a Release identity on exceptions (G9) · review
+
+**Problem:** an `$exception` didn't say which deploy raised it. Without that, the factory can't tie an error to a release or check whether a fix stopped it.
+
+**Change:**
+
+- **Server:** every `$exception` now carries `service.version`, from the `SERVICE_VERSION` binding (`makeErrorReportingLayer`, new `version` option).
+- **Browser:** errors carry the same commit, exposed through `envPrefix`.
+- **Web OTLP:** spans and logs carry it as a resource attribute (Effect's `serviceVersion`).
+
+**Evidence:**
+
+- **Tests:** the reporter test asserts `service.version` on the event. The OTLP test asserts the version is in both signals; that test fails with the option removed.
+- **Bundle probe:** a `vite build` with `SERVICE_VERSION=s15probe5678` puts the value in the client bundle.
+- **Deploys:** PostHog's error-tracking releases show 12-character commits, read from the same `process.env.SERVICE_VERSION` by the source-map plugin. So the deploy build sees the stamp.
+- **Not seen:** no browser or server `$exception` with the version has been observed. That needs a deploy.
+
+**Left in S15:**
+
+- **Auth Worker:** exception reporting.
+- **Session Worker:** an error path to PostHog, with its wake CPU measured first (Free plan).
+- **Sync Worker:** skipped, being retired (#33).
+- **Alerts and webhook:** a PostHog alert plus webhook destination. This is external setup, so it needs the developer's OK.
+- **Deduplication:** rules for repeated errors.
+
+## 2026-12-05 · S12 Acceptance scenarios (G21) · merged #98
 
 **Decision (developer, D-016):** scenarios live in this repository's `scenarios/`, read from `main` only. `scenarios/**` is a protected path (#97, merged into the umbrella as additive).
 
