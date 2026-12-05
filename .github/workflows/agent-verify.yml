@@ -70,6 +70,17 @@ jobs:
 
           if [ "$EVENT" = workflow_dispatch ]; then
             pr="$INPUT_PR"
+            if ! [[ "$pr" =~ ^[0-9]+$ ]]; then
+              echo "Not a PR number: $pr"
+              exit 1
+            fi
+            # Same-repo PRs only: a fork's code must never run with secrets.
+            head_repo=$(gh api "repos/$REPO/pulls/$pr" -q .head.repo.full_name)
+            if [ "$head_repo" != "$REPO" ]; then
+              echo "PR #$pr comes from $head_repo, not $REPO; refusing."
+              echo "mode=none" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
             head_sha=$(gh api "repos/$REPO/pulls/$pr" -q .head.sha)
             # The latest CI run on that commit.
             run_id=$(gh api "repos/$REPO/actions/workflows/check.yml/runs?head_sha=$head_sha&event=pull_request&per_page=1" -q '.workflow_runs[0].id // empty')
@@ -167,9 +178,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # No lifecycle scripts: the candidate's `prepare`/`postinstall` would
+      # run here, outside the sandbox. Tests don't need them (lint patching,
+      # mobile setup).
       - name: Install the candidate's dependencies
         working-directory: pr-head
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
       - name: Install sandbox dependencies
         run: |
           sudo apt-get update -qq
@@ -285,8 +299,10 @@ jobs:
                 findings=""
               else
                 verdict=$(jq -r .verdict <<<"$VERDICT_JSON")
-                summary=$(jq -r .summary <<<"$VERDICT_JSON")
-                findings=$(jq -r '.findings[] | "| \(.verdict) | \(.item | gsub("\\|"; "/") | gsub("\n"; " ")) | \(.evidence | gsub("\\|"; "/") | gsub("\n"; " ")) |"' <<<"$VERDICT_JSON")
+                # The model's text is untrusted: no @mentions (a zero-width
+                # space after each @), no table breaks.
+                summary=$(jq -r '.summary | gsub("@"; "@\u200b")' <<<"$VERDICT_JSON")
+                findings=$(jq -r 'def clean: gsub("@"; "@\u200b") | gsub("\\|"; "/") | gsub("\n"; " "); .findings[] | "| \(.verdict) | \(.item | clean) | \(.evidence | clean) |"' <<<"$VERDICT_JSON")
               fi ;;
             *)
               echo "Unknown mode: $MODE"
@@ -302,7 +318,8 @@ jobs:
           fi
 
           # The status on the tested commit is stale by construction once the
-          # head moves.
+          # head moves. It is advisory: never a required check, and a model
+          # `pass` only ever follows CI's 7 required checks passing.
           case "$verdict" in
             pass | skipped) state=success ;;
             fail) state=failure ;;
