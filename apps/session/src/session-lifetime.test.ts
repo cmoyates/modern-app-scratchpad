@@ -487,6 +487,63 @@ describe("SessionLifetime", () => {
     expect(result.log.closedAll).toBe(1);
   });
 
+  test("a session started without timers gets them on its next socket, the cap counted from then", async () => {
+    const result = await runSession(({ attemptId, log, pending, runDue }) =>
+      Effect.gen(function* timersHealedOnConnect() {
+        const engine = yield* SessionEngine;
+        const lifetime = yield* SessionLifetime;
+
+        // Started before #40: pinned, no timers.
+        yield* engine.initialize({ attemptId, definition, sessionId });
+        const before = yield* pending;
+
+        yield* TestClock.adjust(Duration.hours(1));
+        log.open = 1;
+        yield* lifetime.connected;
+        const after = yield* pending;
+
+        // Not twice: a second socket leaves the cap where it is.
+        yield* TestClock.adjust(Duration.minutes(5));
+        log.open = 2;
+        yield* lifetime.connected;
+        const again = yield* pending;
+
+        yield* TestClock.adjust(Duration.toMillis(sessionCap));
+        yield* runDue;
+
+        return { after, again, before, row: yield* attemptRow(attemptId) };
+      })
+    );
+
+    // The wake (1 h in) plus the cap.
+    const capAt = Duration.toMillis(
+      Duration.sum(Duration.hours(1), sessionCap)
+    );
+
+    expect(result.before).toEqual([]);
+    expect(result.after).toEqual([{ at: capAt, job: "cap/cap" }]);
+    expect(result.again).toEqual(result.after);
+    expect(result.row.outcome).toBe("expired_incomplete");
+  });
+
+  test("a session started without timers gets them on a re-entry, then expires if nobody comes", async () => {
+    const row = await runSession(({ attemptId, runDue }) =>
+      Effect.gen(function* timersHealedOnReentry() {
+        const engine = yield* SessionEngine;
+
+        yield* engine.initialize({ attemptId, definition, sessionId });
+        // Re-entry: `start` again, the session already pinned.
+        yield* start(attemptId);
+        yield* TestClock.adjust(resumeWindow);
+        yield* runDue;
+
+        return yield* attemptRow(attemptId);
+      })
+    );
+
+    expect(row.outcome).toBe("expired_incomplete");
+  });
+
   test("D1 down: storage is kept, the presenter hears retrying, and it saves once D1 is back", async () => {
     const result = await runSession(
       ({ attemptId, d1, database, log, pending, runDue }) =>

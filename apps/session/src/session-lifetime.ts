@@ -37,9 +37,11 @@ type ExpiryReason = "resume_window" | "cap";
 export class SessionLifetime extends Context.Service<
   SessionLifetime,
   {
-    // After `start`: a new session gets its cap and a first resume window.
+    // After `start`: a new session gets its cap and a first resume window;
+    // a re-entry, only if it has none (started before #40).
     readonly started: (created: boolean) => Effect.Effect<void>;
-    // A participant's socket was accepted: the resume window is off.
+    // A participant's socket was accepted: the resume window is off (and a
+    // session without a cap gets its timers first).
     readonly connected: Effect.Effect<void>;
     // A socket closed: if it was the last one, the resume window starts.
     readonly disconnected: Effect.Effect<void>;
@@ -183,11 +185,7 @@ export class SessionLifetime extends Context.Service<
         .schedule(windowJob, { after: resumeWindow, payload: null })
         .pipe(Effect.orDie, inRuntime);
 
-      const started = Effect.fnUntraced(function* started(created: boolean) {
-        if (!created) {
-          return;
-        }
-
+      const startTimers = Effect.gen(function* startTimers() {
         const now = yield* Clock.currentTimeMillis;
 
         yield* onCap
@@ -197,6 +195,33 @@ export class SessionLifetime extends Context.Service<
           })
           .pipe(Effect.orDie, inRuntime);
         yield* startWindow;
+      });
+
+      // A running session without a cap was started before these timers
+      // existed (#40): it gets them on its next wake, the cap counted from
+      // then (its start time is in D1 only).
+      const ensureTimers = Effect.gen(function* ensureTimers() {
+        const ended = yield* isEnded;
+
+        if (Option.isNone(ended) || ended.value) {
+          return;
+        }
+
+        const cap = yield* onCap
+          .getStatus(capJob)
+          .pipe(Effect.orDie, inRuntime);
+
+        if (cap === undefined) {
+          yield* startTimers;
+        }
+      });
+
+      const started = (created: boolean) =>
+        created ? startTimers : ensureTimers;
+
+      const connected = Effect.gen(function* connected() {
+        yield* ensureTimers;
+        yield* onWindow.cancel(windowJob).pipe(Effect.orDie, inRuntime);
       });
 
       const disconnected = Effect.gen(function* disconnected() {
@@ -223,7 +248,7 @@ export class SessionLifetime extends Context.Service<
       });
 
       return SessionLifetime.of({
-        connected: onWindow.cancel(windowJob).pipe(Effect.orDie, inRuntime),
+        connected,
         disconnected,
         ended: afterEnding,
         presenterGreeted,
