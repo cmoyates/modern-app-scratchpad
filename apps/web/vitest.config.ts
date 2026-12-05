@@ -1,6 +1,7 @@
 // Tests only: `vite.config.ts` carries the app's build (Start, Redact,
-// Alchemy), none of which a test needs. Two projects: the browser-side code
-// (everything outside `src/server`) on Node, the server code (`src/server`) in workerd on a pool D1
+// Alchemy), none of which a test needs. Three projects: the browser-side code
+// (everything outside `src/server`) on Node, the part of it that needs a DOM
+// (`*.dom.test.*`) on happy-dom, the server code (`src/server`) in workerd on a pool D1
 // with the real migrations, fresh for each test (`test/reset-database.ts`).
 import path from "node:path";
 
@@ -22,9 +23,21 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          exclude: ["src/server/**"],
+          exclude: ["src/server/**", "src/**/*.dom.test.{ts,tsx}"],
           include: ["src/**/*.test.{ts,tsx}"],
           name: "browser-code",
+        },
+      },
+      // Browser code that needs a DOM (`window`, events, a rendered hook):
+      // `*.dom.test.{ts,tsx}` on happy-dom. Hooks run on React itself, not
+      // Redact (`vite.config.ts` isn't loaded here).
+      {
+        extends: true,
+        test: {
+          environment: "happy-dom",
+          exclude: ["src/server/**"],
+          include: ["src/**/*.dom.test.{ts,tsx}"],
+          name: "dom",
         },
       },
       {
