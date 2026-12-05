@@ -13,6 +13,7 @@ import { subjectFailureOf, subjectHeader } from "../../lib/subject-detail-view";
 import { SessionNotice } from "../assessment/session-notice";
 import { ArchiveControls } from "./archive-controls";
 import { EditSubjectForm } from "./edit-subject-form";
+import { NewAttempt } from "./new-attempt";
 import { SubjectAttempts } from "./subject-attempts";
 
 const FailureNotice = ({
@@ -104,6 +105,7 @@ const SubjectView = ({ subject }: { readonly subject: Subject }) => {
       <SubjectActions subject={subject} />
       <section className="flex flex-col gap-2">
         <h2 className="mb-0 text-base">Attempts</h2>
+        <NewAttempt isArchived={header.isArchived} subjectId={subject.id} />
         <SubjectAttempts subjectId={subject.id} />
       </section>
     </main>

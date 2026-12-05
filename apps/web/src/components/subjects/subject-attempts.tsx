@@ -9,6 +9,35 @@ import {
 } from "../../lib/subject-detail";
 import { attemptRows } from "../../lib/subject-detail-view";
 import type { AttemptRow } from "../../lib/subject-detail-view";
+import { CancelAttempt } from "./cancel-attempt";
+
+const RowLink = ({ row }: { readonly row: AttemptRow }) => {
+  if (row.link === null) {
+    return null;
+  }
+
+  if (row.link.to === "results") {
+    return (
+      <Link
+        className="text-sm"
+        params={{ attemptId: row.id }}
+        to="/attempts/$attemptId/results"
+      >
+        {row.link.label}
+      </Link>
+    );
+  }
+
+  return (
+    <Link
+      className="text-sm"
+      params={{ attemptId: row.id }}
+      to="/attempts/$attemptId/session"
+    >
+      {row.link.label}
+    </Link>
+  );
+};
 
 const AttemptItem = ({ row }: { readonly row: AttemptRow }) => (
   <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b py-2">
@@ -17,23 +46,8 @@ const AttemptItem = ({ row }: { readonly row: AttemptRow }) => (
     <time className="text-muted-foreground text-sm" dateTime={row.createdAt}>
       {new Date(row.createdAt).toLocaleString()}
     </time>
-    {row.link.to === "results" ? (
-      <Link
-        className="text-sm"
-        params={{ attemptId: row.id }}
-        to="/attempts/$attemptId/results"
-      >
-        {row.link.label}
-      </Link>
-    ) : (
-      <Link
-        className="text-sm"
-        params={{ attemptId: row.id }}
-        to="/attempts/$attemptId/session"
-      >
-        {row.link.label}
-      </Link>
-    )}
+    <RowLink row={row} />
+    {row.canCancel ? <CancelAttempt attemptId={row.id} /> : null}
   </li>
 );
 

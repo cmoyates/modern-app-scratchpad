@@ -15,8 +15,15 @@ export const subjectAtom = Atom.family((subjectId: string) =>
   )
 );
 
+// A write under `attemptsKey` reloads the attempts lists.
+export const attemptsKey = "attempts";
+
 export const subjectAttemptsAtom = Atom.family((subjectId: string) =>
-  AssessorClient.query("listAttempts", { subjectId })
+  AssessorClient.query(
+    "listAttempts",
+    { subjectId },
+    { reactivityKeys: [attemptsKey] }
+  )
 );
 
 // Attempts carry only a definition id; the titles come from here.
@@ -28,3 +35,5 @@ export const assessmentTitlesAtom = AssessorClient.query(
 export const updateSubjectAtom = AssessorClient.mutation("updateSubject");
 export const archiveSubjectAtom = AssessorClient.mutation("archiveSubject");
 export const restoreSubjectAtom = AssessorClient.mutation("restoreSubject");
+export const createAttemptAtom = AssessorClient.mutation("createAttempt");
+export const cancelAttemptAtom = AssessorClient.mutation("cancelAttempt");
