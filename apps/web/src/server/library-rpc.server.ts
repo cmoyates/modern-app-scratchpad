@@ -5,29 +5,19 @@
 import { LibraryRpc } from "@repo/contracts/library-rpc";
 import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import { AssessmentLibraryRepo } from "@repo/db";
-import type { AssessmentLibraryRepoError } from "@repo/db";
 import { AssessmentLibraryUnavailableError } from "@repo/domain/errors/assessment-library-unavailable-error";
 import { annotateWideEvent } from "@repo/observability/wide-event";
-import { Cause, Effect, ErrorReporter } from "effect";
+import { Effect } from "effect";
 
 import { withStimulusUrls } from "./assessment-stimuli.server";
+import { failAsUnavailable } from "./store-failure";
 
-// The cause goes on the call's wide event and to error tracking, and is never
-// sent: clients only learn to retry.
-const toUnavailable = (error: AssessmentLibraryRepoError) =>
-  Effect.gen(function* reportStoreFailure() {
-    const [cause] = Cause.prettyErrors(Cause.fail(error.cause));
-
-    yield* annotateWideEvent({
-      "error.cause.message": cause?.message,
-      "error.cause.type": cause?.name,
-    });
-    yield* ErrorReporter.report(Cause.fail(error));
-
-    return yield* new AssessmentLibraryUnavailableError({
+const toUnavailable = failAsUnavailable(
+  () =>
+    new AssessmentLibraryUnavailableError({
       message: "The assessment library is unavailable, try again",
-    });
-  });
+    })
+);
 
 export const LibraryRpcHandlers = LibraryRpc.toLayer(
   Effect.gen(function* makeLibraryRpcHandlers() {

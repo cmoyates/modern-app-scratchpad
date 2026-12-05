@@ -6,28 +6,19 @@
 import { CurrentUser } from "@repo/contracts/current-user";
 import { SubjectsRpc } from "@repo/contracts/subjects-rpc";
 import { SubjectsRepo } from "@repo/db";
-import type { SubjectsRepoError } from "@repo/db";
 import { SubjectsUnavailableError } from "@repo/domain/errors/subjects-unavailable-error";
 import type { Subject } from "@repo/domain/subjects";
 import { annotateWideEvent } from "@repo/observability/wide-event";
-import { Cause, Effect, ErrorReporter } from "effect";
+import { Effect } from "effect";
 
-// The cause goes on the call's wide event and to error tracking, and is never
-// sent: clients only learn to retry.
-const toUnavailable = (error: SubjectsRepoError) =>
-  Effect.gen(function* reportStoreFailure() {
-    const [cause] = Cause.prettyErrors(Cause.fail(error.cause));
+import { failAsUnavailable } from "./store-failure";
 
-    yield* annotateWideEvent({
-      "error.cause.message": cause?.message,
-      "error.cause.type": cause?.name,
-    });
-    yield* ErrorReporter.report(Cause.fail(error));
-
-    return yield* new SubjectsUnavailableError({
+const toUnavailable = failAsUnavailable(
+  () =>
+    new SubjectsUnavailableError({
       message: "Subjects are unavailable, try again",
-    });
-  });
+    })
+);
 
 const annotateSubject = (subject: Subject) =>
   annotateWideEvent({

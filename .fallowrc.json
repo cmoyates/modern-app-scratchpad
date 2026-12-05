@@ -63,7 +63,7 @@
     "coverage": {
       "requireAllFiles": true,
       "allowUnmatched": [
-        "*.{ts,mts}",
+        "alchemy.run.ts",
         "infra/**",
         "**/*.config.{ts,mts}",
         "**/*.d.ts",
