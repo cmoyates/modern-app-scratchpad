@@ -3,35 +3,23 @@
 // (D1, the Sync Worker) and tests supply SQLite and a recording notifier.
 import { NotesRpc, notesRpcPath } from "@repo/contracts/notes-rpc";
 import { NotesRepo } from "@repo/db";
-import type { NotesRepoError } from "@repo/db";
 import { NotesUnavailableError } from "@repo/domain/errors/notes-unavailable-error";
 import {
   annotateWideEvent,
   withWideEvent,
 } from "@repo/observability/wide-event";
 import type { WideEventFields } from "@repo/observability/wide-event";
-import { Cause, Effect, ErrorReporter, Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import { failAsUnavailable } from "./store-failure";
 import { SyncNotifier } from "./sync-notifier";
 
-// The cause goes on the call's wide event and to error tracking, and is never
-// sent: clients only learn to retry.
-const toUnavailable = (error: NotesRepoError) =>
-  Effect.gen(function* reportStoreFailure() {
-    const [cause] = Cause.prettyErrors(Cause.fail(error.cause));
-
-    yield* annotateWideEvent({
-      "error.cause.message": cause?.message,
-      "error.cause.type": cause?.name,
-    });
-    yield* ErrorReporter.report(Cause.fail(error));
-
-    return yield* new NotesUnavailableError({
-      message: "Notes are unavailable, try again",
-    });
-  });
+const toUnavailable = failAsUnavailable(
+  () =>
+    new NotesUnavailableError({ message: "Notes are unavailable, try again" })
+);
 
 // One wide event per call (`notes.rpc`), emitted inside the call's span so it
 // carries the trace id. A stale id (`NoteNotFoundError`) is an outcome, not an

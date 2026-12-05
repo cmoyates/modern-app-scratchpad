@@ -14,28 +14,19 @@ import type { Attempt } from "@repo/domain/attempts";
 import { AttemptNotLiveError } from "@repo/domain/errors/attempt-not-live-error";
 import { AttemptsUnavailableError } from "@repo/domain/errors/attempts-unavailable-error";
 import { annotateWideEvent } from "@repo/observability/wide-event";
-import { Cause, Effect, ErrorReporter, Option } from "effect";
+import { Effect, Option } from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import { withStimulusUrls } from "./assessment-stimuli.server";
 import { SessionControl } from "./session-control";
+import { failAsUnavailable } from "./store-failure";
 
-// A store failure: the cause goes on the wide event and to error
-// tracking, and is never sent. Clients only learn to retry.
-const toUnavailable = (error: Error & { readonly cause?: unknown }) =>
-  Effect.gen(function* reportStoreFailure() {
-    const [cause] = Cause.prettyErrors(Cause.fail(error.cause ?? error));
-
-    yield* annotateWideEvent({
-      "error.cause.message": cause?.message,
-      "error.cause.type": cause?.name,
-    });
-    yield* ErrorReporter.report(Cause.fail(error));
-
-    return yield* new AttemptsUnavailableError({
+const toUnavailable = failAsUnavailable(
+  () =>
+    new AttemptsUnavailableError({
       message: "Attempts are unavailable, try again",
-    });
-  });
+    })
+);
 
 const annotateAttempt = (attempt: Attempt) =>
   annotateWideEvent({
