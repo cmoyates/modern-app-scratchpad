@@ -31,6 +31,44 @@ jobs:
       # Whole project, not `fallow audit`: the backlog is clean, so any
       # finding fails, and no git history is needed for a base.
       - run: bunx fallow
+  # Test integrity (software factory S1), the change against its PR base.
+  # Must stay green: `weakened-tests` (skips, dropped assertions or tests,
+  # loosened Fallow config) is an error, and no added line may suppress it,
+  # disable a `vitest/*` rule or mark a test `.fails`. Full history so the
+  # base commit is present; a missing base fails the step.
+  integrity:
+    name: Integrity
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Fallow audit
+        run: bunx fallow audit --base "$BASE_SHA"
+      - name: Added suppressions
+        if: ${{ !cancelled() }}
+        run: bun tools/test-integrity-diff.ts "$BASE_SHA"
+  # A review flag, separate so it can't hide an Integrity failure: red when
+  # the PR edits a verification or governance file (D-007). Expected on a
+  # deliberate safeguard change; the human merging reads the list.
+  protected:
+    name: Protected paths
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - run: bun tools/protected-paths.ts "$BASE_SHA"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
   types:
     name: Types
     runs-on: ubuntu-latest

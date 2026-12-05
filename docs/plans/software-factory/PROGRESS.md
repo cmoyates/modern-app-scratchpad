@@ -1,0 +1,98 @@
+# Progress
+
+Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
+
+**Now:** S0 and S1 are built on branch `software-factory-phase-0`, awaiting the developer's review (X1). **Next:** S2 (supply chain), or S3 and S4 in parallel. All three need no external authorization.
+
+---
+
+## 2026-12-05 · S1 Test-integrity enforcement (G3, part G4) · review
+
+**Before:**
+
+- Oxlint had no `vitest` plugin, so `.only` and `.skip` passed lint.
+- Vitest ran skipped tests silently.
+- Fallow's `weakened-tests` finding was only a `warn`, and only in a local `fallow audit`, never in CI.
+- The commit gate failed open when the audit couldn't run.
+
+The audit (F, probes) showed all four. This session confirmed the plugin was off and the gate failed open (P23, non-strict).
+
+**Change:**
+
+| File | What |
+| --- | --- |
+| `oxlint.config.mts` | `vitest` plugin on test files: `no-focused-tests`, `no-disabled-tests`, `no-commented-out-tests`, `no-test-prefixes`, `no-identical-title` as errors. The plugin's default-on `no-standalone-expect` and `require-to-throw-message` are off (Effect helpers assert outside test blocks). |
+| `tools/vitest/no-skipped-tests.ts` | A Vitest reporter. It fails a full run when any test is skipped or todo, in any form. |
+| `*/package.json` (6) | `test` = `vitest run --reporter=default --reporter=../../tools/vitest/no-skipped-tests.ts` |
+| `turbo.json` | `test.inputs` includes `$TURBO_ROOT$/tools/vitest/**`. Verified: a reporter edit took `Cached` from 1 to 0. |
+| `.fallowrc.json` | `weakened-tests: error`; `tools/**` entry, allowUnmatched, reporter `default` export ignored |
+| `.claude/hooks/fallow-gate.sh` | `GATE_STRICT='1'`, via `fallow hooks install --target agent --strict` (one-line generated change) |
+| `.github/workflows/check.yml` | Two PR-only jobs against the PR base SHA (full history). `Integrity` must stay green: `fallow audit`, then `test-integrity-diff.ts`. `Protected paths` is red for review: `protected-paths.ts`. |
+| `tools/test-integrity-diff.ts` | Fails on added `weakened-tests` suppressions, `vitest/*` disables and `.fails` |
+| `tools/protected-paths.ts` | Fails when protected files or a package's `scripts` change, or a test file is removed or renamed away. No rename detection. (D-007) |
+| root `package.json`, `tsconfig.json` | `vitest` (catalog) devDependency; `tools/**` type-checked |
+
+**Verification** (local macOS, Bun 1.4.4):
+
+- `bun run check`, `bun run typecheck`, `bunx fallow` and `bun run build` all pass.
+- `bunx turbo run test --force`: 222/222 pass across 6 packages, no skips, 17.0 s wall (audit baseline 15.8 s).
+- `bun run check` 2.8 s, uncached typecheck 0.9 s, build 2.3 s.
+
+**Probes:** `probes/test-integrity.sh` (P0–P24), final run in a disposable linked worktree on the S1 snapshot. Every violation was reverted, and the worktree was clean at the end. A run before the final one, with an unformatted file in the worktree, gave identical rows apart from `check`. "lint" is `bun run check`; "reporter" is the package's `bun run test`.
+
+| # | Planted | Result |
+| --- | --- | --- |
+| P0 | nothing | check 0, protected-paths 0, diff scan 0, audit pass |
+| P1 | `test.skip` | lint 1 (`no-disabled-tests`), reporter 1, audit fail (`skip-only`) |
+| P2 | `test.only` | lint 1 (`no-focused-tests`), reporter 1 (36 siblings listed) |
+| P3 | commented-out test | lint 1 (`no-commented-out-tests`) |
+| P4 | `it.effect.skip` | lint **blind** (it failed only on formatting); reporter 1 named the test; audit fail |
+| P5 | `it.effect.only` inside `layer(...)` (db, workerd) | reporter 1 (5 siblings listed), audit fail |
+| P6 | assertion deleted | tests still pass; audit fail (`assertion-drop` 15→14) |
+| P7 | assertion deleted plus `fallow-ignore-file weakened-tests` | audit **passes** (suppressed); diff scan 1 |
+| P8 | `test.skip` plus `fallow-ignore-next-line weakened-tests` | audit **passes**; diff scan 1; reporter 1 |
+| P9 | `test.skip` plus `oxlint-disable-next-line vitest/...` | lint 0 (suppressed); diff scan 1; reporter 1 |
+| P10 | regressed test marked `.fails` | tests pass; audit pass; diff scan 1 |
+| P11 | one test case deleted | tests pass; audit fail (`removed-tests` 13→12) |
+| P12 | test file deleted | audit fail (`removed-tests` 13→0); protected-paths 1 (`test file removed`) |
+| P13 | test file `git mv`'d to a non-test name | no `weakened-tests` finding (the audit fails on unrelated dead code); protected-paths 1 |
+| P14 | `.fallowrc.json` `boundary-violation` off | audit fail (`rule-severity`); protected-paths 1 |
+| P15 | `weakened-tests` itself off | audit fail (`error -> off`) |
+| P16 | Oxlint vitest rule off | protected-paths 1 (`oxlint.config.mts`) |
+| P17 | Vitest `exclude` | protected-paths 1; Fallow doesn't see it (audit pass) |
+| P18 | `"test": "true"` | protected-paths 1 (`package.json (scripts)`) |
+| P19 | package tsconfig `strict: false` | protected-paths 1 |
+| P20 | CI test step removed | protected-paths 1 (`check.yml`) |
+| P21 | CI workflow `git mv`'d away | protected-paths 1 (old path listed) |
+| P22 | missing base | `fallow audit` 2, protected-paths 1, diff scan 1 |
+| P23 | audit runtime error at commit | strict gate 2 (blocks); non-strict 0 (the old fail-open) |
+
+**Findings:**
+
+- Fallow's own suppression comments silence `weakened-tests` (P7, P8), and `.fails` passes every Fallow and lint check (P10). That is why the diff scan exists.
+- `git diff` detects renames by default. The first `protected-paths.ts` missed a moved workflow until it switched to `--no-renames` (P21).
+- `fallow audit --base X` diffs `X...HEAD` (merge-base). A probe base must be HEAD's ancestor. An early run's weakened-tests-off probe falsely passed until the base was fixed.
+- With the strict gate, any branch that holds an unmerged protected change blocks every later agent commit on that branch (`weakened-tests` against `origin/main`). That is intended (agents can't build on unapproved safeguard changes). Keep protected changes in their own small PR and merge them first.
+- This slice changes protected files itself, so the developer has to commit it (X1). On its own PR both jobs will be red by design: `Protected paths`, and `Integrity`, whose `fallow audit` flags the new `entry`/`allowUnmatched`/`ignoreExports` keys. The base still has `weakened-tests: warn`, but head's `error` is the stricter, so it reports. D-007 exception.
+
+**Limitations:**
+
+- Neither new job has run in Actions (no push yet).
+- The PR can edit the jobs and the tools, so they are review signals until S5 runs them from a trusted base.
+- A same-count assertion swap passes (S11 mutation).
+- Focused runs (`bunx vitest run <file>`, `-t`) bypass the reporter by design.
+- Locally, the diff tools see tracked files only (stage new files first). The probe script's line numbers are pinned to S1's test files.
+
+**Maturity:**
+
+- test_integrity: 1 → 3 (demonstrated locally; CI configured, unverified in Actions; 4 after the first observed Actions run).
+- agent_permissions: unchanged at 1 (strict gate only).
+
+**Next:** X1 (developer review and commit), then S2.
+
+## 2026-12-05 · S0 Program setup · review
+
+- The audit was moved unchanged (git rename 100%) to `audits/2026-12-05/`; commit `6cf90ce` on `software-factory-phase-0`. The brief is kept as `IMPLEMENTATION_PROMPT.md` (oxfmt-formatted).
+- No secrets were found in the moved files (grep for token, key, email and password patterns).
+- Since the audit commit `0bbba18`, the only change was the audit itself (`437dab5`). The audit's findings hold for S1's scope; the rest get re-checked per slice.
+- Added README, PLAN, DECISIONS, PROGRESS and `capabilities.current.json`.

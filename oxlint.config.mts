@@ -26,6 +26,28 @@ export default defineConfig({
   // Re-declared so dependency analyzers see the plugin packages as used.
   jsPlugins: landmines.jsPlugins,
   options: { typeAware: true },
+  // Test integrity (software factory G3): a focused, skipped or commented-out
+  // test must fail lint, so an agent can't turn a red suite green by
+  // switching tests off. Only these rules, not Ultracite's whole vitest
+  // preset (mostly style). Fallow's `weakened-tests` (PR job) catches the
+  // forms these rules can't see, such as dropped assertions.
+  overrides: [
+    {
+      files: ["**/*.test.{ts,tsx}", "**/test/**/*.{ts,tsx}"],
+      plugins: ["vitest"],
+      rules: {
+        "vitest/no-commented-out-tests": "error",
+        "vitest/no-disabled-tests": "error",
+        "vitest/no-focused-tests": "error",
+        "vitest/no-identical-title": "error",
+        "vitest/no-test-prefixes": "error",
+        // Default-on with the plugin, but style here: Effect test helpers
+        // (`Effect.fn`) assert outside a test block by design.
+        "vitest/no-standalone-expect": "off",
+        "vitest/require-to-throw-message": "off",
+      },
+    },
+  ],
   plugins: ["effecttsgo"],
   rules: {
     // This repo keeps short "why" comments (invariants, trade-offs, gotchas).

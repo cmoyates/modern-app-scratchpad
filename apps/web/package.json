@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
-    "test": "vitest run",
+    "test": "vitest run --reporter=default --reporter=../../tools/vitest/no-skipped-tests.ts",
     "build": "vite build"
   },
   "dependencies": {

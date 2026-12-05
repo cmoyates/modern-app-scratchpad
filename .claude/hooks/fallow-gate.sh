@@ -74,7 +74,7 @@ GATE_TMP_FIX="check that TMPDIR names a directory that the gate can write."
 GIT_WRITE=0
 # 1 when `fallow agent install --strict` wrote this script. A team commits
 # the script, so strict mode applies to each user of the repository.
-GATE_STRICT=''
+GATE_STRICT='1'
 
 # Sets GATE_OUT to $1 with each match of the pattern $2 replaced by $3. Bash
 # 3.2 needs time that grows with the square of the length for one

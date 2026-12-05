@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "baseline": "audits/2026-12-05/software-factory-capabilities.json",
+  "baseline_commit": "0bbba18a25fc24f278e8556fa2526adba52aa408",
+  "as_of": "2026-12-05",
+  "as_of_ref": "software-factory-phase-0 (S1 uncommitted, awaiting developer review)",
+  "scale": {
+    "0": "absent",
+    "1": "experimental or partial",
+    "2": "installed and configured",
+    "3": "operational and demonstrated",
+    "4": "automatically enforced and reproducible within the stated boundary",
+    "5": "independently verified, observable and cloud-ready within the stated boundary"
+  },
+  "boundary_note": "Private GitHub Free: no branch protection, required checks or CODEOWNERS enforcement. 'canonical' = cmoyates/modern-app-scratchpad; 'sandbox' = none yet. A CI check is a review signal, never a merge gate.",
+  "capabilities": [
+    {
+      "name": "test_integrity",
+      "baseline_level": 1,
+      "level": 3,
+      "boundary": "canonical, local + CI configured",
+      "slice": "S1",
+      "gaps_closed": ["G3"],
+      "evidence": "PROGRESS.md S1 probes P0-P24 (probes/test-integrity.sh); 222/222 tests pass with reporter",
+      "remaining": [
+        "Integrity job unverified in Actions (no push yet)",
+        "job and checker editable by the PR under review until S5 trusted base",
+        "same-count assertion swap undetected (S11)"
+      ]
+    },
+    {
+      "name": "static_analysis",
+      "baseline_level": 4,
+      "level": 4,
+      "boundary": "canonical",
+      "slice": "S1",
+      "evidence": "vitest integrity rules added; bun run check 0 diagnostics",
+      "remaining": ["Effect-global rules silent where DOM types absent"]
+    },
+    {
+      "name": "agent_permissions",
+      "baseline_level": 1,
+      "level": 1,
+      "boundary": "local",
+      "slice": "S1",
+      "evidence": "commit/push gate now fails closed (P16); merge/deploy credentials still on host",
+      "remaining": ["X4", "S5"]
+    },
+    {
+      "name": "protected_verification_assets",
+      "baseline_level": 0,
+      "level": 2,
+      "boundary": "canonical, CI configured",
+      "slice": "S1",
+      "evidence": "tools/protected-paths.ts flags protected paths, moved files and removed test files (P12-P21)",
+      "remaining": [
+        "not access control; authoritative only from a trusted base (S5)"
+      ]
+    },
+    {
+      "name": "continuous_improvement",
+      "baseline_level": 1,
+      "level": 1,
+      "boundary": "canonical",
+      "slice": "S1",
+      "evidence": "weakened-tests now gated; no recurrence tracking yet",
+      "remaining": ["S18"]
+    }
+  ],
+  "unchanged_since_baseline": [
+    "architecture_modularity",
+    "effect_idiomaticity",
+    "architectural_enforcement",
+    "unit_testing",
+    "integration_testing",
+    "property_based_testing",
+    "mutation_testing",
+    "end_to_end_testing",
+    "independent_acceptance_verification",
+    "verification_harness",
+    "verification_maintenance",
+    "observability",
+    "security",
+    "agent_instructions",
+    "cloud_dev_environments",
+    "github_delivery_automation",
+    "durable_orchestration",
+    "factory_observability"
+  ],
+  "measured_performance_seconds": {
+    "test_full_uncached_parallel": 17.0,
+    "check": 2.8,
+    "typecheck_uncached": 0.9,
+    "build_uncached": 2.3,
+    "not_measured": ["probe_suite_s1", "Integrity job in Actions"]
+  }
+}

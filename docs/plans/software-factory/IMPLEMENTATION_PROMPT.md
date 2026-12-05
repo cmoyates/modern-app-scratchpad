@@ -67,17 +67,17 @@ Do not replace these capabilities merely because alternatives exist.
 
 Previous measured baseline:
 
-| Check | Time / result |
-| --- | --- |
-| Type checking | 0.9 s |
-| Oxlint | 2.3 s |
-| Formatting and lint | 3.9 s |
-| Fallow | 1.2 s |
-| Uncached build | 2.6 s |
-| Full uncached test suite | 15.8 s |
-| Tests | 222 passing across 25 files |
-| Warm application launch | 14.6 s |
-| Session smoke | 24 passing checks, approximately 0.9 s |
+| Check                    | Time / result                          |
+| ------------------------ | -------------------------------------- |
+| Type checking            | 0.9 s                                  |
+| Oxlint                   | 2.3 s                                  |
+| Formatting and lint      | 3.9 s                                  |
+| Fallow                   | 1.2 s                                  |
+| Uncached build           | 2.6 s                                  |
+| Full uncached test suite | 15.8 s                                 |
+| Tests                    | 222 passing across 25 files            |
+| Warm application launch  | 14.6 s                                 |
+| Session smoke            | 24 passing checks, approximately 0.9 s |
 
 These measurements were taken on macOS with a warm dependency cache. Establish comparable baselines before making performance claims. Preserve and improve this unusually fast feedback loop.
 
