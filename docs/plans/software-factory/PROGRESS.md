@@ -2,9 +2,36 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S2 merged (#66, #68); repo public; `main` ruleset requires 7 checks, Supply chain included; Dependabot alerts, security updates and private vulnerability reporting on (X2 done). S3 built in a PR, awaiting the developer's merge. **Next:** S3b (issue and PR templates, `.github/`, its own PR), then S4 (verify commands).
+**Now:** S0–S3 merged (#66–#75); templates in #77 (admin merge). S4 built in a PR. **Next:** S6 (harness isolation and evidence provenance), or S8/S9. S5 (sandbox governance) needs the developer's decisions X3/X4.
 
 ---
+
+## 2026-12-05 · S4 Unified verify commands (P.8) · review
+
+**Change:**
+
+- `tools/verify.ts` defines four tiers, exposed as `bun run verify:fast|commit|pr|deep`:
+  - `fast`: lint, then types and tests of the changed packages and their dependents (Turbo `--filter=...[HEAD]`, which counts uncommitted and untracked files; probed).
+  - `commit`: lint, all types, tests of the changed packages, `fallow audit`, and the added-suppressions scan against `HEAD`.
+  - `pr`: every step of CI's `Check` workflow against the merge-base with `origin/main`, with `Protected paths` informational.
+  - `deep`: `pr` with `--force` (no Turbo cache), plus gitleaks when it's installed.
+- Every step runs, and a summary lists pass, FAIL or note with times. Exit codes: 1 when a step fails, 2 on a usage error.
+- Removed the no-op root `lint` script and its Turbo task (audit H.4).
+- `docs/agents/debugging.md` now has the tier table, and `AGENTS.md` one line.
+- Fixed the stale "private GitHub Free" comment in `protected-paths.ts`.
+
+**Verification (local):**
+
+- All four tiers exit 0 on the branch. `pr` reports `Protected paths` as a note, since this PR changes `tools/`, `package.json` scripts and `turbo.json`.
+- Probe: an untracked file with a lint error made `fast` exit 1 (Lint FAIL), and the next step still ran. The file was moved to the Trash afterwards.
+- The deep tier found a real bug in the first version: `bun run typecheck --force` passed `--force` to `bun check`. Fixed by running Turbo's typecheck and the root typecheck as separate steps.
+- Times: `fast` 2–5 s; `pr` about 6 s when cached; `deep` about 15 s uncached (tests 7.5–14.8 s, build 2 s, lint 2 s).
+- `bun run check`, `bunx fallow`: pass.
+
+**Limitations:**
+
+- The tiers rerun CI's commands but are not a trusted gate; anything local can be skipped. Gitleaks runs locally only when it's installed, which it isn't on this machine.
+- `commit` doesn't check only the staged files (`fallow audit --staged` would); it checks the working tree.
 
 ## 2026-12-05 · S3 Agent docs and context trim (G13) · review
 
