@@ -87,53 +87,149 @@ const regionIds = (definition: AssessmentDefinition) =>
 
 // --- Generators --------------------------------------------------------------
 
-const CommandIdSchema = Schema.Literals([
-  "c0",
-  "c1",
-  "c2",
-  "c3",
-  "c4",
-  "c5",
-  "c6",
-  "c7",
-]);
+// A step is generated as table indices and resolved against the state it
+// lands on (`toCommand`), so it can aim at the question on screen. Uniform
+// picks over commands, actors and question ids almost never get past q1
+// (measured: 970 of 1,000 streams stayed on q1, none completed). The tables
+// weight the draw: mostly the presenter, mostly taps and navigation, mostly
+// the question on screen, with endings rare.
+const actors = [
+  "presenter",
+  "presenter",
+  "presenter",
+  "viewer",
+  "viewer",
+  "system",
+] as const satisfies readonly ActorRole[];
 
-// `q-gone` is never on screen: a stale or foreign question.
-const QuestionIdSchema = Schema.Literals(["q1", "q2", "q3", "q-gone"]);
+const kinds = [
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Tap",
+  "Next",
+  "Next",
+  "Next",
+  "Next",
+  "Next",
+  "Next",
+  "Next",
+  "Next",
+  "Next",
+  "Next",
+  "Previous",
+  "Previous",
+  "Previous",
+  "Previous",
+  "Previous",
+  "SaveAndExit",
+  "ExitWithoutSaving",
+  "Expire",
+] as const satisfies readonly AssessmentCommand["_tag"][];
+
+// Which question a Tap/Next/Previous names: the one on screen, another real
+// one (stale), or one that doesn't exist.
+const targets = [
+  "current",
+  "current",
+  "current",
+  "current",
+  "other",
+  "gone",
+] as const;
+
+const indexInto = (table: readonly unknown[]) =>
+  Schema.Int.check(Schema.isBetween({ maximum: table.length - 1, minimum: 0 }));
 
 // No -0: JSON writes it as 0, so a stored tap would replay as 0 and the
-// states would differ only in the sign of a zero that hits the same region.
+// states would differ only in the sign of a zero that hits the same region
+// (pinned by the example test below).
 const UnitSchema = Schema.Finite.check(
   Schema.isBetween({ maximum: 1, minimum: 0 }),
   Schema.makeFilter((unit) => !Object.is(unit, -0) || "no negative zero")
 );
 
-const onQuestion = { commandId: CommandIdSchema, questionId: QuestionIdSchema };
-
-const GeneratedCommandSchema = Schema.Union([
-  Schema.TaggedStruct("Tap", {
-    ...onQuestion,
-    point: Schema.Struct({ x: UnitSchema, y: UnitSchema }),
-  }),
-  Schema.TaggedStruct("Next", onQuestion),
-  Schema.TaggedStruct("Previous", onQuestion),
-  Schema.TaggedStruct("SaveAndExit", { commandId: CommandIdSchema }),
-  Schema.TaggedStruct("ExitWithoutSaving", { commandId: CommandIdSchema }),
-  Schema.TaggedStruct("Expire", { commandId: CommandIdSchema }),
-]);
-
 const StepSchema = Schema.Struct({
-  actor: Schema.Literals(["presenter", "viewer", "system"]),
-  command: GeneratedCommandSchema,
+  actor: indexInto(actors),
+  // `c0`..`c23`: repeats happen, but not so often that nothing moves.
+  commandNumber: Schema.Int.check(
+    Schema.isBetween({ maximum: 23, minimum: 0 })
+  ),
   // Milliseconds since the previous command.
   elapsed: Schema.Int.check(Schema.isBetween({ maximum: 60_000, minimum: 0 })),
+  kind: indexInto(kinds),
+  point: Schema.Struct({ x: UnitSchema, y: UnitSchema }),
+  target: indexInto(targets),
 });
 
-const StepsSchema = Schema.Array(StepSchema).check(Schema.isMaxLength(40));
+type Step = typeof StepSchema.Type;
+
+// Generated arrays sit at their minimum length, so the minimum is what sets
+// depth. At 25 steps, of 1,000 streams: 30% reach q3, 10% complete, 68
+// answers have no correct region, 268 `Previous` are accepted.
+const StepsSchema = Schema.Array(StepSchema).check(
+  Schema.isBetweenLength(25, 60)
+);
 
 const session = {
   feedback: ViewerFeedbackSchema,
   steps: StepsSchema,
+};
+
+const pick = <A>(table: readonly A[], index: number) => {
+  const value = table[index];
+
+  if (value === undefined) {
+    throw new Error(`index ${index} outside a table of ${table.length}`);
+  }
+
+  return value;
+};
+
+const toCommand = (state: AssessmentState, step: Step) => {
+  const { questions } = state.definition;
+  const onScreen = state.currentQuestionIndex;
+  const target = pick(targets, step.target);
+  const commandId = `c${step.commandNumber}`;
+
+  const questionId =
+    target === "gone"
+      ? "q-gone"
+      : pick(
+          questions,
+          target === "current" ? onScreen : (onScreen + 1) % questions.length
+        ).id;
+
+  const kind = pick(kinds, step.kind);
+
+  if (kind === "Tap") {
+    const tap: AssessmentCommand = {
+      _tag: kind,
+      commandId,
+      point: step.point,
+      questionId,
+    };
+
+    return tap;
+  }
+
+  if (kind === "Next" || kind === "Previous") {
+    const move: AssessmentCommand = { _tag: kind, commandId, questionId };
+
+    return move;
+  }
+
+  const ending: AssessmentCommand = { _tag: kind, commandId };
+
+  return ending;
 };
 
 // --- The fold ----------------------------------------------------------------
@@ -145,17 +241,16 @@ interface Decided {
   readonly decision: ReturnType<typeof decide>;
 }
 
-const run = (
-  definition: AssessmentDefinition,
-  steps: typeof StepsSchema.Type
-) => {
+const run = (definition: AssessmentDefinition, steps: readonly Step[]) => {
   let state = initialState(definition);
   let now = 1_800_000_000_000;
   const events: AssessmentEvent[] = [];
   const decided: Decided[] = [];
 
-  for (const { actor, command, elapsed } of steps) {
-    now += elapsed;
+  for (const step of steps) {
+    now += step.elapsed;
+    const actor = pick(actors, step.actor);
+    const command = toCommand(state, step);
     const decision = decide(state, command, actor, now);
     decided.push({ actor, before: state, command, decision });
 
@@ -365,4 +460,41 @@ describe("session state machine, over random command streams", () => {
       }
     }
   );
+});
+
+// Why the generator leaves out -0: the one place a stored session can differ
+// from the live one. JSON writes -0 as 0; the tap lands in the same region.
+describe("a tap at -0", () => {
+  it("replays as 0, with the same region", () => {
+    const definition = definitionWith("selection");
+    const { state } = run(definition, []);
+
+    const decision = decide(
+      state,
+      {
+        _tag: "Tap",
+        commandId: "c-zero",
+        point: { x: -0, y: 0 },
+        questionId: "q1",
+      },
+      "viewer",
+      1
+    );
+
+    expect(Result.isSuccess(decision)).toBe(true);
+
+    const events = Result.getOrThrow(decision);
+    let live = state;
+
+    for (const event of events) {
+      live = evolve(live, event);
+    }
+
+    const replayed = replay(definition, decodeEvents(encodeEvents(events)));
+
+    expect(Object.is(live.taps[0]?.point.x, -0)).toBe(true);
+    expect(Object.is(replayed.taps[0]?.point.x, 0)).toBe(true);
+    expect(replayed.taps[0]?.regionId).toBe(live.taps[0]?.regionId);
+    expect(viewerView(replayed)).toEqual(viewerView(live));
+  });
 });
