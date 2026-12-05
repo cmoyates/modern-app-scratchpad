@@ -78,7 +78,18 @@ export const workerObservability = Effect.gen(
 // Worker's init Effect. Bound at deploy only when the token is set; at runtime
 // Alchemy reads what was bound, so an unset token exports nothing.
 // Traces and logs only: PostHog Metrics is alpha.
-export const postHogTelemetry = (serviceName: string) =>
+//
+// `spans: "none"` exports logs only. Alchemy wraps each request in Effect's
+// HTTP server span, which records the URL as it is (`url.full`, `url.query`,
+// `url.path`), client IP and user agent; nothing in this stack's reach can
+// redact it (`UrlParams.CurrentRedactedNames` provided at init never reaches
+// Alchemy's `toHandled`, tried 2026-12-05). A Worker whose URLs can carry a
+// secret keeps its spans in-process: its logs and exceptions still carry the
+// trace ids.
+export const postHogTelemetry = (
+  serviceName: string,
+  options?: { readonly spans: "export" | "none" }
+) =>
   Layer.unwrap(
     postHogProjectToken.pipe(
       Effect.map(
@@ -90,7 +101,10 @@ export const postHogTelemetry = (serviceName: string) =>
             return Alchemy.Telemetry.layerOtlp({
               logs: { headers, url: postHogLogsUrl },
               serviceName,
-              traces: { headers, url: `${postHogOtlpUrl}/v1/traces` },
+              traces:
+                options?.spans === "none"
+                  ? undefined
+                  : { headers, url: `${postHogOtlpUrl}/v1/traces` },
             });
           },
         })

@@ -127,8 +127,10 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
   }).pipe(
     Effect.provide(
       CloudflareD1(AuthDatabase).pipe(
-        // Spans and logs to PostHog, per event.
-        Layer.provideMerge(postHogTelemetry("auth"))
+        // Logs to PostHog, per event. No spans: the request span records the
+        // URL, and an OAuth callback's carries its `code` and `state` (seen in
+        // PostHog, 2026-12-05).
+        Layer.provideMerge(postHogTelemetry("auth", { spans: "none" }))
       )
     )
   )
