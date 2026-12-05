@@ -67,7 +67,8 @@ const tap = {
   questionId: "q1",
 } as const;
 
-const atomsFor = (sockets: Sockets, current: SessionTarget | null) => {
+// The target is a writable atom, as the viewer's seat is: none until joining.
+const atomsFor = (sockets: Sockets, initial: SessionTarget | null) => {
   const runtime = Atom.runtime(
     Layer.mergeAll(
       Layer.succeed(SessionTransport, transportFor(sockets)),
@@ -75,10 +76,15 @@ const atomsFor = (sockets: Sockets, current: SessionTarget | null) => {
     )
   );
 
-  const client = sessionClientAtom(runtime, () => Effect.succeed(current));
+  const targetAtom = Atom.make(initial);
+
+  const client = sessionClientAtom(runtime, (get) =>
+    Effect.succeed(get(targetAtom))
+  );
 
   return {
     client,
+    target: targetAtom,
     command: sessionCommandAtom(runtime, client),
     state: sessionStateAtom(runtime, client),
   };
@@ -94,6 +100,26 @@ const eventually = (condition: () => boolean) =>
     expect(condition()).toBe(true);
   });
 
+// A registry disposed with the test's scope, whatever the test's outcome.
+const makeRegistry = Effect.acquireRelease(
+  Effect.sync(() => AtomRegistry.make()),
+  (registry) =>
+    Effect.sync(() => {
+      registry.dispose();
+    })
+);
+
+const isConnected = (
+  registry: AtomRegistry.AtomRegistry,
+  atoms: ReturnType<typeof atomsFor>
+) => {
+  const state = registry.get(atoms.state);
+
+  return (
+    state._tag === "Success" && state.value.connection._tag === "Connected"
+  );
+};
+
 const sendTap = (
   registry: AtomRegistry.AtomRegistry,
   command: ReturnType<typeof atomsFor>["command"]
@@ -108,19 +134,14 @@ describe("session atoms", () => {
     Effect.gen(function* connectAndClose() {
       const sockets: Sockets = { closed: 0, opened: 0, writes: 0 };
       const atoms = atomsFor(sockets, target);
-      const registry = AtomRegistry.make();
+      const registry = yield* makeRegistry;
       const unmountState = registry.mount(atoms.state);
       const unmountCommand = registry.mount(atoms.command);
 
-      // The screen sees the client's state.
-      yield* eventually(() => {
-        const state = registry.get(atoms.state);
-
-        return (
-          state._tag === "Success" &&
-          state.value.connection._tag === "Connected"
-        );
-      });
+      // The screen sees the client's state, after its Hello.
+      yield* eventually(
+        () => isConnected(registry, atoms) && sockets.writes > 0
+      );
       expect(sockets.opened).toBe(1);
       const writesBefore = sockets.writes;
 
@@ -130,7 +151,6 @@ describe("session atoms", () => {
       unmountState();
       unmountCommand();
       yield* eventually(() => sockets.closed === 1);
-      registry.dispose();
     })
   );
 
@@ -138,7 +158,7 @@ describe("session atoms", () => {
     Effect.gen(function* noTarget() {
       const sockets: Sockets = { closed: 0, opened: 0, writes: 0 };
       const atoms = atomsFor(sockets, null);
-      const registry = AtomRegistry.make();
+      const registry = yield* makeRegistry;
       const unmountState = registry.mount(atoms.state);
       const unmountCommand = registry.mount(atoms.command);
 
@@ -151,7 +171,31 @@ describe("session atoms", () => {
 
       unmountState();
       unmountCommand();
-      registry.dispose();
+    })
+  );
+
+  it.live("connects once a target arrives and moves to a new one", () =>
+    Effect.gen(function* targetChanges() {
+      const sockets: Sockets = { closed: 0, opened: 0, writes: 0 };
+      const atoms = atomsFor(sockets, null);
+      const registry = yield* makeRegistry;
+      registry.mount(atoms.state);
+
+      expect(yield* AtomRegistry.getResult(registry, atoms.client)).toBeNull();
+
+      // Joining: the seat arrives and the state recovers.
+      registry.set(atoms.target, target);
+      yield* eventually(() => isConnected(registry, atoms));
+      expect(sockets.opened).toBe(1);
+
+      // A new seat: the old socket closes and a new one opens.
+      registry.set(atoms.target, { ...target, sessionId: "session-2" });
+      yield* eventually(
+        () =>
+          sockets.closed === 1 &&
+          sockets.opened === 2 &&
+          isConnected(registry, atoms)
+      );
     })
   );
 });

@@ -11,9 +11,10 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 **Change: tests only.** `session-atoms.test.ts` mounts the atoms in a real `AtomRegistry` over a counting fake transport:
 
 - a target connects, the state atom reaches `Connected`, a command is sent (`true`), and unmounting closes the socket;
-- with no target, nothing connects, commands are refused (`false`) and the state atom has no success.
+- with no target, nothing connects, commands are refused (`false`) and the state atom has no success;
+- a target arriving later (the viewer joining) connects, and a new target closes the old socket and opens another.
 
-**Found:** with no target, the state atom ends in `Failure(NoSuchElementError)` (an empty stream), not an empty result. The screens read anything but a success as "Connecting…", so nothing shows. Noted in the test, not changed.
+**Found:** with no target, the state atom ends in `Failure(NoSuchElementError)` (an empty stream), not an empty result. It recovers when a target arrives. No screen shows it: `ViewerSession` renders only once a seat exists, and the presenter's target is never null. Noted in the test, not changed.
 
 **Checked:** `fallow mutation` on the file went from no coverage (19 mutants) to 18 killed. The survivor is equivalent from the screen's side (above).
 

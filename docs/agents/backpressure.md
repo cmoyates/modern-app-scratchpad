@@ -78,7 +78,7 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
   - **`session-client.ts` (#107):** 11 behaviour tests; survivors went from 34 to 8.
     - Six of the eight are equivalent or unreachable: the pong check, a write with no open socket, the `"Lost"` tag, the close-error tag check, the never-opened case, the service key.
     - Not pinned: the initial `Connecting` state, and the reconnect-delay reset at exactly 5 s.
-  - **`session-atoms.ts` (#108):** 2 tests over a real `AtomRegistry`; 18 of 19 mutants killed. The survivor fails on a missing client instead of yielding nothing; the screen shows "Connecting…" either way.
+  - **`session-atoms.ts` (#108):** 3 tests over a real `AtomRegistry`; 18 of 19 mutants killed. The survivor fails on a missing client instead of yielding nothing; the screen shows "Connecting…" either way.
   - **Rest of #94:** open.
 
 ### BP-007 OAuth callback codes reached PostHog in request spans
