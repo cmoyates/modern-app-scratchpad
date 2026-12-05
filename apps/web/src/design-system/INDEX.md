@@ -11,6 +11,7 @@ Not here yet? Check the catalog at https://ui.shadcn.com/docs/components (Base U
 ## Forms
 
 - Field: lays out one control with its label, description and errors; presentational, so wire `id`/`htmlFor`, `aria-invalid`, `aria-describedby` yourself. Parts: `Field` (`data-invalid`, `orientation`), `FieldLabel` (required), `FieldDescription`, `FieldError` (children or `errors`), `FieldContent`, `FieldTitle`, `FieldSeparator`. A form stacks its fields in `FieldSet` (with a `FieldLegend` title) > `FieldGroup`. `src/design-system/components/field.tsx`
+- Checkbox: an on/off choice (Base UI `Checkbox`; `checked`/`onCheckedChange(checked)`, or `defaultChecked`). Pair it with text in a `<label>` (or `Label`); make that row `pointer-coarse:min-h-control` so it's tap-sized. `src/design-system/components/checkbox.tsx`
 - Input: a single line of text (Base UI `Input`, so `onValueChange(value)` as well as `onChange`). Not for long text. `src/design-system/components/input.tsx`
 - Label: a form label for one control; inside a `Field`, use `FieldLabel` instead. `src/design-system/components/label.tsx`
 - NativeSelect: a native `<select>` with the input look; parts `NativeSelectOption`, `NativeSelectOptGroup`. Prefer it for simple choices; it uses the platform picker on phones. `src/design-system/components/native-select.tsx`
