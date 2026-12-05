@@ -199,6 +199,36 @@ describe("session client", () => {
     })
   );
 
+  it.effect("is Connecting until the first connection opens", () =>
+    Effect.gen(function* connectingFirst() {
+      const session = makeSession();
+      const opening = Latch.makeUnsafe(false);
+      const base = transportFor(session);
+
+      const gated = SessionTransport.of({
+        ...base,
+        open: (opened) => Effect.andThen(opening.await, base.open(opened)),
+      });
+
+      const client = yield* makeSessionClient(target).pipe(
+        Effect.provideService(SessionTransport, gated),
+        Effect.provide(SecureRandom.layerWebCrypto)
+      );
+
+      yield* settle;
+
+      const before = yield* SubscriptionRef.get(client.state);
+      expect(before.connection).toEqual({ _tag: "Connecting" });
+      expect(session.connections).toHaveLength(0);
+
+      yield* opening.open;
+      yield* settle;
+
+      const after = yield* SubscriptionRef.get(client.state);
+      expect(after.connection._tag).toBe("Connected");
+    })
+  );
+
   it.effect("keeps where an ended session's save is; saved stays saved", () =>
     Effect.gen(function* finalization() {
       const session = makeSession();
