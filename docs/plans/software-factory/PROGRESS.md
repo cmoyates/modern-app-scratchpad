@@ -2,9 +2,34 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a and S8a merged (#66–#80). S8b (binding timeouts, typed join failure) in a PR. **Next:** S9 (high-value missing tests, `OwnerId` brand; needs decision X6). S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a and S8 merged (#66–#81). S9a (attempt transition table) in a PR. **Next:** the rest of S9 (credential gate tests, `OwnerId` brand). S6b deferred. S5 needs decisions X3/X4.
 
 ---
+
+## 2026-12-05 · S9a Attempt status transitions: domain vs D1, every pair (G10; audit P10; X6) · review
+
+**Decision (X6):** keep D1 as is, with no migration. The developer was indifferent and left it to the agent; this is a scratch project with no users, so a migration's cost wasn't the deciding factor.
+
+- The audit's P10 was a reading, not a run, and it overstated the divergence. `attempts_final_is_final` already refuses any update to a finished row, so only `created`→`created` and `live`→`live` differ: D1 lets them pass and the domain refuses them.
+- Neither write path makes a same-status write. `AttemptsRepo.transition` filters its sources through `canTransition`, and `finalize` updates only `WHERE status = 'live'`, always to an ending.
+- A stricter trigger would guard nothing. It fires only when the write names `status`, so a row change without `status` passes either way.
+- The rule now written down: the domain table decides; D1 refuses every status change the domain refuses; a write that leaves the status unchanged isn't a change.
+
+**Change:**
+
+- New test in `attempts-repo.test.ts`, beside the existing samples, over all 25 pairs (`AttemptStatusSchema.literals`). It inserts each row at its starting status and updates it around the repo, then derives the expected result:
+  - from a final status: refused, with either trigger's message;
+  - a legal move, or one of the two same-status pairs: accepted;
+  - anything else: refused, with `illegal attempt status transition`.
+
+  A new status fails the test until the trigger catches up.
+
+- Comments corrected in `attempts.ts` and `attempts-repo.ts`, and the rule added to `docs/agents/assessment-library.md`. The applied `0006_attempts.sql` header still says the tables are the same; it isn't edited, since migrations are forward-only.
+
+**Verification:**
+
+- db tests 10/10.
+- Probe: adding `created`→`completed` to the domain table fails the test, naming the pair. Restored afterwards.
 
 ## 2026-12-05 · S8b Timeouts on the four Effect-side binding clients, typed join failure (G8: P2) · review
 
