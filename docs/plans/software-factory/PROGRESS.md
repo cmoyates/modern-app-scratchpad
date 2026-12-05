@@ -2,9 +2,41 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a–c (#99–#101), Auth tests (#102) and the Auth span leak fix (#104) merged there; S18 ledger in a PR. **Protected slices for the umbrella → `main` PR:** #93 (`check.yml` trigger), #97 (`protected-paths.ts`), #98 (`scenarios/`), #102 (`apps/auth` test script). All additive. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
+**Now:** everything through S5, S12, S15a–c and S18 is on `main` (umbrellas #105, #115; agent workflow fixes #117–#121 went straight to `main`). The unattended agent runs when the owner labels an issue `ready-for-agent` (S5). **Next:** S13 (verifier), awaiting the developer's approval; see the handoff below. S6b deferred. S15's Session error path needs a `wrangler tail` CPU measurement on live.
 
 ---
+
+## 2026-12-05 · Handoff: S13 decision pending, adapter issues with the agent · open
+
+For a new session: read this entry, then PLAN's S5 and S13 sections, D-017, and PR #128.
+
+**Waiting on the developer (ask before building):**
+
+- **S13 verifier design, PR #128** (into `software-factory`, open, not merged). The developer asked for an advisor review before approving. The advisor was unavailable in the last session, so a Fable reviewer agent was started. If its result isn't in #128's comments, run the review again:
+  - Is `workflow_run` supported by `claude-code-action` v1.0.295?
+  - Should the run that executes candidate code be split from the one holding secrets?
+  - How does the verifier tell "CI passed" when `Protected paths` is red by design?
+  - Is it worth the cost while browser steps are blocked until S7?
+- **The author's recommendation:** option A, a verifier on every agent PR, with per-PR concurrency so a new push cancels the older run.
+  - The alternatives were B (a `verify` label) and C (no verifier).
+  - The pros and cons are in the last session's discussion. The short version: A keeps the loop trustworthy unattended and meets brief §22. Its costs are a second Claude run per PR and the same token exposure as the implementer.
+- **`scenarios/README.md`:** it says implementers have no write access here (D-001, S5), which D-017 made untrue. The fix is protected, so it's the developer's merge. They were asked and haven't answered.
+
+**In flight:**
+
+- **The agent's first real work:** #125 (R2 stimulus store adapter tests), #126 (telemetry settings tests) and #127 (composition-root bridge tests), labelled one at a time. Only one run goes at a time, and GitHub keeps one pending run, cancelling older pending ones.
+- **Review each PR as for #122:**
+  - read the diff and body;
+  - re-check one claimed mutation by hand in a separate worktree;
+  - wait for all 8 checks.
+- **Merging:** the developer's standing OK covers test PRs from the agent loop. Other merges into `main` need their OK.
+- **Afterwards:** comment on #94 with what's closed.
+
+**Standing permissions (2026-12-05):**
+
+- **Test loop:** create test issues, label them `ready-for-agent`, and merge the agent's test PRs and `agent-implement.yml` fixes into `main` until the loop works.
+- **Plan slices:** self-merge into `software-factory` (D-015).
+- **`main`:** everything else into `main` needs the developer.
 
 ## 2026-12-05 · S5 Unattended agent: built, run, probed · done
 
