@@ -10,7 +10,7 @@ import { SubjectIdSchema } from "./subjects";
 // its system of record; the live session (#28) runs it and writes the result
 // once, at the end (#40). Owned by the assessor who created it.
 
-export const AttemptIdSchema = Schema.String.check(Schema.isUUID());
+const AttemptIdSchema = Schema.String.check(Schema.isUUID());
 
 // `created`: not started. `live`: a session is running it (including the
 // resume window). The rest are the session endings (plan: "Live session
@@ -41,7 +41,7 @@ const allowedTransitions: Readonly<
 export const canTransition = (from: AttemptStatus, to: AttemptStatus) =>
   allowedTransitions[from].includes(to);
 
-export const AttemptEndingSchema = Schema.Literals([
+const AttemptEndingSchema = Schema.Literals([
   "completed",
   "incomplete",
   "discarded",

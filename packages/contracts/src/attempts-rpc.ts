@@ -28,7 +28,7 @@ import {
 
 // A live attempt's session: open it at `/api/session/<sessionId>` with a
 // credential (`session-socket.ts`).
-export const AttemptSessionSchema = Schema.Struct({
+const AttemptSessionSchema = Schema.Struct({
   ...StartSessionResponseSchema.fields,
   sessionId: Schema.String,
 });

@@ -50,12 +50,9 @@ export const RedeemInvitationResponseSchema = Schema.Struct({
   sessionId: Schema.String,
 });
 
-export type RedeemInvitationResponse =
-  typeof RedeemInvitationResponseSchema.Type;
-
 // Why a redeem was refused, for the join page's message. `invalid` covers a
 // forged, malformed or other session's link alike.
-export const RedeemRefusalSchema = Schema.Literals([
+const RedeemRefusalSchema = Schema.Literals([
   "invalid",
   "expired",
   "replaced",

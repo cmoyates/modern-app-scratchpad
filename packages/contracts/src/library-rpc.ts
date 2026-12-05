@@ -16,7 +16,7 @@ import { AssessorAuth } from "./assessor-auth";
 
 // A signed, short-lived path per stimulus (`/api/stimuli/<id>?exp=…&sig=…`).
 // Ask again for fresh ones after `expiresAt` (Unix seconds).
-export const StimulusUrlsSchema = Schema.Struct({
+const StimulusUrlsSchema = Schema.Struct({
   expiresAt: Schema.Int,
   urls: Schema.Record(StimulusAssetIdSchema, Schema.String),
 });

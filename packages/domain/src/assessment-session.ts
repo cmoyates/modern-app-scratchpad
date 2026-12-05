@@ -22,13 +22,13 @@ import type { AssessmentRejectionReason } from "./errors/assessment-command-reje
 
 const IdSchema = Schema.NonEmptyString;
 
-export const HotspotRegionSchema = Schema.Struct({
+const HotspotRegionSchema = Schema.Struct({
   id: IdSchema,
   rect: NormalizedRectSchema,
 });
 
 // One activity type for now; a new one adds a member to `QuestionSchema`.
-export const ImageHotspotQuestionSchema = Schema.TaggedStruct("ImageHotspot", {
+const ImageHotspotQuestionSchema = Schema.TaggedStruct("ImageHotspot", {
   // Presenter-only.
   adminNotes: Schema.optional(Schema.String),
   // Presenter-only. Absent = no single correct region.
@@ -61,11 +61,7 @@ export type AssessmentDefinition = typeof AssessmentDefinitionSchema.Type;
 // --- Actors, commands, events ------------------------------------------------
 
 // `system`: the session object itself (timeout alarm), never a participant.
-export const ActorRoleSchema = Schema.Literals([
-  "presenter",
-  "viewer",
-  "system",
-]);
+const ActorRoleSchema = Schema.Literals(["presenter", "viewer", "system"]);
 
 export type ActorRole = typeof ActorRoleSchema.Type;
 
@@ -104,7 +100,7 @@ const eventFields = { at: Schema.Finite, commandId: IdSchema };
 
 // Every tap is kept, with its raw point and who entered it; the latest tap on
 // a question is its answer. `regionId: null` is a valid "no target" answer.
-export const TapRecordedSchema = Schema.TaggedStruct("TapRecorded", {
+const TapRecordedSchema = Schema.TaggedStruct("TapRecorded", {
   ...eventFields,
   by: ParticipantRoleSchema,
   point: NormalizedPointSchema,
@@ -112,7 +108,7 @@ export const TapRecordedSchema = Schema.TaggedStruct("TapRecorded", {
   regionId: Schema.NullOr(IdSchema),
 });
 
-export type TapRecorded = typeof TapRecordedSchema.Type;
+type TapRecorded = typeof TapRecordedSchema.Type;
 
 export const AssessmentEventSchema = Schema.Union([
   TapRecordedSchema,
@@ -130,12 +126,12 @@ export type AssessmentEvent = typeof AssessmentEventSchema.Type;
 
 // --- State -------------------------------------------------------------------
 
-export const SessionStatusSchema = Schema.Literals([
+const SessionStatusSchema = Schema.Literals([
   "active",
   ...SessionOutcomeSchema.literals,
 ]);
 
-export type SessionStatus = typeof SessionStatusSchema.Type;
+type SessionStatus = typeof SessionStatusSchema.Type;
 
 export interface AssessmentState {
   readonly appliedCommandIds: ReadonlySet<string>;

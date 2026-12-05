@@ -16,7 +16,7 @@ export class AttemptTransitionRejectedError extends taggedErrorClass<
   // An expected outcome (a stale screen, a double click), not a fault.
   readonly [ErrorReporter.ignore] = true;
 
-  // Read by the Error machinery, not by our code.
+  // fallow-ignore-next-line unused-class-member -- read by the Error machinery, not by our code
   override get message() {
     return `Attempt ${this.id} can't go from ${this.status} to ${this.to}`;
   }

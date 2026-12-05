@@ -1,7 +1,7 @@
 import { colorScales, radius } from "./tokens";
 import { colorVariables, radiusVariables } from "./variables";
 
-export type ColorScheme = "dark" | "light";
+type ColorScheme = "dark" | "light";
 
 const mapValues = <Key extends string, Value, Result>(
   record: Readonly<Record<Key, Value>>,
@@ -23,5 +23,3 @@ export const themes = {
   dark: resolveTheme("dark"),
   light: resolveTheme("light"),
 };
-
-export type Theme = (typeof themes)["light"];

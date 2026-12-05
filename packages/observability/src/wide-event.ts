@@ -11,7 +11,7 @@
 // failures and defects. Nothing else.
 import { Cause, Clock, Context, Effect, Exit, Layer } from "effect";
 
-export type WideEventValue = string | number | boolean;
+type WideEventValue = string | number | boolean;
 
 export type WideEventFields = Readonly<
   Record<string, WideEventValue | undefined>
@@ -60,7 +60,7 @@ export const annotateWideEvent = (fields: WideEventFields) =>
     }
   });
 
-export interface WideEventOptions {
+interface WideEventOptions {
   /** Fields known when the work starts. */
   readonly fields?: WideEventFields;
   /**

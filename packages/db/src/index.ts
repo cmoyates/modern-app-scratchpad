@@ -8,7 +8,7 @@ export { AttemptResultsRepo } from "./attempt-results-repo";
 
 export { AttemptsRepo } from "./attempts-repo";
 
-export { AttemptsRepoError, toAttemptsRepoError } from "./attempts-repo-error";
+export { toAttemptsRepoError } from "./attempts-repo-error";
 
 export { NotesRepo } from "./notes-repo";
 

@@ -12,9 +12,9 @@ import { PostHog } from "posthog-node";
 import { traceContextOf } from "./trace-context";
 import { isPresentToken } from "./tracing";
 
-export const postHogHost = "https://us.i.posthog.com";
+const postHogHost = "https://us.i.posthog.com";
 
-export interface ErrorReportingOptions {
+interface ErrorReportingOptions {
   readonly serviceName: string;
   /** PostHog project token (`phc_...`); none disables reporting. */
   readonly token: Option.Option<Redacted.Redacted>;
