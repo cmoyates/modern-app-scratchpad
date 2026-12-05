@@ -2,11 +2,28 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9a–S9c merged (#66–#84). S9d (viewer commands, finalize contents, notes sleeps) in a PR. **Next:** S10. S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9 merged (#66–#85). S10a (session domain property tests) in a PR. **Next:** S10b (geometry, backoff, wire round trips, credentials, stimulus URLs). S6b deferred. S5 needs decisions X3/X4.
 
 ---
 
-## 2026-12-05 · S9d Remaining S9 test gaps: viewer commands, finalize contents, fixed sleeps (G10) · review
+## 2026-12-05 · S10a Property tests: the session state machine (G14; audit P.2 #2–#4) · review
+
+**Change:** `packages/domain/src/assessment-session.property.test.ts` (Node pool), with six `it.prop` properties over random command streams. Each stream is up to 40 steps: actor (presenter, viewer or system), command, and time elapsed. It runs against a fixed three-question definition: overlapping regions, gaps, no correct region on q3, admin notes on q1, both viewer-feedback options. Generators are Schemas only. Command and question ids come from small `Schema.Literals` sets, so repeats and stale questions are common. `effect/Arbitrary` is not imported, so `allowedUnstableApis` is unchanged (that edit would need its own protected PR). The domain package gains `@effect/vitest` as a devDependency (catalog).
+
+| Property | Planted bug it caught |
+| --- | --- |
+| Replaying the stored events, through JSON, rebuilds the same state; `revision` = number of events; applied ids = the events' ids | found the `-0` case below |
+| A command id that already applied gets no new events, during the run and when retried at the end by anyone | duplicate check removed |
+| At most one `SessionEnded`, and it is last; once ended, every new command is `session_ended` | ended check removed |
+| Each role causes only what it may: viewer → its own taps, system → expiry, presenter never expiry | `Next` allowed for viewer |
+| The viewer view's JSON never contains a region id, the correct region or admin notes, at any reachable state; it round-trips through `ViewerViewSchema`; with `none` feedback there is no selection | correct region in the viewer's `assetId` |
+| Results: none while active; discarded has no taps or answers; otherwise taps in order (ordinals 0..n-1) and one answer per answered question, which is its latest tap, scored (null with no correct region) | score inverted |
+
+**Finding:** in about 1 run in 20, the replay property failed on a single tap at `x: -0`. JSON writes `-0` as `0`, so a session object holding the live state has `-0` where a replay has `0`. This is benign, because the same region is hit and views serialise it as `0`. The generator now excludes `-0`, with a comment saying why. No source change.
+
+**Verification:** 40 consecutive runs of the file clean (6 properties × 100 inputs each, about 50 ms). Each planted bug above was tested alone, failed exactly its property, and was restored (source tree clean). `verify:pr` green.
+
+## 2026-12-05 · S9d Remaining S9 test gaps: viewer commands, finalize contents, fixed sleeps (G10) · merged #85
 
 **Viewer commands over the socket.** The round-trip test in `apps/session/test/session-room.test.ts` now has the redeemed viewer send `SaveAndExit` and `Next` (each `Rejected`, `not_permitted`) and a `Tap` (`Accepted`). The domain table (`permittedRoles`) was unit-tested, but nothing checked that the session object passes the seat's role as the actor. Probe `engine.handle("presenter", command)` in `session-room.ts`: `main`'s session suite passes 36/36; this branch's fails.
 
