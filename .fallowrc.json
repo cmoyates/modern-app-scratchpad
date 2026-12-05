@@ -53,6 +53,77 @@
   ],
   // Policy. Unlisted rules keep fallow's defaults (dead code, complexity and
   // cycles are already "error").
+  // The import rules AGENTS.md states (dependency flow, web layers, resources).
+  // First matching zone wins, so resources come before the packages that hold
+  // them. A zone with a rule imports only itself and what it allows; files in
+  // no zone (configs, tests outside src, alchemy.run.ts) are unrestricted.
+  "boundaries": {
+    "zones": [
+      // Deploy-time only. Runtime code imports them as types, except the
+      // Worker entries that are their own resource (`sync`, `auth`, `session`).
+      { "name": "resources", "patterns": ["**/*.resource.ts"] },
+      { "name": "domain", "patterns": ["packages/domain/**"] },
+      { "name": "contracts", "patterns": ["packages/contracts/**"] },
+      { "name": "db", "patterns": ["packages/db/**"] },
+      { "name": "observability", "patterns": ["packages/observability/**"] },
+      { "name": "design-tokens", "patterns": ["packages/design-tokens/**"] },
+      {
+        "name": "web-design-system",
+        "patterns": ["apps/web/src/design-system/**"]
+      },
+      { "name": "web-components", "patterns": ["apps/web/src/components/**"] },
+      { "name": "web-lib", "patterns": ["apps/web/src/lib/**"] },
+      { "name": "web-routes", "patterns": ["apps/web/src/routes/**"] },
+      { "name": "web-server", "patterns": ["apps/web/src/server/**"] },
+      { "name": "sync", "patterns": ["apps/sync/**"] },
+      { "name": "auth", "patterns": ["apps/auth/**"] },
+      { "name": "session", "patterns": ["apps/session/**"] },
+      { "name": "mobile", "patterns": ["apps/mobile/src/**"] }
+    ],
+    "rules": [
+      // Dependency flow: domain ← contracts, db; nothing in packages/ imports
+      // an app.
+      { "from": "domain", "allow": [] },
+      { "from": "contracts", "allow": ["domain"] },
+      { "from": "db", "allow": ["domain"] },
+      { "from": "observability", "allow": [] },
+      { "from": "design-tokens", "allow": [] },
+      // routes → components → design-system; browser code never reaches
+      // server code.
+      // `theme.css` maps the shared tokens onto shadcn's names.
+      { "from": "web-design-system", "allow": ["design-tokens"] },
+      {
+        "from": "web-components",
+        "allow": ["web-design-system", "web-lib", "domain", "contracts"]
+      },
+      { "from": "web-lib", "allow": ["domain", "contracts"] },
+      {
+        "from": "web-routes",
+        "allow": [
+          "web-components",
+          "web-design-system",
+          "web-lib",
+          "web-server",
+          "domain",
+          "contracts",
+          "observability"
+        ]
+      },
+      {
+        "from": "web-server",
+        "allow": ["domain", "contracts", "db", "observability"],
+        // `env.server.ts` types its bindings from the Website resource.
+        "allowTypeOnly": ["resources"]
+      },
+      { "from": "sync", "allow": ["domain", "observability", "resources"] },
+      { "from": "auth", "allow": ["observability", "resources"] },
+      {
+        "from": "session",
+        "allow": ["domain", "contracts", "db", "observability", "resources"]
+      },
+      { "from": "mobile", "allow": ["design-tokens"] }
+    ]
+  },
   "rules": {
     "unresolved-imports": "error",
     "unlisted-dependencies": "error",
@@ -69,6 +140,10 @@
     // Every suppression names its reason (`-- why`), and is removed once
     // fallow no longer needs it.
     "require-suppression-reason": "error",
-    "stale-suppressions": "error"
+    "stale-suppressions": "error",
+    "boundary-violation": "error",
+    // No rule packs: boundaries, oxlint and the Effect language service
+    // cover the policy.
+    "policy-violation": "off"
   }
 }
