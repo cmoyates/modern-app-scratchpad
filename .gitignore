@@ -14,3 +14,6 @@ dist
 
 .verify
 coverage/
+
+# The unattended agent's PR body (agent-implement.yml)
+/agent-pr-body.md
