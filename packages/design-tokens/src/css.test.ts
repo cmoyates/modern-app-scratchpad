@@ -1,12 +1,15 @@
-import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+
+import { expect, test } from "vitest";
 
 import { tokensCss } from "./css";
 import { themes } from "./theme";
 
 test("tokens.css matches the tokens", async () => {
-  const committed = await Bun.file(
-    new URL("../tokens.css", import.meta.url)
-  ).text();
+  const committed = await readFile(
+    new URL("../tokens.css", import.meta.url),
+    "utf-8"
+  );
 
   expect(committed).toBe(tokensCss());
 });

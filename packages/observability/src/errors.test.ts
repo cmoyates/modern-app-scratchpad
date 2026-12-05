@@ -1,66 +1,60 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
-
+import { expect, it } from "@effect/vitest";
 import { Data, Effect, ErrorReporter, Option, Redacted, Schema } from "effect";
+import { afterAll, beforeEach } from "vitest";
 
 import { makeErrorReportingLayer } from "./errors";
+import { startTestReceiver } from "./testing-receiver";
 
-// Raw events as the stand-in PostHog received them; asserted by shape.
-const capturedEvents: unknown[] = [];
+// A stand-in PostHog: records every request; its v1 capture reply (no entry
+// per event means accepted).
+const receiver = await startTestReceiver(JSON.stringify({ results: {} }));
+
 const pendingSends: Promise<unknown>[] = [];
+
+afterAll(async () => {
+  await receiver.stop();
+});
+
+beforeEach(() => {
+  receiver.received.length = 0;
+  pendingSends.length = 0;
+});
 
 const decodeJson = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Unknown)
 );
 
-const decodeBody = async (request: Request) => {
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  const isGzip = request.headers.get("content-encoding") === "gzip";
-
-  return decodeJson(
-    new TextDecoder().decode(isGzip ? Bun.gunzipSync(bytes) : bytes)
-  );
-};
+const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
 // A batch request carries its events in `batch`; a single event is the body.
 const decodeBatch = Schema.decodeUnknownSync(
   Schema.Struct({ batch: Schema.optional(Schema.Array(Schema.Unknown)) })
 );
 
-// A stand-in PostHog: records every event in each batch it receives.
-const receiver = Bun.serve({
-  fetch: async (request) => {
-    const body = await decodeBody(request);
+// Raw events as the stand-in PostHog received them; asserted by shape.
+const capturedEvents = () =>
+  receiver.received.flatMap((received) => {
+    const body = decodeJson(new TextDecoder().decode(received.body));
 
-    capturedEvents.push(...(decodeBatch(body).batch ?? [body]));
-
-    // PostHog's v1 capture reply; no entry per event means accepted.
-    return Response.json({ results: {} });
-  },
-  port: 0,
-});
-
-afterAll(async () => {
-  await receiver.stop(true);
-});
-
-beforeEach(() => {
-  capturedEvents.length = 0;
-  pendingSends.length = 0;
-});
+    return decodeBatch(body).batch ?? [body];
+  });
 
 const keepPending = (send: Promise<unknown>) => {
   pendingSends.push(send);
 };
 
-// Every send the reporter handed to `waitUntil`, as the Worker would await them.
-const settlePendingSends = async () => await Promise.all(pendingSends);
-
 class StoreBroke extends Data.TaggedError("StoreBroke")<{
   readonly reason: string;
 }> {}
 
-const reportFailureOf = async (error: StoreBroke) => {
-  const span = await Effect.gen(function* failInSpan() {
+const settlePendingSends = Effect.promise(
+  async () => await Promise.all(pendingSends)
+);
+
+// Fails in a span with error reporting on, then waits for every send the
+// reporter handed to `waitUntil`, as the Worker would.
+const reportFailureOf = (error: StoreBroke) =>
+  Effect.gen(function* failInSpan() {
     const current = yield* Effect.currentSpan;
 
     yield* Effect.fail(error).pipe(Effect.withErrorReporting, Effect.ignore);
@@ -77,36 +71,39 @@ const reportFailureOf = async (error: StoreBroke) => {
         token: Option.some(Redacted.make("phc_synthetic_test_token")),
       })
     ),
-    Effect.runPromise
+    Effect.tap(settlePendingSends)
   );
 
-  await settlePendingSends();
+// Live clock: the sends go over a real socket.
+it.live(
+  "a reported failure is sent as one $exception linked to its trace",
+  () =>
+    Effect.gen(function* test() {
+      const span = yield* reportFailureOf(new StoreBroke({ reason: "disk" }));
+      const events = capturedEvents();
 
-  return span;
-};
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        event: "$exception",
+        properties: {
+          "deployment.environment.name": "test",
+          "service.name": "observability-test",
+          span_id: span.spanId,
+          trace_id: span.traceId,
+        },
+      });
+      expect(encodeJson(events[0])).toContain("StoreBroke");
+    })
+);
 
-test("a reported failure is sent as one $exception linked to its trace", async () => {
-  const span = await reportFailureOf(new StoreBroke({ reason: "disk" }));
+it.live("an error marked ErrorReporter.ignore is not sent", () =>
+  Effect.gen(function* test() {
+    const expectedMiss = Object.assign(new StoreBroke({ reason: "expected" }), {
+      [ErrorReporter.ignore]: true,
+    });
 
-  expect(capturedEvents).toHaveLength(1);
-  expect(capturedEvents[0]).toMatchObject({
-    event: "$exception",
-    properties: {
-      "deployment.environment.name": "test",
-      "service.name": "observability-test",
-      span_id: span.spanId,
-      trace_id: span.traceId,
-    },
-  });
-  expect(JSON.stringify(capturedEvents[0])).toContain("StoreBroke");
-});
+    yield* reportFailureOf(expectedMiss);
 
-test("an error marked ErrorReporter.ignore is not sent", async () => {
-  const expectedMiss = Object.assign(new StoreBroke({ reason: "expected" }), {
-    [ErrorReporter.ignore]: true,
-  });
-
-  await reportFailureOf(expectedMiss);
-
-  expect(capturedEvents).toHaveLength(0);
-});
+    expect(capturedEvents()).toHaveLength(0);
+  })
+);
