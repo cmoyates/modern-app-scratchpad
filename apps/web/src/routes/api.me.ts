@@ -8,7 +8,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Effect } from "effect";
 
 import { AuthSessions } from "../server/auth-sessions";
-import { runWithLiveServices } from "../server/notes.server";
+import { runWithLiveServices } from "../server/live-services.server";
 
 const currentUserResponse = (request: Request) =>
   Effect.gen(function* respondWithCurrentUser() {

@@ -10,7 +10,7 @@ interface StimulusObject {
 }
 
 // The image bytes by asset id. Live: the Website's `STIMULI` R2 binding
-// (`notes.server.ts`).
+// (`stimulus-store.live.server.ts`).
 export class StimulusStore extends Context.Service<
   StimulusStore,
   {

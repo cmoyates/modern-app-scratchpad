@@ -44,8 +44,9 @@ apps/*               entry points, handlers, layers      → the above
 | SQL access | `packages/db/src/` (service + `static layer`) |
 | Internal errors carrying a `cause` | beside the service that raises them; map to a domain error before the wire |
 | RPC handlers (take services as a layer) | `apps/web/src/server/*-rpc.server.ts` |
-| Live layers (bindings) | `apps/web/src/server/notes.server.ts` |
-| Entry binding handlers to live layers | `apps/web/src/routes/api.*.ts` |
+| Live adapters (one per binding) | `apps/web/src/server/*.live.server.ts`, a factory taking the binding plus a `*Live` layer |
+| Composition root, entry bridges | `apps/web/src/server/live-services.server.ts`: `runWithLiveServices` (an Effect program) and `serveRpc` (an RPC endpoint) |
+| Entry routes (through a bridge, which flushes telemetry; WebSocket and Better Auth forwards excepted) | `apps/web/src/routes/api.*.ts` |
 
 ## Infrastructure (Alchemy v2, Cloudflare)
 

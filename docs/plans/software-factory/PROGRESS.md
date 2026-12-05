@@ -2,9 +2,48 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4 merged (#66–#78). S6a (evidence provenance) built in a PR. **Next:** S6b (parallel verification runs: per-run stage and port; needs the developer's OK, since `alchemy dev` on a new stage writes to the remote state store), then S8/S9. S5 needs decisions X3/X4.
+**Now:** S0–S4 and S6a merged (#66–#79). S8a (composition-root split) in a PR. **Next:** S8b (binding timeouts, `/api/join` typed failure), then S9. S6b deferred. S5 needs decisions X3/X4.
 
 ---
+
+## 2026-12-05 · S8a Composition-root split, typed error classification, RPC bridge (G8: P1, P4, P5) · review
+
+**Change (no runtime behaviour change intended):**
+
+- The old composition root, `notes.server.ts` (404 lines, imported by 6 files), is split into one adapter module per binding:
+  - `auth-sessions.live.server.ts`, `session-control.live.server.ts`, `sync-notifier.live.server.ts`, `stimulus-store.live.server.ts`;
+  - `telemetry.live.server.ts`, holding the tracer, error reporting and wide-event environment.
+- Each adapter is a factory taking its binding, plus a `*Live` layer that reads `env` inside `Layer.unwrap`. The three hand-written trace headers became one `bindingHeaders` helper (`service-binding.server.ts`).
+- `live-services.server.ts` is the composition root. It holds the merged layer (same expression as before), one memo map and runtime, and two bridges:
+  - `runWithLiveServices`: its requirement is now inferred from the layer, where it was a hand-kept union;
+  - `serveRpc`: owns the lazy handler cache and flush that `api.rpc.ts` and `api.assessor.ts` each duplicated.
+- `notes.server.ts` keeps only `runWithNotes`, which is retired with #33.
+- `expectedErrors` in `assessor-rpc.server.ts` is now an exhaustive `Record` over the contract's error tags (`Rpc.Error<RpcGroup.Rpcs<typeof AssessorRpc>>`, middleware errors included), each marked outcome or fault. `UnauthorizedError` moved from the auth middleware into that one list.
+- D-014: agents may self-merge PRs between feature branches; PRs into `main` stay the developer's.
+- S6b deferred (decision 2026-12-05). No overlapping verification runs exist yet; a cloud runner gets its own port and fresh data. Per-run stages depend on the sandbox identity (S5). It also brushes the auth-stage hard rule. Revisit with S5/S7, or at the first real need for overlapping runs.
+
+**Verification:**
+
+- New `service-bindings.test.ts` (10 tests, Workers pool, fake bindings) pins today's behaviour:
+  - Auth: no cookie skips the hop; get-session goes to the request's origin with its cookie; a null session is signed out; non-2xx, a bad body or no answer is `AuthSessionError`.
+  - Session control: start's request and decode; invite's 410 maps to `Option.none()`; non-2xx, a bad body or no answer is `SessionControlError`.
+  - Sync notify: the post is scheduled after the response, and failures are dropped.
+- Classification probes: deleting a tag, or adding a misspelt one, both fail `bun run typecheck`.
+- Web tests 70/70; `bun run check`, `typecheck`, `bunx fallow`: pass.
+- Live (`dev_cristopheryates`, evidence `s8a-20261205`):
+  - `bun run smoke` 24/24 passed.
+  - Notes add, then delete through the UI. SSR home showed the note while it existed. `/api/me` anonymous returned 401.
+  - Wide events kept their names: `notes.rpc` 9, `notes.server_fn` 4, `sync.notify` 2 (204, success), `assessor.rpc` 15, `auth.me` 4, `session.join` 4.
+  - All 84 log lines were INFO, including the smoke script's deliberate refusals.
+
+**Coupling, before → after:**
+
+- Largest file in the area: 404 lines → 108 (`live-services.server.ts`). Adapters are 32 to 103 lines.
+- Files a new binding adapter touches: the shared 404-line root → a new adapter file plus one line in the merge.
+- Hand-kept requirement union: 7 services → 0.
+- Duplicated RPC route bridge code: 2 copies → 0.
+
+**Not done (S8b):** timeouts on binding calls, and `/api/join`'s `Effect.promise`, which turns a rejection into a defect.
 
 ## 2026-12-05 · S6a verify-web evidence provenance (G7, part) · review
 

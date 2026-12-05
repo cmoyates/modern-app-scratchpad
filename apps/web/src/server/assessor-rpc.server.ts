@@ -13,6 +13,7 @@ import { Layer } from "effect";
 import type { SecureRandom } from "effect/crypto";
 import { HttpRouter } from "effect/http";
 import { RpcSerialization, RpcServer } from "effect/rpc";
+import type { Rpc, RpcGroup } from "effect/rpc";
 
 import { makeAssessorAuthLayer } from "./assessor-auth.server";
 import { AttemptsRpcHandlers } from "./attempts-rpc.server";
@@ -21,15 +22,28 @@ import { LibraryRpcHandlers } from "./library-rpc.server";
 import type { SessionControl } from "./session-control";
 import { SubjectsRpcHandlers } from "./subjects-rpc.server";
 
-// Error tags that are outcomes (a stale screen, a foreign id), not faults.
-const expectedErrors = [
-  "SubjectNotFoundError",
-  "AssessmentNotFoundError",
-  "AttemptNotFoundError",
-  "AttemptTransitionRejectedError",
-  "AttemptNotLiveError",
-  "SubjectArchivedError",
-];
+type AssessorRpcErrorTag = Rpc.Error<RpcGroup.Rpcs<typeof AssessorRpc>>["_tag"];
+
+// Every error an assessor call can return, middleware's included. An outcome
+// (a stale screen, a foreign id, signed out) is logged at Info; a fault at
+// Error. A new error in the contract fails typecheck here until classified.
+const errorKinds = {
+  AssessmentLibraryUnavailableError: "fault",
+  AssessmentNotFoundError: "outcome",
+  AttemptNotFoundError: "outcome",
+  AttemptNotLiveError: "outcome",
+  AttemptTransitionRejectedError: "outcome",
+  AttemptsUnavailableError: "fault",
+  AuthUnavailableError: "fault",
+  SubjectArchivedError: "outcome",
+  SubjectNotFoundError: "outcome",
+  SubjectsUnavailableError: "fault",
+  UnauthorizedError: "outcome",
+} satisfies Record<AssessorRpcErrorTag, "outcome" | "fault">;
+
+const expectedErrors = Object.entries(errorKinds)
+  .filter(([, kind]) => kind === "outcome")
+  .map(([tag]) => tag);
 
 export const makeAssessorRpcHandler = <E>(
   services: Layer.Layer<

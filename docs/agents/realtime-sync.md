@@ -5,7 +5,7 @@ Routed from the root `AGENTS.md` (see its "Before you touch" table). The hard ru
 Linear-style: TanStack DB on the client, D1 as source of truth, a Durable Object only to notify. Plan and rationale: `docs/plans/realtime-sync.md`.
 
 - **Change log**: triggers on `notes` (migration `0002_sync.sql`) append `{ seq, entity, entity_id }` to `changes`. Never write to `changes` by hand; a new synced table needs its own triggers.
-- **Transport**: the sync client calls `NotesRpc` (`@repo/contracts/notes-rpc`) at `POST /api/rpc`. `makeNotesRpcHandler(services)` (`apps/web/src/server/notes-rpc.server.ts`) takes `NotesRepo | SyncNotifier` as a layer; `routes/api.rpc.ts` binds the live ones (`NotesLive`). Route loaders (`listNotes`, `getNoteStats`) stay `createServerFn` so SSR runs them in-process.
+- **Transport**: the sync client calls `NotesRpc` (`@repo/contracts/notes-rpc`) at `POST /api/rpc`. `makeNotesRpcHandler(services)` (`apps/web/src/server/notes-rpc.server.ts`) takes `NotesRepo | SyncNotifier` as a layer; `routes/api.rpc.ts` binds the live ones through `serveRpc` (`live-services.server.ts`). Route loaders (`listNotes`, `getNoteStats`) stay `createServerFn` so SSR runs them in-process.
 - **Writes** (`NotesRpc.create/update/remove` → `NotesRepo`) return the `seq` covering them. After each write the handler calls `SyncNotifier.notify`, whose live layer POSTs `{ upTo }` to the Sync Worker in `waitUntil`, best effort.
 - **Errors**: `NotesRepoError` (has `cause`) is logged server-side and reaches clients as `NotesUnavailableError`; `NoteNotFoundError` passes through typed.
 - **Reads**: `snapshot` (`upTo` read before the notes) and `changesSince(after)` (one row per changed note, `note: null` = deleted).
