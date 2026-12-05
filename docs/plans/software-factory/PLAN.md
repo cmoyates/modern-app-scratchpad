@@ -25,7 +25,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S6 | Harness isolation and evidence provenance | G7 | S6a done (#79); S6b deferred (revisit with S5/S7 or first need for overlapping runs) | — |
 | S7 | Hermetic / cloud live verification | G6 | todo | maybe isolated CF account |
 | S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | done (#80, #81) | — |
-| S9 | High-value missing tests, `OwnerId` brand | G10, G11 | in progress (S9a: transition table) | — |
+| S9 | High-value missing tests, `OwnerId` brand | G10, G11 | in progress (S9a done #82; S9b credential gate in review) | — |
 | S10 | Native Effect property tests | G14 | todo | — |
 | S11 | Coverage and mutation (advisory) | G15, G16 | todo | — |
 | S12 | Protected acceptance scenarios | G21 | todo | scenario store location |

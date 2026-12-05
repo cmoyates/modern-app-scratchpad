@@ -21,7 +21,18 @@ import type {
 } from "@repo/contracts/session-socket";
 import { evictAllDurableObjects, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { Deferred, Effect, Predicate, Queue, Schema } from "effect";
+import {
+  Deferred,
+  Effect,
+  Option,
+  Predicate,
+  Queue,
+  Redacted,
+  Schema,
+} from "effect";
+import { TestClock } from "effect/testing";
+
+import { SessionCredentials } from "../src/session-credentials";
 
 const square = (x: number, y: number) => ({ height: 0.4, width: 0.4, x, y });
 
@@ -190,6 +201,136 @@ it.live("refuses a forged credential at the Worker gate", () =>
     yield* Effect.promise(async () => await response.text());
     expect(response.status).toBe(403);
   })
+);
+
+// Credentials signed with the tests' real key, so only the checks under test
+// stand between them and a seat.
+const withCredentials = <A>(
+  program: (credentials: SessionCredentials["Service"]) => Effect.Effect<A>
+) =>
+  Effect.service(SessionCredentials).pipe(
+    Effect.flatMap(program),
+    Effect.provide(
+      SessionCredentials.layer(Redacted.make(env.SESSION_CREDENTIAL_SECRET))
+    )
+  );
+
+// An upgrade through `target` (the Worker, or the session object directly):
+// its status, and the close code when a 101's socket is closed at once. An
+// accepted socket that stays open is closed here.
+const upgrade = (
+  target: Pick<Fetcher, "fetch">,
+  sessionId: string,
+  credential: string
+) =>
+  Effect.gen(function* tryUpgrade() {
+    const response = yield* Effect.promise(
+      async () =>
+        await target.fetch(`https://session/sessions/${sessionId}/connect`, {
+          headers: {
+            "sec-websocket-protocol": `${sessionSubprotocol}, ${credential}`,
+            upgrade: "websocket",
+          },
+        })
+    );
+
+    const socket = response.webSocket;
+
+    if (socket === null) {
+      yield* Effect.promise(async () => await response.text());
+
+      return { closeCode: undefined, status: response.status };
+    }
+
+    const closed = yield* Deferred.make<number>();
+    socket.addEventListener("close", (event) => {
+      Deferred.doneUnsafe(closed, Effect.succeed(event.code));
+    });
+    socket.accept();
+
+    const closeCode = yield* Deferred.await(closed).pipe(
+      Effect.timeoutOption("1 second")
+    );
+
+    if (Option.isNone(closeCode)) {
+      socket.close(1000, "probe");
+    }
+
+    return {
+      closeCode: Option.getOrUndefined(closeCode),
+      status: response.status,
+    };
+  });
+
+// Both layers check a credential's session and expiry: the Worker's gate,
+// and the session object again. Each is tested on its own, so dropping either
+// layer's check fails a test. (The object answers an expired credential with
+// a 101 closed at once, 4401, so the browser doesn't retry a refused upgrade.)
+it.live(
+  "the gate and the session object each refuse another session's credential and an expired one",
+  () =>
+    Effect.gen(function* test() {
+      const sessionId = "s-gate";
+      const otherSessionId = "s-gate-other";
+
+      yield* liveAttempt("attempt-gate", sessionId);
+      yield* liveAttempt("attempt-gate-other", otherSessionId);
+
+      const started = yield* control(
+        `/sessions/${sessionId}/start`,
+        encodeStartRequest({ ...startRequest, attemptId: "attempt-gate" }),
+        StartSessionResponseSchema
+      );
+
+      const other = yield* control(
+        `/sessions/${otherSessionId}/start`,
+        encodeStartRequest({
+          ...startRequest,
+          attemptId: "attempt-gate-other",
+        }),
+        StartSessionResponseSchema
+      );
+
+      // The presenter's own claims, re-signed with a clock at the epoch: a
+      // genuine credential for this session, long expired.
+      const expired = yield* withCredentials((credentials) =>
+        Effect.gen(function* reissueInThePast() {
+          const claims = yield* credentials.verify(started.presenterCredential);
+
+          if (Option.isNone(claims)) {
+            return yield* Effect.die(new Error("fresh credential rejected"));
+          }
+
+          const { exp: _exp, ...rest } = claims.value;
+
+          return yield* credentials
+            .issue(rest)
+            .pipe(Effect.provide(TestClock.layer()));
+        })
+      );
+
+      const room = env.SessionRoom.getByName(sessionId);
+
+      expect(
+        yield* upgrade(worker, sessionId, started.presenterCredential)
+      ).toEqual({ closeCode: undefined, status: 101 });
+
+      expect(
+        yield* upgrade(worker, sessionId, other.presenterCredential)
+      ).toEqual({ closeCode: undefined, status: 403 });
+      expect(
+        yield* upgrade(room, sessionId, other.presenterCredential)
+      ).toEqual({ closeCode: undefined, status: 403 });
+
+      expect(yield* upgrade(worker, sessionId, expired.credential)).toEqual({
+        closeCode: undefined,
+        status: 403,
+      });
+      expect(yield* upgrade(room, sessionId, expired.credential)).toEqual({
+        closeCode: sessionCloseCodes.credentialExpired,
+        status: 101,
+      });
+    })
 );
 
 it.live(
