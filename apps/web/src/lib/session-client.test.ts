@@ -365,6 +365,29 @@ describe("session client", () => {
     })
   );
 
+  it.effect("says why the session closed it for good", () =>
+    Effect.gen(function* terminalReasons() {
+      const reasons = [
+        [sessionCloseCodes.sessionEnded, "ended"],
+        [sessionCloseCodes.credentialExpired, "expired"],
+      ] as const;
+
+      for (const [code, reason] of reasons) {
+        const session = makeSession();
+        const client = yield* startClient(session);
+
+        yield* Queue.fail(lastConnection(session).frames, closeError(code));
+        yield* advance(60_000);
+
+        expect((yield* SubscriptionRef.get(client.state)).connection).toEqual({
+          _tag: "Closed",
+          reason,
+        });
+        expect(session.connections).toHaveLength(1);
+      }
+    })
+  );
+
   it.effect("treats a silent connection as lost and keeps a pinging one", () =>
     Effect.gen(function* silenceWatchdog() {
       const session = makeSession();
@@ -578,13 +601,16 @@ describe("session client", () => {
     })
   );
 
-  it.effect("ignores a frame it can't read and stays connected", () =>
+  it.effect("ignores frames it has no use for and stays connected", () =>
     Effect.gen(function* unreadableFrame() {
       const session = makeSession();
       const client = yield* startClient(session);
       const connection = lastConnection(session);
 
+      // Signaling isn't handled yet (#31); a `BadMessage` has nothing to retry.
       yield* Queue.offer(connection.frames, "{not a message");
+      yield* deliver(connection, { _tag: "Signal", payload: "offer" });
+      yield* deliver(connection, { _tag: "BadMessage" });
       yield* deliver(connection, {
         _tag: "ViewerView",
         view: viewerView(2),
