@@ -348,6 +348,7 @@ This repo's policy (`.fallowrc.json`; CI runs `bunx fallow` on the whole project
 - A file a tool loads by export name (router factory, Alchemy stack, Workers test entry) goes in `ignoreExports`, by name.
 - Suppressions carry a reason (`// fallow-ignore-next-line <rule> -- <why>`); a stale one fails. The same exception in many files goes in the config instead (e.g. `usedClassMembers: ["message"]`).
 - `complexity-crap` is `warn`: fallow gets no coverage, so CRAP is a static estimate.
+- Boundaries (`boundaries` in `.fallowrc.json`, `fallow architecture --boundaries`) enforce the dependency flow above, web's routes → components → design-system, browser code (`lib`, `components`) never importing `server`, and `*.resource.ts` imported by runtime code as types only (the `worker-entries` zone excepted: Alchemy Worker and Durable Object entries bind resources by value). Every source file must be in a zone (`coverage.requireAllFiles`), so a new package, app or web folder gets a zone and a rule; widen a rule only for an import the architecture means to allow.
 
 For non-skill agents, treat the task map below as the local onboarding source: run the listed fallow command before destructive edits, before commits, and before pull request handoff.
 

@@ -53,6 +53,122 @@
   ],
   // Policy. Unlisted rules keep fallow's defaults (dead code, complexity and
   // cycles are already "error").
+  // The import rules AGENTS.md states (dependency flow, web layers, resources).
+  // First matching zone wins, so resources come before the packages that hold
+  // them. A zone with a rule imports only itself and what it allows; files in
+  // no zone (configs, tests outside src, alchemy.run.ts) are unrestricted.
+  "boundaries": {
+    // Every source file is in a zone, so a new package or folder can't go
+    // ungated unnoticed. Configs, declarations and tests outside src are free.
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": [
+        "*.{ts,mts}",
+        "infra/**",
+        "**/*.config.{ts,mts}",
+        "**/*.d.ts",
+        "apps/*/test/**",
+        "apps/web/src/router.tsx",
+        "apps/web/src/styles.css"
+      ]
+    },
+    "zones": [
+      // Deploy-time only. Runtime code imports them as types, except the
+      // Worker and Durable Object entries, which bind resources by value.
+      { "name": "resources", "patterns": ["**/*.resource.ts"] },
+      {
+        "name": "worker-entries",
+        "patterns": [
+          "apps/sync/src/sync.ts",
+          "apps/auth/src/auth.ts",
+          "apps/session/src/session.ts",
+          "apps/session/src/session-room.ts"
+        ]
+      },
+      { "name": "domain", "patterns": ["packages/domain/**"] },
+      { "name": "contracts", "patterns": ["packages/contracts/**"] },
+      { "name": "db", "patterns": ["packages/db/**"] },
+      { "name": "observability", "patterns": ["packages/observability/**"] },
+      { "name": "design-tokens", "patterns": ["packages/design-tokens/**"] },
+      {
+        "name": "web-design-system",
+        "patterns": ["apps/web/src/design-system/**"]
+      },
+      { "name": "web-components", "patterns": ["apps/web/src/components/**"] },
+      { "name": "web-lib", "patterns": ["apps/web/src/lib/**"] },
+      { "name": "web-routes", "patterns": ["apps/web/src/routes/**"] },
+      { "name": "web-server", "patterns": ["apps/web/src/server/**"] },
+      { "name": "sync", "patterns": ["apps/sync/**"] },
+      { "name": "auth", "patterns": ["apps/auth/**"] },
+      { "name": "session", "patterns": ["apps/session/**"] },
+      { "name": "mobile", "patterns": ["apps/mobile/src/**"] }
+    ],
+    "rules": [
+      // Dependency flow: domain ← contracts, db; nothing in packages/ imports
+      // an app.
+      { "from": "domain", "allow": [] },
+      { "from": "contracts", "allow": ["domain"] },
+      { "from": "db", "allow": ["domain"] },
+      { "from": "observability", "allow": [] },
+      { "from": "design-tokens", "allow": [] },
+      // routes → components → design-system; browser code never reaches
+      // server code.
+      // `theme.css` maps the shared tokens onto shadcn's names.
+      { "from": "web-design-system", "allow": ["design-tokens"] },
+      {
+        "from": "web-components",
+        "allow": ["web-design-system", "web-lib", "domain", "contracts"]
+      },
+      { "from": "web-lib", "allow": ["domain", "contracts"] },
+      {
+        "from": "web-routes",
+        "allow": [
+          "web-components",
+          "web-design-system",
+          "web-lib",
+          "web-server",
+          "domain",
+          "contracts",
+          "observability"
+        ]
+      },
+      {
+        "from": "web-server",
+        "allow": ["domain", "contracts", "db", "observability"],
+        // `env.server.ts` types its bindings from the Website resource.
+        "allowTypeOnly": ["resources"]
+      },
+      // An Alchemy Worker or Durable Object entry is both resource and
+      // runtime: it binds resources by value and wires its own app's code.
+      {
+        "from": "worker-entries",
+        "allow": [
+          "resources",
+          "sync",
+          "auth",
+          "session",
+          "domain",
+          "contracts",
+          "db",
+          "observability"
+        ]
+      },
+      { "from": "sync", "allow": ["domain", "observability"] },
+      { "from": "auth", "allow": ["observability"] },
+      {
+        "from": "session",
+        // The pool's `test/*-entry.ts` re-export the Worker and its object.
+        "allow": [
+          "worker-entries",
+          "domain",
+          "contracts",
+          "db",
+          "observability"
+        ]
+      },
+      { "from": "mobile", "allow": ["design-tokens"] }
+    ]
+  },
   "rules": {
     "unresolved-imports": "error",
     "unlisted-dependencies": "error",
@@ -69,6 +185,10 @@
     // Every suppression names its reason (`-- why`), and is removed once
     // fallow no longer needs it.
     "require-suppression-reason": "error",
-    "stale-suppressions": "error"
+    "stale-suppressions": "error",
+    "boundary-violation": "error",
+    // No rule packs: boundaries, oxlint and the Effect language service
+    // cover the policy.
+    "policy-violation": "off"
   }
 }
