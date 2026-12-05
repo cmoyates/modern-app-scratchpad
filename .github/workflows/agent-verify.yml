@@ -226,7 +226,7 @@ jobs:
           display_report: "false"
           claude_args: |
             --add-dir pr-head
-            --allowedTools "Read,Glob,Grep,Write(pr-head/**),Edit(pr-head/**),Bash(cd:*),Bash(bun run test:*),Bash(bun run verify:fast:*),Bash(bunx vitest run:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout:*),Bash(git -C pr-head:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*)"
+            --allowedTools "Read,Glob,Grep,Write(pr-head/**),Edit(pr-head/**),Bash(bunx fallow:*),Bash(bun run test:*),Bash(bun run verify:fast:*),Bash(bunx vitest run:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git checkout:*),Bash(git -C pr-head:*),Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh issue view:*)"
             --disallowedTools "Bash(git push:*),Bash(git commit:*),Bash(gh pr merge:*),Bash(gh pr comment:*),Bash(gh pr review:*)"
             --json-schema '{"type":"object","additionalProperties":false,"required":["verdict","summary","findings"],"properties":{"verdict":{"type":"string","enum":["pass","fail","blocked","inconclusive"]},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["item","verdict","evidence"],"properties":{"item":{"type":"string"},"verdict":{"type":"string","enum":["pass","fail","blocked","inconclusive"]},"evidence":{"type":"string"}}}}}}'
           prompt: |
@@ -255,7 +255,7 @@ jobs:
                any.
             3. Read the implementation in `pr-head/`.
             4. Run trusted checks, from `pr-head/` (for example,
-               `cd pr-head/apps/web` then `bunx vitest run <file>`).
+               `bunx vitest run --root pr-head/apps/web <file>`).
                - **`main`'s tests are trusted; the candidate's aren't.** For a
                  test file that exists on `main` and that the candidate changed
                  (`git -C pr-head diff ${{ needs.gate.outputs.main_sha }} --stat`),
@@ -278,7 +278,13 @@ jobs:
                - otherwise `pass` (blocked findings are listed, but don't
                  block a pass).
 
-            Never print secrets, tokens, signed URLs or invitation fragments.
+            Run shell commands one at a time: no `;`, `&&`, pipes, redirects or
+            heredocs. Use `git -C pr-head ...` and absolute paths rather than
+            `cd`, and write files with the Write tool. Only the allowed
+            commands run; others are refused. Leave your scratch tests where
+            they are: the runner is discarded, and nothing is ever committed.
+
+                        Never print secrets, tokens, signed URLs or invitation fragments.
 
       # Which calls the permission rules refused, so a run's
       # `permission_denials_count` can be diagnosed. Only the tool and its
