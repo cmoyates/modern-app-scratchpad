@@ -3,7 +3,7 @@
   "baseline": "audits/2026-12-05/software-factory-capabilities.json",
   "baseline_commit": "0bbba18a25fc24f278e8556fa2526adba52aa408",
   "as_of": "2026-12-05",
-  "as_of_ref": "software-factory-phase-0 (S1 uncommitted, awaiting developer review)",
+  "as_of_ref": "main @ bd735e5 (S1 merged, #66)",
   "scale": {
     "0": "absent",
     "1": "experimental or partial",
@@ -17,13 +17,13 @@
     {
       "name": "test_integrity",
       "baseline_level": 1,
-      "level": 3,
-      "boundary": "canonical, local + CI configured",
+      "level": 4,
+      "boundary": "canonical, enforced in Actions (review signal: no required checks yet)",
       "slice": "S1",
       "gaps_closed": ["G3"],
-      "evidence": "PROGRESS.md S1 probes P0-P24 (probes/test-integrity.sh); 222/222 tests pass with reporter",
+      "evidence": "PROGRESS.md S1 probes P0-P24 (probes/test-integrity.sh); 222/222 tests pass with reporter; Actions runs 47525783352 (PR #66, red as predicted) and 47526422521 (main, green)",
       "remaining": [
-        "Integrity job unverified in Actions (no push yet)",
+        "Integrity not yet observed green on an ordinary PR",
         "job and checker editable by the PR under review until S5 trusted base",
         "same-count assertion swap undetected (S11)"
       ]
