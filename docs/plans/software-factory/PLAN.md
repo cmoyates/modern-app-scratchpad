@@ -29,7 +29,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S10 | Native Effect property tests | G14 | done (#86, #87, #88) | — |
 | S11 | Coverage and mutation (advisory) | G15, G16 | done (#95; Node-pool mutation and V8 coverage work; Workers-pool mutation untried) | — |
 | S12 | Protected acceptance scenarios | G21 | done (#97, #98; store: this repo's `main`, D-016) | — |
-| S13 | Independent verifier role | — | todo | S5, S12 |
+| S13 | Independent verifier role | — | built, awaiting merge and probes (#133) | S5, S12 |
 | S14 | First GitHub-driven implementer loop (in this repo, D-017) | — | todo | S5, S13 |
 | S15 | Trigger-ready observability | G9 | in progress (S15a #99 release; S15b #100 Auth; S15c alert → GitHub issues, set up in PostHog) | Session error path (measure CPU first) |
 | S16 | PostHog-driven investigation intake | — | todo | S15; webhook setup |
@@ -126,54 +126,57 @@ Under D-017 the agent works in this repo with write access. What's left is choos
 
 **Needs the developer:** approval of the identity, installing the Claude App on this repo, adding the token secret, and merging the workflow.
 
-## S13 Independent verifier: design, awaiting the developer
+## S13 Independent verifier: approved 2026-12-05, built in #133
 
-A second, separately run Claude checks each agent PR against what was asked and the trusted scenarios, then posts a verdict. It never fixes anything (brief §22).
+A second, separately run Claude checks each agent PR against its issue and the trusted scenarios, then publishes a verdict. It never fixes anything (brief §22).
 
-**Trigger: `workflow_run` after `Check` completes,** for PRs from `claude/` branches in this repo.
+**Design history:**
 
-- A `workflow_run` workflow always runs from `main`. The verifier's own workflow file and prompt are therefore the trusted copies, never the PR's (D-016's concern about `pull_request`).
-- It runs only after CI has a result, so the verifier knows whether the deterministic checks passed.
+- **Approval:** the developer approved option A (a verifier on every agent PR) with the fixes from the advisor and an independent reviewer (#128's comments), plus a skip for docs-only changes.
+- **Rejected:**
+  - B: a `verify` label. It drifts into never being verified.
+  - C: CI plus the author's review. It doesn't meet §22.
 
-**Identity: the job's own token, not the Claude App.**
+**`.github/workflows/agent-verify.yml`:**
 
-- `permissions: contents: read, pull-requests: write, actions: read`, passed as `github_token`. It can't push to any branch (enforced), so it can't change the candidate.
-- `pull-requests: write` only lets it post its verdict comment.
-- No `id-token`, so the action can't fetch the App's write token.
+- **Triggers:**
+  - `workflow_run` after `Check`, for same-repo `pull_request` runs on `claude/` branches, not cancelled. A fork can borrow the branch name, so the repo check is what counts.
+  - `workflow_dispatch` with a `pr` input, for probes and manual runs.
+  - Both run the file from `main`.
+- **Gate** (read-only, no checkout):
+  - resolves the PR from the head SHA;
+  - reads the ruleset's 7 required checks by job name; `Protected paths` is a flag, never a verdict.
+  - **Modes:**
+    - `ci-fail`: `fail`, no model run. Judgement never overrides a deterministic check.
+    - `docs-only`: `skipped`, no model run. It applies when every changed file is Markdown or under `docs/`, outside `scenarios/`, `.github/`, `.agents/`, `.claude/`, and any `AGENTS.md` or `CLAUDE.md`.
+    - `run`: otherwise.
+- **Verify** (read-only token; GitHub refuses its writes):
+  - `main` at the workspace root, so the action's config, hooks, `AGENTS.md` and setup are `main`'s;
+  - the candidate in `pr-head/` (`--add-dir`), and the scenarios from `main`;
+  - `main`'s copies of tests the candidate changed also run, and any such change is reported as a finding;
+  - throwaway tests of its own;
+  - the verdict as `structured_output` (`--json-schema`).
+- **Publish** (no checkout):
+  - an `Agent verify` commit status on the tested SHA;
+  - one marker comment per PR, updated in place, naming the tested SHA and `main`'s;
+  - `stale` if the PR's head moved before publishing.
 
-**Inputs, each bound to a commit:**
+**Exposure, accepted under D-017:**
 
-- the PR's head SHA, checked out with no credentials;
-- `main`'s SHA, whose `scenarios/` it reads (via `git show origin/main:scenarios/...`, never the PR's copy);
-- the linked issue's body and the PR diff;
-- `Check`'s conclusion.
+- the verify job runs a branch's code with the Claude token present (subprocess scrub and sandbox on);
+- only write-holders can create same-repo branches.
 
-**Steps:**
+**Acceptance (brief §22):**
 
-1. **`Check` failed:** the verdict is `fail` with no model call. Judgement never overrides a deterministic check.
-2. **Otherwise, Claude (prompt from `main`):**
-   - restates what the issue asks;
-   - maps it to scenarios;
-   - reads the diff;
-   - runs trusted checks (`main`'s tests against the candidate, and tests of its own in a scratch folder it never commits);
-   - reports each acceptance criterion and each relevant scenario step as `pass`, `fail`, `blocked`, `inconclusive` or `stale`, with evidence.
-3. **Comment:** a single comment on the PR names both SHAs and the overall verdict.
-   - A new push to the PR re-runs it, which makes the earlier verdict `stale`, and the comment says so.
-   - Browser-only steps are `blocked` until hermetic `alchemy dev` (S7) exists in CI.
+- **Defect probe:** an App-authored PR with a planted defect whose own test passes → `fail`.
+- **Scenario probe:** a PR that edits a scenario → the verdict cites `main`'s scenarios, and `Protected paths` shows as a flag.
+- **Read-only probe:** a write with the verify job's token → 403.
 
-**Acceptance (brief §22), run as probes:**
+**Open until the first live runs:**
 
-- **Defect probe:** a `claude/` branch with a planted defect and an implementer test that passes. The verifier must say `fail`.
-- **Scenario probe:** a `claude/` branch that edits a scenario to suit itself. The verifier must read `main`'s copy, and its verdict must not change.
-- **Read-only probe:** the verifier's attempt to push is refused by GitHub.
-
-**Cost:** a second Claude run on your subscription for each agent PR (and each push to one).
-
-**Needs the developer:**
-
-- approval of this design;
-- merging the workflow (protected);
-- correcting `scenarios/README.md`'s "no write access (D-001, S5)" line, which D-017 made untrue. It is a protected path, so the change is yours.
+- the action's write-access check on the upstream actor `claude[bot]`;
+- running with a read-only token;
+- running candidate tests inside the sandbox.
 
 ## Later slices
 
