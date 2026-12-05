@@ -29,7 +29,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S10 | Native Effect property tests | G14 | done (#86, #87, #88) | — |
 | S11 | Coverage and mutation (advisory) | G15, G16 | done (#95; Node-pool mutation and V8 coverage work; Workers-pool mutation untried) | — |
 | S12 | Protected acceptance scenarios | G21 | done (#97, #98; store: this repo's `main`, D-016) | — |
-| S13 | Independent verifier role | — | built, awaiting merge and probes (#133) | S5, S12 |
+| S13 | Independent verifier role | — | done (#133; probes #137–#139) | — |
 | S14 | First GitHub-driven implementer loop (in this repo, D-017) | — | todo | S5, S13 |
 | S15 | Trigger-ready observability | G9 | in progress (S15a #99 release; S15b #100 Auth; S15c alert → GitHub issues, set up in PostHog) | Session error path (measure CPU first) |
 | S16 | PostHog-driven investigation intake | — | todo | S15; webhook setup |
@@ -38,6 +38,12 @@ The factory owns the workflow; agents are replaceable workers.
 | S19 | Proactive auditors (issue-only) | — | todo | S14 |
 | S20 | Durable Effect orchestrator, only if justified | G20 | todo | decision + infra approval |
 | S21 | Factory effectiveness metrics | — | todo | starts with S14 |
+| S22 | Grok Bot: research and stable factory interface (#89) | — | todo | S13 |
+| S23 | Read-only factory MCP Worker, connected to Grok Bot | — | todo | S22; Grok Bot setup |
+| S24 | Conversational work intake (queue investigation or implementation) | — | todo | S23, S14 |
+| S25 | Phone notifications when work needs the developer | — | todo | S23, S13 |
+| S26 | Merge on the developer's GitHub approval | — | todo | S25; ruleset change |
+| S27 | Grok Bot skills and charter; MCP Apps only on evidence | — | todo | S24 |
 
 These can run in parallel with disjoint write scopes: S2, S3, S4, S6, S8, S9, S15.
 
@@ -126,7 +132,7 @@ Under D-017 the agent works in this repo with write access. What's left is choos
 
 **Needs the developer:** approval of the identity, installing the Claude App on this repo, adding the token secret, and merging the workflow.
 
-## S13 Independent verifier: approved 2026-12-05, built in #133
+## S13 Independent verifier: done (#133, probes 2026-12-05)
 
 A second, separately run Claude checks each agent PR against its issue and the trusted scenarios, then publishes a verdict. It never fixes anything (brief §22).
 
@@ -177,6 +183,87 @@ A second, separately run Claude checks each agent PR against its issue and the t
 - the action's write-access check on the upstream actor `claude[bot]`;
 - running with a read-only token;
 - running candidate tests inside the sandbox.
+
+## S22–S27 Conversational management interface (#89): direction set 2026-12-05
+
+**Goal:** the developer directs and monitors the factory from Grok Bot on their phone, without coming back to a Claude Code session:
+
+- ask for status and queue work;
+- get a notification when something needs them;
+- approve with one tap, after which the factory merges and carries on.
+
+**Developer decisions (2026-12-05):**
+
+- **Queueing:** Grok Bot may queue implementation, not only investigations.
+- **Approval:** a merge's approval is the developer's own review on GitHub (one tap in the GitHub mobile app), never a "go ahead" relayed by Grok Bot.
+  - The server can't tell the developer's words from a model's claim, and the brief forbids trusting model-provided approvals.
+  - Letting the model approve merges was considered and rejected; it would need a brief amendment.
+- **Access:** Grok Bot gets no direct GitHub connector. Connected apps are available account-wide, so a GitHub connector with write scope could approve PRs as the developer. It reaches the factory only through the factory's MCP Worker, whose token can't submit reviews or merge.
+
+**Corrections to #89's text:**
+
+- the repository is public, not private;
+- implementers hold write access (D-017), not patch-only access.
+
+**Responsibilities (#89 §3):**
+
+- **Grok Bot:** conversation, intent, summaries, notifications.
+- **The factory** (GitHub issues, labels, PRs, CI, the verifier's statuses): the source of truth for work state.
+- **Claude Code:** implementation and verification.
+
+Grok Bot is never a second execution path.
+
+**Slices:**
+
+- **S22 Research and interface.** Read the current Grok Bot docs listed in #89 and check them against the installed Effect version:
+  - remote MCP connectors over Streamable HTTP, and their authentication;
+  - webhook-triggered routines and native notifications;
+  - account-wide connector permissions;
+  - usage limits.
+
+  Then define a `FactoryOperations` Effect service over GitHub, with Schema commands and results. Its lifecycle states are `accepted`, `queued`, `running`, `completed`, `failed`, `blocked`, `cancelled`, `inconclusive` and `stale`, and accepting a request never means the work is done. It needs no new persistence: work items are GitHub issues and PRs.
+
+- **S23 Read-only MCP Worker.** A new Worker using Effect's MCP server, on the Free plan, with a measured CPU per request.
+  - Tools: `factory_get_status`, `factory_list_work`, `factory_get_work`, `factory_get_review_queue`.
+  - Results are bounded and paginated, with ids, states, commit SHAs and evidence links. They never include production logs or secrets.
+  - Auth: a revocable bearer token checked server-side. The Worker reads GitHub with a fine-grained token that has read access to this repository only.
+  - Acceptance: Grok Bot discovers and runs the tools with the developer's computer off.
+- **S24 Work intake.**
+  - Tools: `factory_request_investigation` and `factory_request_implementation`. They create an issue from structured fields (goal, acceptance criteria, non-goals, risk) with an idempotency key, and return its number at once.
+  - Implementation adds `ready-for-agent`. The agent workflow's owner-only trigger needs the label applied as the owner. Under D-017 this would be a fine-grained token on the developer's account, limited to issues on this repository, with no pull-request, contents or workflow scope. That is the developer's decision when S24 starts.
+  - An investigation never authorises implementation.
+- **S25 Notifications.**
+  - A small workflow posts a minimal versioned envelope (event id, type, work-item id, time, schema version) to a Grok Bot webhook routine. Grok Bot then reads the details through MCP.
+  - Events: a PR ready for the developer (verifier `pass`, all required checks green), a decision needed, work blocked, an unexpected factory failure.
+  - Delivery retries a bounded number of times and is deduplicated by event id. The factory never depends on delivery succeeding.
+- **S26 Merge on approval.**
+  - When the developer approves an agent PR on GitHub, a workflow checks that, on the same head commit:
+    - the approval is the owner's and is for the current head;
+    - the 7 required checks are green;
+    - `Agent verify` is `success`;
+    - `Protected paths` is green.
+
+    If all hold, it merges. A protected-path PR still waits for the developer to merge it.
+
+  - Needs: the ruleset to require one approval, which makes the approval enforced rather than conventional, and a merge identity for the workflow. Both are the developer's decisions.
+- **S27 Skills and charter.**
+  - Canonical Grok Bot skills in this repo: chief of staff, intake, review prep, daily briefing, status, decisions. Plus the install and update steps, since repo skills don't sync to Grok Bot by themselves.
+  - The charter: factory tools are the truth; it distinguishes requested, queued, implemented, verified, merged and deployed; and it reports uncertainty.
+  - MCP Apps (`ui://`) only where text results prove insufficient.
+
+**Excluded by design:**
+
+- merging without the developer's GitHub approval;
+- deploys;
+- changing protected paths or factory permissions;
+- arbitrary commands;
+- reading production credentials or raw telemetry.
+
+**Open (the developer's, when the slice starts):**
+
+- the exact GitHub token for S24's labelling;
+- the S26 ruleset change and merge identity;
+- the Grok Bot account and routine setup.
 
 ## Later slices
 
