@@ -28,7 +28,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S9 | High-value missing tests, `OwnerId` brand | G10, G11 | done (#82–#85) | — |
 | S10 | Native Effect property tests | G14 | done (#86, #87, #88) | — |
 | S11 | Coverage and mutation (advisory) | G15, G16 | done (#95; Node-pool mutation and V8 coverage work; Workers-pool mutation untried) | — |
-| S12 | Protected acceptance scenarios | G21 | todo | scenario store location |
+| S12 | Protected acceptance scenarios | G21 | in review (store: this repo's `main`, D-016; #97 protects `scenarios/`) | — |
 | S13 | Independent verifier role | — | todo | S5, S12 |
 | S14 | First GitHub-driven implementer loop (sandbox) | — | todo | S5, S13 |
 | S15 | Trigger-ready observability | G9 | todo | — |
