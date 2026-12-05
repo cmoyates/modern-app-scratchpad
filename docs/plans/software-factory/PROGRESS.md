@@ -2,11 +2,32 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a (#99) merged there; S15b (Auth exceptions) in a PR. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a (#99) and S15b (#100) merged there; the error alert is set up in PostHog. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
 
 ---
 
-## 2026-12-05 · S15b Auth Worker exceptions (G9) · review
+## 2026-12-05 · S15c Error alert to GitHub issues (G9) · review
+
+**Decision (developer):** new PostHog error issues become GitHub issues in this repo, through PostHog's GitHub integration. This is S16's intake without code, and there's one GitHub issue per PostHog issue, so no duplicates. The developer connected the integration (this repository only) and created the alert in the UI.
+
+**Agent keys stay read-only:** a key with `hog_function:write` can create a destination that sends every event to any URL. An agent reads untrusted content, so it doesn't get that key.
+
+**The alert:** "Issue created · GitHub/needs-triage".
+
+- **Trigger and filter:** `$error_tracking_issue_created`, excluding stages that start with `dev`.
+- **Title:** `[error] <name>`.
+- **Body:** the PostHog link and issue id, the service, version and stage, and the exception text marked as untrusted. The template appends the in-app stack trace and a PostHog link.
+
+**Verified:** read back with the read-only key. It is enabled, with the template, trigger and `not_regex ^dev` filter. An exception with no stage still passes the filter.
+
+**Unverified:** no GitHub issue has been opened yet. That needs an exception from a non-dev stage, which only comes after a deploy. No error is raised on live to test it.
+
+**Follow-ups:**
+
+- **No labels:** the template has no labels field, so `needs-triage` isn't applied. Add it with a GitHub Action (protected, its own PR) or in S16.
+- **Public text:** exception text lands in a public issue. Auth's is content-free by design, but browser messages are whatever the code threw. S16 should check for secrets.
+
+## 2026-12-05 · S15b Auth Worker exceptions (G9) · merged #100
 
 **Problem:** Better Auth turns internal failures into 500 responses. So the Worker's Effect succeeded, `auth.request` stayed `Info`, and no `$exception` was sent: an Auth outage was invisible to error tracking.
 
