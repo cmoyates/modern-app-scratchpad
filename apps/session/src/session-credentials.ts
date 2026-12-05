@@ -53,6 +53,18 @@ const InvitationClaimsSchema = Schema.Struct({
 
 type InvitationClaims = typeof InvitationClaimsSchema.Type;
 
+// Base64url decoding ignores a final character's spare bits, line breaks and
+// `=` padding, so several spellings decode to the same bytes. Only the one
+// `Base64Url.encode` writes is accepted: a token has exactly one form, so its
+// hash (an invitation's stored form) is the token's, not one spelling's.
+const decodeCanonical = (text: string) => {
+  const bytes = Base64Url.decode(text);
+
+  return Result.isSuccess(bytes) && Base64Url.encode(bytes.success) === text
+    ? Option.some(bytes.success)
+    : Option.none<Uint8Array>();
+};
+
 export const nowInSeconds = Clock.currentTimeMillis.pipe(
   Effect.map((millis) => Math.floor(millis / millisPerSecond))
 );
@@ -92,9 +104,10 @@ const signedTokens = <
       return Option.none<S["Type"]>();
     }
 
-    const signatureBytes = Base64Url.decode(signature);
+    const signatureBytes = decodeCanonical(signature);
+    const payloadBytes = decodeCanonical(payload);
 
-    if (Result.isFailure(signatureBytes)) {
+    if (Option.isNone(signatureBytes) || Option.isNone(payloadBytes)) {
       return Option.none<S["Type"]>();
     }
 
@@ -104,7 +117,7 @@ const signedTokens = <
         await crypto.subtle.verify(
           "HMAC",
           key,
-          new Uint8Array(signatureBytes.success),
+          new Uint8Array(signatureBytes.value),
           signedInput(payload)
         )
     );
@@ -113,10 +126,7 @@ const signedTokens = <
       return Option.none<S["Type"]>();
     }
 
-    return Result.match(Base64Url.decode(payload), {
-      onFailure: () => Option.none<S["Type"]>(),
-      onSuccess: (bytes) => decodeClaims(decoder.decode(bytes)),
-    });
+    return decodeClaims(decoder.decode(payloadBytes.value));
   });
 
   return { sign, verify };

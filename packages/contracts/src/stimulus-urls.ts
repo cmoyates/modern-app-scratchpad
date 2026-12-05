@@ -6,7 +6,15 @@
 // #39), and the delivery route (`/api/stimuli/$assetId`) only checks the
 // signature and expiry. A leaked URL works until it expires.
 // Never log a URL or a signature: asset ids and outcomes only.
-import { Clock, Context, Effect, Layer, Redacted, Result } from "effect";
+import {
+  Clock,
+  Context,
+  Effect,
+  Layer,
+  Option,
+  Redacted,
+  Result,
+} from "effect";
 import { Base64Url } from "effect/encoding";
 
 // Five minutes (user decision, 2026-12-04): long enough for a question to
@@ -23,11 +31,23 @@ const encoder = new TextEncoder();
 const signedPayload = (assetId: string, expiresAt: number) =>
   encoder.encode(`${assetId}.${expiresAt}`);
 
+// Base64url decoding ignores a final character's spare bits, line breaks and
+// `=` padding, so several spellings decode to the same bytes. Only the one
+// `Base64Url.encode` writes is accepted, so a signature has exactly one form.
+const decodeCanonical = (text: string) => {
+  const bytes = Base64Url.decode(text);
+
+  return Result.isSuccess(bytes) && Base64Url.encode(bytes.success) === text
+    ? Option.some(bytes.success)
+    : Option.none<Uint8Array>();
+};
+
 export const nowInSeconds = Clock.currentTimeMillis.pipe(
   Effect.map((millis) => Math.floor(millis / millisPerSecond))
 );
 
-const integerPattern = /^\d+$/u;
+// No leading zeros: `exp` has one spelling, like the signature.
+const integerPattern = /^(?:0|[1-9]\d*)$/u;
 
 export class StimulusUrls extends Context.Service<
   StimulusUrls,
@@ -92,12 +112,9 @@ export class StimulusUrls extends Context.Service<
           query: URLSearchParams
         ) {
           const expiresText = query.get("exp") ?? "";
-          const signature = Base64Url.decode(query.get("sig") ?? "");
+          const signature = decodeCanonical(query.get("sig") ?? "");
 
-          if (
-            !integerPattern.test(expiresText) ||
-            Result.isFailure(signature)
-          ) {
+          if (!integerPattern.test(expiresText) || Option.isNone(signature)) {
             return "invalid" satisfies StimulusUrlCheck;
           }
 
@@ -108,7 +125,7 @@ export class StimulusUrls extends Context.Service<
               await crypto.subtle.verify(
                 "HMAC",
                 key,
-                new Uint8Array(signature.success),
+                new Uint8Array(signature.value),
                 signedPayload(assetId, expiresAt)
               )
           );
