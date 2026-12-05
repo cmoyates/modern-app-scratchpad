@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
+import { AttemptStatusSchema, canTransition } from "@repo/domain/attempts";
 import { env } from "cloudflare:workers";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { AttemptsRepo } from "./attempts-repo";
@@ -348,5 +349,68 @@ layer(makeTestAttemptsServices(env.DB))("AttemptsRepo", (it) => {
           ),
         ]);
       })
+  );
+
+  // Every (from, to) pair, written around the repo. D1 refuses every status
+  // change the domain table refuses. A write that leaves the status as it is
+  // (`created` or `live`) isn't a change, so the transition trigger lets it
+  // pass; final rows are refused anyway, by `attempts_final_is_final`.
+  it.effect("D1 refuses exactly the status changes the domain refuses", () =>
+    Effect.gen(function* test() {
+      const statuses = AttemptStatusSchema.literals;
+
+      const finalStatuses: ReadonlySet<string> = new Set([
+        "completed",
+        "incomplete",
+        "discarded",
+      ]);
+
+      const illegal = "illegal attempt status transition";
+      const immutable = "a finished attempt is immutable";
+
+      const outcomes = yield* runWithRepos(({ sql, subjectId }) =>
+        Effect.forEach(
+          statuses.flatMap((from) => statuses.map((to) => ({ from, to }))),
+          ({ from, to }) =>
+            Effect.gen(function* tryMove() {
+              const id = `pair-${from}-${to}`;
+
+              // An INSERT fires no UPDATE trigger, so any starting status.
+              yield* sql`INSERT INTO attempts (id, owner_id, subject_id, definition_id, definition_version, status) VALUES (${id}, ${alice}, ${subjectId}, ${sample.definitionId}, ${sample.definitionVersion}, ${from})`;
+
+              const exit = yield* Effect.exit(
+                sql`UPDATE attempts SET status = ${to} WHERE id = ${id}`
+              );
+
+              return {
+                from,
+                message: Exit.isFailure(exit) ? String(exit.cause) : "",
+                moved: Exit.isSuccess(exit),
+                to,
+              };
+            }),
+          { concurrency: 1 }
+        )
+      );
+
+      expect(outcomes).toHaveLength(statuses.length ** 2);
+
+      for (const { from, message, moved, to } of outcomes) {
+        const pair = `${from} -> ${to}`;
+
+        if (finalStatuses.has(from)) {
+          expect([pair, moved]).toEqual([pair, false]);
+          expect([
+            pair,
+            message.includes(immutable) || message.includes(illegal),
+          ]).toEqual([pair, true]);
+        } else if (canTransition(from, to) || from === to) {
+          expect([pair, moved]).toEqual([pair, true]);
+        } else {
+          expect([pair, moved]).toEqual([pair, false]);
+          expect([pair, message.includes(illegal)]).toEqual([pair, true]);
+        }
+      }
+    })
   );
 });

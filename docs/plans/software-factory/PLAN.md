@@ -24,8 +24,8 @@ The factory owns the workflow; agents are replaceable workers.
 | S5 | Sandbox/patch-only governance, least privilege | G1, G2, G4, G5 | todo | sandbox repo, App scoping |
 | S6 | Harness isolation and evidence provenance | G7 | S6a done (#79); S6b deferred (revisit with S5/S7 or first need for overlapping runs) | — |
 | S7 | Hermetic / cloud live verification | G6 | todo | maybe isolated CF account |
-| S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | S8a done (#80); S8b review | — |
-| S9 | High-value missing tests, `OwnerId` brand | G10, G11 | todo | decision: P10 self-transition |
+| S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | done (#80, #81) | — |
+| S9 | High-value missing tests, `OwnerId` brand | G10, G11 | in progress (S9a: transition table) | — |
 | S10 | Native Effect property tests | G14 | todo | — |
 | S11 | Coverage and mutation (advisory) | G15, G16 | todo | — |
 | S12 | Protected acceptance scenarios | G21 | todo | scenario store location |
@@ -107,5 +107,5 @@ Each is specified when it becomes `next`, from the brief's section for it (§13�
 | X3 | S5 | Create a disposable private sandbox repo, and decide how the Claude GitHub App is installed (sandbox only). |
 | X4 | S5 | Remove `gh pr merge` from the local allow-list (`.claude/settings.local.json`) for unattended sessions; keep deploy credentials (Alchemy profile, `hog`) off agent hosts. |
 | X5 | S7 | If hermetic `alchemy dev` (local state) proves impossible: an isolated non-production Cloudflare account and a scoped API token. |
-| X6 | S9 | Intended semantics of `canTransition(x, x)` vs the D1 trigger (audit P10). |
+| X6 | S9 | ~~Intended semantics of `canTransition(x, x)` vs the D1 trigger (audit P10).~~ Resolved 2026-12-05: the developer left it to the agent. Keep D1 as is (no migration); see PROGRESS S9a. |
 | X7 | S12 | Where trusted scenarios live: a separate private repo, or human-approved immutable artifacts. |

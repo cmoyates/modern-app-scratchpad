@@ -21,7 +21,8 @@ import { toAttemptsRepoError } from "./attempts-repo-error";
 // Every query is scoped to `ownerId` (the signed-in assessor). An attempt
 // that exists but belongs to someone else is indistinguishable from a
 // missing one. Status moves follow `canTransition` (`@repo/domain/attempts`);
-// D1 triggers refuse anything else.
+// D1 triggers refuse every other status change (a same-status write isn't one,
+// and this repo never makes it).
 
 const OwnedIdSchema = Schema.Struct({
   id: Schema.String,

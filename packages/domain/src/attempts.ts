@@ -27,7 +27,9 @@ export const AttemptStatusSchema = Schema.Literals([
 export type AttemptStatus = typeof AttemptStatusSchema.Type;
 
 // Every legal move. Anything else, including leaving a final state, is
-// rejected (and refused again by a D1 trigger).
+// rejected. D1's triggers refuse every status change this table refuses; a
+// write that leaves the status as it is isn't a change, so D1 lets it pass
+// (`attempts-repo.test.ts` checks every pair).
 const allowedTransitions: Readonly<
   Record<AttemptStatus, readonly AttemptStatus[]>
 > = {
