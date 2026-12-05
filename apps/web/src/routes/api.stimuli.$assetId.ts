@@ -3,7 +3,7 @@
 // credential, so a session's guest (#39) can load it too.
 import { createFileRoute } from "@tanstack/react-router";
 
-import { runWithLiveServices } from "../server/notes.server";
+import { runWithLiveServices } from "../server/live-services.server";
 import { stimulusResponse } from "../server/stimulus-delivery";
 
 export const Route = createFileRoute("/api/stimuli/$assetId")({

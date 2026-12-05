@@ -4,7 +4,8 @@
 // 503). It also owns the call's wide event (`assessor.rpc`), so signed-out
 // calls get one too; handlers add business context with `annotateWideEvent`.
 // The endpoint passes the error tags that are outcomes, not faults, for every
-// group it serves (logged at Info).
+// group it serves and this middleware (logged at Info), derived from the
+// contract in `assessor-rpc.server.ts`.
 import { AssessorAuth } from "@repo/contracts/assessor-auth";
 import { CurrentUser } from "@repo/contracts/current-user";
 import { AuthUnavailableError } from "@repo/domain/errors/auth-unavailable-error";
@@ -66,7 +67,7 @@ export const makeAssessorAuthLayer = (expectedErrors: readonly string[]) =>
           return yield* handler.pipe(Effect.provideService(CurrentUser, user));
         }).pipe(
           withWideEvent("assessor.rpc", {
-            expectedErrors: ["UnauthorizedError", ...expectedErrors],
+            expectedErrors,
             fields: { "rpc.method": rpc._tag },
           })
         )

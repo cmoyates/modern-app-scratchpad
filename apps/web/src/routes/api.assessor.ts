@@ -4,30 +4,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { makeAssessorRpcHandler } from "../server/assessor-rpc.server";
-import {
-  NotesLive,
-  flushNotesTelemetryAfterResponse,
-  notesMemoMap,
-} from "../server/notes.server";
+import { serveRpc } from "../server/live-services.server";
 
-let assessorRpc: ReturnType<typeof makeAssessorRpcHandler> | undefined;
-
-const getAssessorRpc = () => {
-  assessorRpc ??= makeAssessorRpcHandler(NotesLive, { memoMap: notesMemoMap });
-
-  return assessorRpc;
-};
+const assessorRpc = serveRpc(makeAssessorRpcHandler);
 
 export const Route = createFileRoute("/api/assessor")({
   server: {
     handlers: {
-      POST: async ({ request }) => {
-        try {
-          return await getAssessorRpc().handler(request);
-        } finally {
-          flushNotesTelemetryAfterResponse();
-        }
-      },
+      POST: async ({ request }) => await assessorRpc(request),
     },
   },
 });

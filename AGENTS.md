@@ -44,8 +44,9 @@ apps/*               entry points, handlers, layers      → the above
 | SQL access | `packages/db/src/` (service + `static layer`) |
 | Internal errors carrying a `cause` | beside the service that raises them; map to a domain error before the wire |
 | RPC handlers (take services as a layer) | `apps/web/src/server/*-rpc.server.ts` |
-| Live layers (bindings) | `apps/web/src/server/notes.server.ts` |
-| Entry binding handlers to live layers | `apps/web/src/routes/api.*.ts` |
+| Live adapters (one per binding) | `apps/web/src/server/*.live.server.ts`, a factory taking the binding plus a `*Live` layer |
+| Composition root, entry bridges | `apps/web/src/server/live-services.server.ts`: `runWithLiveServices` (an Effect program) and `serveRpc` (an RPC endpoint) |
+| Entry routes (through a bridge, which flushes telemetry; WebSocket and Better Auth forwards excepted) | `apps/web/src/routes/api.*.ts` |
 
 ## Infrastructure (Alchemy v2, Cloudflare)
 
@@ -62,7 +63,7 @@ apps/*               entry points, handlers, layers      → the above
 
 Each is stated in full in the doc it links to. These stay here because breaking them is irreversible, a security leak, or can happen without opening that area's doc.
 
-- **Merging:** agents work on feature branches. They commit, push and open PRs freely, and never merge a PR or push to `main`; the developer merges (`docs/plans/software-factory/DECISIONS.md` D-013). `main` has a GitHub ruleset: PR only, squash, required checks. Deploys are the developer's.
+- **Merging:** agents work on feature branches. They commit, push and open PRs freely, and may review and merge a PR whose base is another feature branch (stacked work). They never merge a PR into `main` or push to `main`; the developer merges those (`docs/plans/software-factory/DECISIONS.md` D-013, D-014). `main` has a GitHub ruleset: PR only, squash, required checks. Deploys are the developer's.
 - **Logging and secrets:** never log, print or put in a wide event a signed stimulus URL or its signature, a session credential or invitation (or the `Sec-WebSocket-Protocol` header), an OAuth code or an auth request's query string. Wide events carry ids, flags and counts only, never note titles or search text. Worker invocation logs stay off on every Worker (`workerObservability`); log through wide events ([observability](docs/agents/observability.md)). `POSTHOG_PROJECT_TOKEN` stays in `.env`, out of git.
 - **Data:** D1 migrations are forward-only; never edit an applied file. Never write to `changes` by hand; a new synced table needs its own triggers ([real-time sync](docs/agents/realtime-sync.md)). `stimulus_assets` and `assessment_definition_versions` are immutable: a change is a new version in a new migration ([assessment library](docs/agents/assessment-library.md)). Never hand out a raw R2 key or bucket URL; issue a signed URL after an access check.
 - **Auth:** the Auth Worker's D1 holds only Better Auth's tables: never add SQL files or app tables to it. Never rotate `BetterAuthSecret` or change its instance id or stage. Scope every assessor query to `CurrentUser`'s id, never a payload field ([auth](docs/agents/auth.md)).

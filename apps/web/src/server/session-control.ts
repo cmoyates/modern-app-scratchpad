@@ -9,7 +9,7 @@ import type { Effect, Option } from "effect";
 import type { SessionControlError } from "./session-control-error";
 
 // The Website's calls into the Session Worker for the assessor. The live layer
-// is in `notes.server.ts`; callers check the assessor owns the attempt first.
+// is in `session-control.live.server.ts`; callers check the assessor owns the attempt first.
 export class SessionControl extends Context.Service<
   SessionControl,
   {

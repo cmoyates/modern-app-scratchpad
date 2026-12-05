@@ -22,9 +22,9 @@ The factory owns the workflow; agents are replaceable workers.
 | S3 | Agent docs and context trim | G13 | done (#73, #75, #77) | — |
 | S4 | Unified `verify:*` commands | P.8 | done (#78) | — |
 | S5 | Sandbox/patch-only governance, least privilege | G1, G2, G4, G5 | todo | sandbox repo, App scoping |
-| S6 | Harness isolation and evidence provenance | G7 | S6a review; S6b (parallel runs) needs OK | — |
+| S6 | Harness isolation and evidence provenance | G7 | S6a done (#79); S6b deferred (revisit with S5/S7 or first need for overlapping runs) | — |
 | S7 | Hermetic / cloud live verification | G6 | todo | maybe isolated CF account |
-| S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | todo | — |
+| S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | S8a review; S8b (timeouts, join typed failure) next | — |
 | S9 | High-value missing tests, `OwnerId` brand | G10, G11 | todo | decision: P10 self-transition |
 | S10 | Native Effect property tests | G14 | todo | — |
 | S11 | Coverage and mutation (advisory) | G15, G16 | todo | — |

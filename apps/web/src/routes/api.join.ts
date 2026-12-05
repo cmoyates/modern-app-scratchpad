@@ -20,7 +20,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Effect, Option, Schema } from "effect";
 
 import { env } from "../server/env.server";
-import { runWithLiveServices } from "../server/notes.server";
+import { runWithLiveServices } from "../server/live-services.server";
 
 // The host is a placeholder: a service binding ignores it.
 const redeemUrl = "https://session/redeem";
