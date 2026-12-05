@@ -377,6 +377,34 @@ it.live(
       const accepted = yield* presenter.next("Accepted");
       expect(accepted.commandId).toBe("c1");
 
+      // The actor is the seat's role from its credential, never the message:
+      // the viewer may tap, but not move on or end the session.
+      yield* viewer.send({ _tag: "Hello" });
+      yield* viewer.next("ViewerView");
+
+      for (const command of [
+        { _tag: "SaveAndExit", commandId: "v1" },
+        { _tag: "Next", commandId: "v2", questionId: "q1" },
+      ] as const) {
+        yield* viewer.send({ _tag: "Command", command });
+        expect(yield* viewer.next("Rejected")).toEqual({
+          _tag: "Rejected",
+          commandId: command.commandId,
+          reason: "not_permitted",
+        });
+      }
+
+      yield* viewer.send({
+        _tag: "Command",
+        command: {
+          _tag: "Tap",
+          commandId: "v3",
+          point: { x: 0.6, y: 0.6 },
+          questionId: "q1",
+        },
+      });
+      expect((yield* viewer.next("Accepted")).commandId).toBe("v3");
+
       // Hibernate: the object's instance is torn down, its sockets stay open.
       // The next message wakes it (a fresh activation replays the events).
       yield* Effect.promise(async () => {
@@ -495,16 +523,20 @@ it.live(
 
       yield* presenter.send({ _tag: "Hello" });
       yield* presenter.next("PresenterView");
-      yield* presenter.send({
-        _tag: "Command",
-        command: {
-          _tag: "Tap",
-          commandId: "c1",
-          point: { x: 0.1, y: 0.1 },
-          questionId: "q1",
-        },
-      });
-      yield* presenter.next("Accepted");
+
+      // Two taps on q1: the wrong region, then the right one. The latest tap
+      // is the answer.
+      for (const [commandId, point] of [
+        ["c1", { x: 0.6, y: 0.6 }],
+        ["c1b", { x: 0.1, y: 0.1 }],
+      ] as const) {
+        yield* presenter.send({
+          _tag: "Command",
+          command: { _tag: "Tap", commandId, point, questionId: "q1" },
+        });
+        yield* presenter.next("Accepted");
+      }
+
       yield* presenter.send({
         _tag: "Command",
         command: { _tag: "SaveAndExit", commandId: "c2" },
@@ -537,7 +569,57 @@ it.live(
         answers: 1,
         outcome: "saved_incomplete",
         status: "incomplete",
-        taps: 1,
+        taps: 2,
+      });
+
+      // What was saved, not just how much: every tap in order, as entered,
+      // and the answer is the latest tap, scored against the definition.
+      const results = yield* Effect.promise(async () => {
+        const [taps, answers] = await env.Database.batch([
+          env.Database.prepare(
+            `SELECT command_id, session_id, question_id, entered_by, x, y, region_id
+             FROM attempt_taps WHERE attempt_id = ? ORDER BY ordinal`
+          ).bind(attemptId),
+          env.Database.prepare(
+            `SELECT question_id, session_id, question_index, command_id, region_id, correct
+             FROM attempt_answers WHERE attempt_id = ?`
+          ).bind(attemptId),
+        ]);
+
+        return { answers: answers?.results, taps: taps?.results };
+      });
+
+      expect(results).toEqual({
+        answers: [
+          {
+            command_id: "c1b",
+            correct: 1,
+            question_id: "q1",
+            question_index: 0,
+            region_id: "q1-a",
+            session_id: sessionId,
+          },
+        ],
+        taps: [
+          {
+            command_id: "c1",
+            entered_by: "presenter",
+            question_id: "q1",
+            region_id: "q1-b",
+            session_id: sessionId,
+            x: 0.6,
+            y: 0.6,
+          },
+          {
+            command_id: "c1b",
+            entered_by: "presenter",
+            question_id: "q1",
+            region_id: "q1-a",
+            session_id: sessionId,
+            x: 0.1,
+            y: 0.1,
+          },
+        ],
       });
 
       // The session's own tables are empty; no alarm is left.
