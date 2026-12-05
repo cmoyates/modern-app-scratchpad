@@ -22,6 +22,7 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { AuthDatabase } from "./auth-database.resource";
+import { loggablePath } from "./auth-logging";
 import { authBasePath, authOptions } from "./auth-options";
 import { AuthServerError } from "./auth-server-error";
 
@@ -36,11 +37,6 @@ const rejectedHandler = (defect: unknown) =>
       status: 500,
     })
   );
-
-// `/reset-password/<token>` carries a reset token in the path: the segment is
-// replaced before the path goes on a wide event.
-const loggablePath = (path: string) =>
-  path.replace(/\/reset-password\/[^/]+/u, "/reset-password/:token");
 
 const isAuthPath = (url: string) => {
   const [path = ""] = url.split("?");
