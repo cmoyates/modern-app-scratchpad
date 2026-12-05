@@ -21,7 +21,7 @@ The signed-in assessor's subjects at `/subjects`: a list, newest first, with eac
 Preconditions:
 
 - `doctor.sh` exits 0. The session `verify-web` is signed in as the test account (see account.md). Run every step at 1280 wide, then repeat the whole recipe at 390 wide (`set viewport 390 844`) and set it back to 1280×900 after.
-- Archived subjects can't be made from the screen (no archive control yet, part 2 of #37). Skip the archived steps unless the test account already has one. Never set one by hand in D1.
+- Archived subjects are made on the subject page (see subject-detail.md); each name in the list links there. Never set one by hand in D1.
 
 - **Empty.** On a fresh test account, run `open http://localhost:3000/subjects`, then `wait 2000`. The heading `Subjects` appears, with the form `New subject` (textboxes `Name` and `Reference`, button `Add subject`), the searchbox `Search subjects`, the checkbox `Show archived` (unchecked) and the text `No subjects yet`.
 - **Create.** Fill `Name` with `verify-<run-id> Ada` and `Reference` with `verify-<run-id>-1`, then click `Add subject`. Without a reload, the list shows a row with `verify-<run-id> Ada` and `verify-<run-id>-1`, and both fields are empty again. `No subjects yet` is gone.

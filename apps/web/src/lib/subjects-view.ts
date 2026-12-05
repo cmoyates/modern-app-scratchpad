@@ -72,7 +72,10 @@ type CreateFormReading =
 
 // Which field the schema refused, and why, in words for the field. The
 // schema's own messages quote the input, so they're not shown.
-const fieldErrors = (issue: SchemaIssue.Issue, fields: CreateFormFields) => {
+export const fieldErrors = (
+  issue: SchemaIssue.Issue,
+  fields: CreateFormFields
+) => {
   const refused = new Set(
     SchemaIssue.makeFormatterStandardSchemaV1()(issue).issues.map(
       (entry) => entry.path?.[0]

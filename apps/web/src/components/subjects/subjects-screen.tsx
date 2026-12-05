@@ -1,5 +1,5 @@
 // The assessor's subjects (#155): search, the list, a switch for archived
-// ones, and a form to add one. The rows link nowhere yet.
+// ones, and a form to add one. Each row links to its subject (#156).
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { Option } from "effect";
@@ -22,7 +22,13 @@ import { CreateSubjectForm } from "./create-subject-form";
 
 const SubjectItem = ({ row }: { readonly row: SubjectRow }) => (
   <li className="flex flex-wrap items-baseline gap-x-3 border-b py-2">
-    <span className="font-medium">{row.name}</span>
+    <Link
+      className="font-medium"
+      params={{ subjectId: row.id }}
+      to="/subjects/$subjectId"
+    >
+      {row.name}
+    </Link>
     {row.reference === null ? null : (
       <span className="text-muted-foreground text-sm">{row.reference}</span>
     )}

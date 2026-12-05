@@ -20,6 +20,7 @@ import { Route as ApiJoinRouteImport } from './routes/api.join'
 import { Route as ApiMeRouteImport } from './routes/api.me'
 import { Route as ApiRpcRouteImport } from './routes/api.rpc'
 import { Route as ApiSyncRouteImport } from './routes/api.sync'
+import { Route as SubjectsSubjectIdRouteImport } from './routes/subjects_.$subjectId'
 import { Route as ApiAuthSplatRouteImport } from './routes/api.auth.$'
 import { Route as ApiSessionSessionIdRouteImport } from './routes/api.session.$sessionId'
 import { Route as ApiStimuliAssetIdRouteImport } from './routes/api.stimuli.$assetId'
@@ -81,6 +82,11 @@ const ApiSyncRoute = ApiSyncRouteImport.update({
   path: '/api/sync',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubjectsSubjectIdRoute = SubjectsSubjectIdRouteImport.update({
+  id: '/subjects_/$subjectId',
+  path: '/subjects/$subjectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -121,6 +127,7 @@ export interface FileRoutesByFullPath {
   '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
+  '/subjects/$subjectId': typeof SubjectsSubjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/session/$sessionId': typeof ApiSessionSessionIdRoute
   '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
+  '/subjects/$subjectId': typeof SubjectsSubjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/session/$sessionId': typeof ApiSessionSessionIdRoute
   '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/api/me': typeof ApiMeRoute
   '/api/rpc': typeof ApiRpcRoute
   '/api/sync': typeof ApiSyncRoute
+  '/subjects_/$subjectId': typeof SubjectsSubjectIdRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/session/$sessionId': typeof ApiSessionSessionIdRoute
   '/api/stimuli/$assetId': typeof ApiStimuliAssetIdRoute
@@ -178,6 +187,7 @@ export interface FileRouteTypes {
     | '/api/me'
     | '/api/rpc'
     | '/api/sync'
+    | '/subjects/$subjectId'
     | '/api/auth/$'
     | '/api/session/$sessionId'
     | '/api/stimuli/$assetId'
@@ -196,6 +206,7 @@ export interface FileRouteTypes {
     | '/api/me'
     | '/api/rpc'
     | '/api/sync'
+    | '/subjects/$subjectId'
     | '/api/auth/$'
     | '/api/session/$sessionId'
     | '/api/stimuli/$assetId'
@@ -214,6 +225,7 @@ export interface FileRouteTypes {
     | '/api/me'
     | '/api/rpc'
     | '/api/sync'
+    | '/subjects_/$subjectId'
     | '/api/auth/$'
     | '/api/session/$sessionId'
     | '/api/stimuli/$assetId'
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   ApiMeRoute: typeof ApiMeRoute
   ApiRpcRoute: typeof ApiRpcRoute
   ApiSyncRoute: typeof ApiSyncRoute
+  SubjectsSubjectIdRoute: typeof SubjectsSubjectIdRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiSessionSessionIdRoute: typeof ApiSessionSessionIdRoute
   ApiStimuliAssetIdRoute: typeof ApiStimuliAssetIdRoute
@@ -319,6 +332,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSyncRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/subjects_/$subjectId': {
+      id: '/subjects_/$subjectId'
+      path: '/subjects/$subjectId'
+      fullPath: '/subjects/$subjectId'
+      preLoaderRoute: typeof SubjectsSubjectIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -369,6 +389,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMeRoute: ApiMeRoute,
   ApiRpcRoute: ApiRpcRoute,
   ApiSyncRoute: ApiSyncRoute,
+  SubjectsSubjectIdRoute: SubjectsSubjectIdRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiSessionSessionIdRoute: ApiSessionSessionIdRoute,
   ApiStimuliAssetIdRoute: ApiStimuliAssetIdRoute,
