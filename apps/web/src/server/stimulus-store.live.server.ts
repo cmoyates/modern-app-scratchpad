@@ -6,7 +6,7 @@ import { env } from "./env.server";
 import { StimulusStore } from "./stimulus-store";
 import { StimulusStoreError } from "./stimulus-store-error";
 
-const makeStimulusStoreLayer = (bucket: Pick<R2Bucket, "get">) =>
+export const makeStimulusStoreLayer = (bucket: Pick<R2Bucket, "get">) =>
   Layer.succeed(StimulusStore, {
     get: (assetId: string) =>
       Effect.tryPromise({
