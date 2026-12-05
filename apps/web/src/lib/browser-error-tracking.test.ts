@@ -3,7 +3,10 @@
 import type { CaptureResult } from "posthog-js";
 import { describe, expect, it } from "vitest";
 
-import { withoutPageUrlFragments } from "./browser-error-tracking";
+import {
+  postHogConfig,
+  withoutPageUrlFragments,
+} from "./browser-error-tracking";
 
 const invitationUrl = "https://web.test/join/session-1#invitation=secret-token";
 
@@ -48,5 +51,12 @@ describe("withoutPageUrlFragments", () => {
       $exception_type: "TypeError",
       $initial_current_url: 42,
     });
+  });
+
+  // Both layers stay on: posthog-js's own `/flags` request carries the page
+  // URL and never passes `before_send`, so only the option covers it.
+  it("is installed, and posthog-js drops fragments itself", () => {
+    expect(postHogConfig.before_send).toBe(withoutPageUrlFragments);
+    expect(postHogConfig.disable_capture_url_hashes).toBe(true);
   });
 });

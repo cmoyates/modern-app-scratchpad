@@ -4,7 +4,7 @@
 //
 // posthog-js is imported on first use, so it stays out of the entry chunk.
 // Errors thrown before it loads are only caught by the router hook.
-import type { BeforeSendFn } from "posthog-js";
+import type { BeforeSendFn, PostHogConfig } from "posthog-js";
 
 const postHogProjectToken = import.meta.env.POSTHOG_PROJECT_TOKEN?.trim() ?? "";
 
@@ -40,23 +40,29 @@ export const withoutPageUrlFragments: BeforeSendFn = (event) => {
   return event;
 };
 
+// Error tracking only: no pageviews, autocapture, recordings, surveys or
+// cookies. `disable_capture_url_hashes` is what keeps the fragment out of
+// requests posthog-js makes itself (`/flags`), which `before_send` never sees
+// (seen in a browser, posthog-js 1.457.5, 2026-12-05).
+export const postHogConfig = {
+  api_host: "https://us.i.posthog.com",
+  autocapture: false,
+  before_send: withoutPageUrlFragments,
+  capture_exceptions: true,
+  capture_pageleave: false,
+  capture_pageview: false,
+  disable_capture_url_hashes: true,
+  disable_session_recording: true,
+  disable_surveys: true,
+  persistence: "memory",
+} satisfies Partial<PostHogConfig>;
+
 let loadedPostHog: ReturnType<typeof loadPostHog> | undefined;
 
 const loadPostHog = async () => {
   const { default: posthog } = await import("posthog-js");
 
-  posthog.init(postHogProjectToken, {
-    api_host: "https://us.i.posthog.com",
-    autocapture: false,
-    before_send: withoutPageUrlFragments,
-    capture_exceptions: true,
-    capture_pageleave: false,
-    capture_pageview: false,
-    disable_capture_url_hashes: true,
-    disable_session_recording: true,
-    disable_surveys: true,
-    persistence: "memory",
-  });
+  posthog.init(postHogProjectToken, postHogConfig);
   posthog.register({
     // The browser can't see the Alchemy stage; `dev`/`live` match the stage
     // prefixes (`dev_<user>`, `live_<user>`) on server events.

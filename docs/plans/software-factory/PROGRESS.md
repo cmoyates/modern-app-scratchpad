@@ -2,28 +2,38 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (coverage and mutation, advisory) in a PR. **Next:** S12. S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 merged (#95). Invitation-in-PostHog fix in a PR. **Next:** S12. S6b deferred. S5 needs decisions X3/X4.
 
 ---
 
-## 2026-12-05 · Fix: a viewer invitation could reach PostHog in `$session_entry_url` · review
+## 2026-12-05 · Fix: a viewer invitation could reach PostHog in page-URL properties and the `/flags` request · review
 
 **Found by** S11's check of the URL-fragment scrub: does it cover every property that carries a page URL?
 
-**Shown in a real browser, no network.** A static page loaded the installed posthog-js 1.457.5 with the app's settings, opened with a fake `#invitation=probe-token`, and recorded each event in `before_send`, then dropped it (headless Chrome needed `opt_out_useragent_filter`). With the old settings, `$current_url` and `$session_entry_url` carried the fragment on both a plain event and a `$exception`. The scrub cut only `$current_url` and `$initial_current_url`. So someone who opened an invitation link and then hit an error in that browser session would have sent the invitation to PostHog.
+**Experiment (no network).** A static page loaded the installed posthog-js 1.457.5 with the app's settings and opened with a fake `#invitation=probe-token`. Headless Chrome needed `opt_out_useragent_filter`. It sent to a dead local port (`127.0.0.1:9`) with compression off, and a HAR recorded each request. It ran with the library on a static page, not the app's own `init`, so the app itself is unverified in a browser.
 
-**Fix: two layers, each enough on its own in the same experiment** (no fragment anywhere in either event):
+**With the old settings, the fragment was in:**
 
-- `disable_capture_url_hashes: true`: posthog-js drops fragments where it builds page URLs;
-- `before_send` cuts the fragment from every property named `...url`, not a fixed list.
+- `$current_url` and `$session_entry_url` of a plain event and of a `$exception` (`new Error("probe")`). The scrub cut only `$current_url` and `$initial_current_url`.
+- **The body of posthog-js's own `POST /flags/` request.** That request never passes through `before_send`, so no scrub could reach it.
 
-The test now includes `$session_entry_url` and fails on the old code.
+**Fix:**
 
-**Exposure:** a PostHog query that returned counts only (no values) found 1 browser `$exception` in 90 days, with no fragment in `$current_url` or `$session_entry_url` and no join-page entry. Invitations expire within 4 h and are single use.
+- `disable_capture_url_hashes: true`. With it, the fragment was in no request URL or body.
+- `before_send` now cuts the fragment from every property named `...url`, not a fixed list.
+- `postHogConfig` is an exported constant, so a test fails if either setting is dropped. The scrub test includes `$session_entry_url` and fails on the old code.
 
-**Not yet live:** production keeps the old behaviour until the next deploy (the developer's).
+**Not covered:**
 
-## 2026-12-05 · S11 Coverage and mutation, advisory (G15, G16) · review
+- The invitation is sent only in `POST /api/join`'s body. A failed join is handled and shown as an alert, so it doesn't become an uncaught error PostHog captures.
+- Error _messages_ aren't scrubbed by either setting. None found that print the invitation.
+- `advanced_disable_flags` would drop `/flags` altogether, but it also turns off PostHog's remote configuration. Not needed for this fix.
+
+**Exposure:** a PostHog query that returned counts only (no values) found 1 browser `$exception` in 90 days, with no fragment and no join-page entry URL. `/flags` requests aren't stored as events, so nothing can show whether any reached PostHog. Invitations expire within 4 h and are single use.
+
+**Not live until deployed:** production keeps the old behaviour until `software-factory` merges into `main` and is deployed. A smaller PR into `main` is possible if wanted sooner.
+
+## 2026-12-05 · S11 Coverage and mutation, advisory (G15, G16) · merged #95
 
 **Mutation: Fallow works on the Node pool.** The audit's blocker ("vitest is not installed" under Bun's isolated layout) is gone in Fallow 3.53. Run from the repo root, it now fails differently: with no root Vitest config, Vitest collects every package's tests, and the Workers-pool ones fail outside their pool (`cloudflare:test`). Rooted at the package (`--root packages/domain`; web with `--runner-project browser-code`), it runs clean. Domain takes 31 s for 404 mutants. Times and scores are in `docs/agents/coverage-and-mutation.md`.
 
