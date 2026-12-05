@@ -5,6 +5,8 @@ import type {
   AttemptStatus,
   CreateAttemptInput,
 } from "@repo/domain/attempts";
+import { OwnerIdSchema } from "@repo/domain/auth";
+import type { OwnerId } from "@repo/domain/auth";
 import { AssessmentNotFoundError } from "@repo/domain/errors/assessment-not-found-error";
 import { AttemptNotFoundError } from "@repo/domain/errors/attempt-not-found-error";
 import { AttemptTransitionRejectedError } from "@repo/domain/errors/attempt-transition-rejected-error";
@@ -26,11 +28,11 @@ import { toAttemptsRepoError } from "./attempts-repo-error";
 
 const OwnedIdSchema = Schema.Struct({
   id: Schema.String,
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
 });
 
 const OwnedSubjectSchema = Schema.Struct({
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
   subjectId: Schema.String,
 });
 
@@ -43,14 +45,14 @@ const InsertRequestSchema = Schema.Struct({
   definitionId: Schema.String,
   definitionVersion: Schema.Int,
   id: Schema.String,
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
   subjectId: Schema.String,
 });
 
 const TransitionRequestSchema = Schema.Struct({
   ended: Schema.Boolean,
   id: Schema.String,
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
   sessionId: Schema.NullOr(Schema.String),
   sources: Schema.Array(Schema.String),
   started: Schema.Boolean,
@@ -71,17 +73,17 @@ export class AttemptsRepo extends Context.Service<
   {
     // A subject's attempts, newest first. Another owner's subject has none.
     readonly list: (
-      ownerId: string,
+      ownerId: OwnerId,
       subjectId: string
     ) => Effect.Effect<readonly Attempt[], AttemptsRepoError>;
     readonly get: (
-      ownerId: string,
+      ownerId: OwnerId,
       id: string
     ) => Effect.Effect<Attempt, AttemptsRepoError | AttemptNotFoundError>;
     // Pins the subject (one of the owner's, not archived) and an existing
     // version.
     readonly create: (
-      ownerId: string,
+      ownerId: OwnerId,
       input: CreateAttemptInput
     ) => Effect.Effect<
       Attempt,
@@ -92,18 +94,18 @@ export class AttemptsRepo extends Context.Service<
     >;
     // created → discarded: dropped before it ever started.
     readonly cancel: (
-      ownerId: string,
+      ownerId: OwnerId,
       id: string
     ) => Effect.Effect<Attempt, AttemptMoveError>;
     // created → live, recording the session running it (#29).
     readonly start: (
-      ownerId: string,
+      ownerId: OwnerId,
       id: string,
       sessionId: string
     ) => Effect.Effect<Attempt, AttemptMoveError>;
     // live → an ending, once D1 has the results (#40).
     readonly finish: (
-      ownerId: string,
+      ownerId: OwnerId,
       id: string,
       ending: AttemptEnding
     ) => Effect.Effect<Attempt, AttemptMoveError>;
@@ -189,7 +191,7 @@ export class AttemptsRepo extends Context.Service<
       });
 
       const get = Effect.fn("AttemptsRepo.get")(function* get(
-        ownerId: string,
+        ownerId: OwnerId,
         id: string
       ) {
         const found = yield* findAttempt({ id, ownerId }).pipe(
@@ -204,7 +206,7 @@ export class AttemptsRepo extends Context.Service<
       });
 
       const transition = Effect.fnUntraced(function* transition(
-        ownerId: string,
+        ownerId: OwnerId,
         id: string,
         // Statuses the move is allowed from, checked in the UPDATE itself so
         // a concurrent move can't slip between a read and the write.
@@ -237,13 +239,13 @@ export class AttemptsRepo extends Context.Service<
       });
 
       const list = Effect.fn("AttemptsRepo.list")(
-        (ownerId: string, subjectId: string) =>
+        (ownerId: OwnerId, subjectId: string) =>
           findAttempts({ ownerId, subjectId }),
         Effect.mapError(toAttemptsRepoError)
       );
 
       const create = Effect.fn("AttemptsRepo.create")(function* create(
-        ownerId: string,
+        ownerId: OwnerId,
         input: CreateAttemptInput
       ) {
         const subject = yield* findOwnedSubject({
@@ -282,18 +284,18 @@ export class AttemptsRepo extends Context.Service<
       // Discarding a live attempt is the session's call (#40), not a cancel
       // from the list.
       const cancel = Effect.fn("AttemptsRepo.cancel")(
-        (ownerId: string, id: string) =>
+        (ownerId: OwnerId, id: string) =>
           transition(ownerId, id, ["created"], "discarded", null)
       );
 
       const start = Effect.fn("AttemptsRepo.start")(
-        (ownerId: string, id: string, sessionId: string) =>
+        (ownerId: OwnerId, id: string, sessionId: string) =>
           transition(ownerId, id, ["created"], "live", sessionId)
       );
 
       // Ending is for a running attempt; `cancel` handles one not started.
       const finish = Effect.fn("AttemptsRepo.finish")(
-        (ownerId: string, id: string, ending: AttemptEnding) =>
+        (ownerId: OwnerId, id: string, ending: AttemptEnding) =>
           transition(ownerId, id, ["live"], ending, null)
       );
 

@@ -2,11 +2,26 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8 and S9a merged (#66–#82). S9b (credential gate tests) in a PR. **Next:** `OwnerId` brand (S9c). S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9a and S9b merged (#66–#83). S9c (`OwnerId` brand) in a PR. **Next:** remaining S9 test gaps (viewer socket commands, finalize contents, fixed sleeps in notes-collection), then S10. S6b deferred. S5 needs decisions X3/X4.
 
 ---
 
-## 2026-12-05 · S9b Session credential gate: expired and other-session credentials in CI (G10; audit test gap) · review
+## 2026-12-05 · S9c `OwnerId` brand (G11) · review
+
+**Gap:** every `SubjectsRepo` and `AttemptsRepo` method took the owner as a plain `string` next to a record id (`get(ownerId, id)`), so swapping the two typechecked and would query the wrong owner.
+
+**Change:** `OwnerIdSchema = Schema.String.pipe(Schema.brand("OwnerId"))` in `@repo/domain/auth`; `SignedInUser.id` decodes to it, so `CurrentUser` carries an `OwnerId`. `SubjectsRepo` and `AttemptsRepo` take `OwnerId` for the owner (request schemas too); the handlers' `asOwner` passes it through. Type-only: no runtime check, same string on the wire and in D1. Test fixtures make owners with `OwnerIdSchema.make`. A test in `subjects-repo.test.ts` pins the signatures with `expectTypeOf`: every method of both repos takes `OwnerId` first (checked by `bun check`). `docs/agents/auth.md` states the rule.
+
+**Verification:**
+
+- Typecheck, lint, tests: `verify:pr` green.
+- Probe: `repo.get(id, ownerId)` in `subjects-rpc.server.ts` fails typecheck (`string` not assignable to `Brand<"OwnerId">`); restored.
+- Probe: `AttemptsRepo.cancel`'s owner loosened to `string` fails `bun check` at the pin; restored.
+- Sweep: no other code reads or writes `owner_id` outside the two repos and their handlers (`attempt-results-repo` takes none); `CurrentUser` is consumed only by the auth middleware, which hands it to `asOwner`.
+- Type-level only: `OwnerIdSchema.make(anyString)` mints one, so the brand stops accidents, not a deliberate cast.
+- Not covered: record ids stay plain strings, so swapping two record ids (e.g. `subjectId` and `attemptId`) still typechecks. Out of scope.
+
+## 2026-12-05 · S9b Session credential gate: expired and other-session credentials in CI (G10; audit test gap) · merged #83
 
 **Gap:** CI never presented an expired credential, or one for another session, at the connect gate (audit: removing those checks would pass `bun run test`). Only `bun run smoke` covered it.
 

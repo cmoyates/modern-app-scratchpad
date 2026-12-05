@@ -6,6 +6,7 @@
 import { CurrentUser } from "@repo/contracts/current-user";
 import { SubjectsRpc } from "@repo/contracts/subjects-rpc";
 import { SubjectsRepo } from "@repo/db";
+import type { OwnerId } from "@repo/domain/auth";
 import { SubjectsUnavailableError } from "@repo/domain/errors/subjects-unavailable-error";
 import type { Subject } from "@repo/domain/subjects";
 import { annotateWideEvent } from "@repo/observability/wide-event";
@@ -27,7 +28,7 @@ const annotateSubject = (subject: Subject) =>
   });
 
 // The owner is always the signed-in assessor, never the payload.
-const asOwner = <A, E, R>(work: (ownerId: string) => Effect.Effect<A, E, R>) =>
+const asOwner = <A, E, R>(work: (ownerId: OwnerId) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* withOwner() {
     const user = yield* CurrentUser;
 

@@ -1,12 +1,15 @@
-import { expect, layer } from "@effect/vitest";
+import { expect, expectTypeOf, layer } from "@effect/vitest";
+import { OwnerIdSchema } from "@repo/domain/auth";
+import type { OwnerId } from "@repo/domain/auth";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
+import type { AttemptsRepo } from "./attempts-repo";
 import { SubjectsRepo } from "./subjects-repo";
 import { makeTestSubjectsRepo } from "./testing";
 
-const alice = "user-alice";
-const bob = "user-bob";
+const alice = OwnerIdSchema.make("user-alice");
+const bob = OwnerIdSchema.make("user-bob");
 
 const runWithRepo = <A, E>(
   program: (repo: SubjectsRepo["Service"]) => Effect.Effect<A, E>
@@ -17,7 +20,32 @@ const runWithRepo = <A, E>(
     return yield* program(repo);
   });
 
+// The first parameter of each of a service's methods.
+type OwnerParameters<Service> = {
+  readonly [Method in keyof Service]: Service[Method] extends (
+    owner: infer Owner,
+    ...rest: infer _Rest
+  ) => infer _Result
+    ? Owner
+    : never;
+}[keyof Service];
+
 layer(makeTestSubjectsRepo(env.DB))("SubjectsRepo", (it) => {
+  // Checked by `bun check`, not at run time: every owner-scoped repo method
+  // takes the branded `OwnerId` first, so a record id (a plain string) can't
+  // be passed as the owner. Loosening a signature to `string` fails here.
+  it.effect("every repo method takes the owner as an OwnerId", () =>
+    Effect.sync(() => {
+      expectTypeOf<
+        OwnerParameters<SubjectsRepo["Service"]>
+      >().toEqualTypeOf<OwnerId>();
+      expectTypeOf<
+        OwnerParameters<AttemptsRepo["Service"]>
+      >().toEqualTypeOf<OwnerId>();
+      expect(OwnerIdSchema.make("user-alice")).toBe("user-alice");
+    })
+  );
+
   it.effect("creates with a server id and reads it back", () =>
     Effect.gen(function* test() {
       const [created, fetched] = yield* runWithRepo((repo) =>

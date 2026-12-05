@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "@effect/vitest";
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
 import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import { makeTestAttemptsServices } from "@repo/db/testing";
+import { OwnerIdSchema } from "@repo/domain/auth";
 import type { SignedInUser } from "@repo/domain/auth";
 import { env } from "cloudflare:workers";
 import {
@@ -44,14 +45,19 @@ const users = new Map<string, SignedInUser>([
     "session=alice",
     {
       email: "alice@example.test",
-      id: "user-alice",
+      id: OwnerIdSchema.make("user-alice"),
       image: null,
       name: "Alice",
     },
   ],
   [
     "session=bob",
-    { email: "bob@example.test", id: "user-bob", image: null, name: "Bob" },
+    {
+      email: "bob@example.test",
+      id: OwnerIdSchema.make("user-bob"),
+      image: null,
+      name: "Bob",
+    },
   ],
 ]);
 

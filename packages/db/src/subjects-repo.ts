@@ -1,3 +1,5 @@
+import { OwnerIdSchema } from "@repo/domain/auth";
+import type { OwnerId } from "@repo/domain/auth";
 import { SubjectNotFoundError } from "@repo/domain/errors/subject-not-found-error";
 import type {
   CreateSubjectInput,
@@ -19,19 +21,19 @@ import { toSubjectsRepoError } from "./subjects-repo-error";
 
 const OwnedIdSchema = Schema.Struct({
   id: Schema.String,
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
 });
 
 const ListRequestSchema = Schema.Struct({
   includeArchived: Schema.Boolean,
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
   pattern: Schema.NullOr(Schema.String),
 });
 
 const InsertRequestSchema = Schema.Struct({
   displayName: Schema.String,
   id: Schema.String,
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
   reference: Schema.NullOr(Schema.String),
 });
 
@@ -39,7 +41,7 @@ const InsertRequestSchema = Schema.Struct({
 const UpdateRequestSchema = Schema.Struct({
   displayName: Schema.NullOr(Schema.String),
   id: Schema.String,
-  ownerId: Schema.String,
+  ownerId: OwnerIdSchema,
   reference: Schema.NullOr(Schema.String),
   setReference: Schema.Boolean,
 });
@@ -69,27 +71,27 @@ export class SubjectsRepo extends Context.Service<
   SubjectsRepo,
   {
     readonly list: (
-      ownerId: string,
+      ownerId: OwnerId,
       input: ListSubjectsInput
     ) => Effect.Effect<readonly Subject[], SubjectsRepoError>;
     readonly get: (
-      ownerId: string,
+      ownerId: OwnerId,
       id: string
     ) => Effect.Effect<Subject, SubjectsRepoError | SubjectNotFoundError>;
     readonly create: (
-      ownerId: string,
+      ownerId: OwnerId,
       input: CreateSubjectInput
     ) => Effect.Effect<Subject, SubjectsRepoError>;
     readonly update: (
-      ownerId: string,
+      ownerId: OwnerId,
       input: UpdateSubjectInput
     ) => Effect.Effect<Subject, SubjectsRepoError | SubjectNotFoundError>;
     readonly archive: (
-      ownerId: string,
+      ownerId: OwnerId,
       id: string
     ) => Effect.Effect<Subject, SubjectsRepoError | SubjectNotFoundError>;
     readonly restore: (
-      ownerId: string,
+      ownerId: OwnerId,
       id: string
     ) => Effect.Effect<Subject, SubjectsRepoError | SubjectNotFoundError>;
   }
@@ -182,7 +184,7 @@ export class SubjectsRepo extends Context.Service<
       });
 
       const list = Effect.fn("SubjectsRepo.list")(
-        (ownerId: string, input: ListSubjectsInput) => {
+        (ownerId: OwnerId, input: ListSubjectsInput) => {
           const query = input.q?.trim() ?? "";
 
           return findSubjects({
@@ -194,12 +196,13 @@ export class SubjectsRepo extends Context.Service<
         Effect.mapError(toSubjectsRepoError)
       );
 
-      const get = Effect.fn("SubjectsRepo.get")((ownerId: string, id: string) =>
-        findSubject({ id, ownerId }).pipe(orNotFound(id))
+      const get = Effect.fn("SubjectsRepo.get")(
+        (ownerId: OwnerId, id: string) =>
+          findSubject({ id, ownerId }).pipe(orNotFound(id))
       );
 
       const create = Effect.fn("SubjectsRepo.create")(function* create(
-        ownerId: string,
+        ownerId: OwnerId,
         input: CreateSubjectInput
       ) {
         const id = yield* random.uuidV4();
@@ -213,7 +216,7 @@ export class SubjectsRepo extends Context.Service<
       }, Effect.mapError(toSubjectsRepoError));
 
       const update = Effect.fn("SubjectsRepo.update")(
-        (ownerId: string, input: UpdateSubjectInput) =>
+        (ownerId: OwnerId, input: UpdateSubjectInput) =>
           updateSubject({
             displayName: input.displayName ?? null,
             id: input.id,
@@ -224,12 +227,12 @@ export class SubjectsRepo extends Context.Service<
       );
 
       const archive = Effect.fn("SubjectsRepo.archive")(
-        (ownerId: string, id: string) =>
+        (ownerId: OwnerId, id: string) =>
           archiveSubject({ id, ownerId }).pipe(orNotFound(id))
       );
 
       const restore = Effect.fn("SubjectsRepo.restore")(
-        (ownerId: string, id: string) =>
+        (ownerId: OwnerId, id: string) =>
           restoreSubject({ id, ownerId }).pipe(orNotFound(id))
       );
 
