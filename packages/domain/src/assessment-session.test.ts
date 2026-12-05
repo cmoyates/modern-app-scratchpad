@@ -161,6 +161,19 @@ describe("taps", () => {
     expect(view.answer?.regionId).toBe("q1-cat");
   });
 
+  test("the presenter sees the current question's taps only, and which questions have answers", () => {
+    const { state } = run([
+      [tapCommand("q1", left), "viewer"],
+      [nextCommand("q1"), "presenter"],
+      [tapCommand("q2", { x: 0.5, y: 0.5 }), "viewer"],
+    ]);
+
+    const view = presenterView(state);
+
+    expect(view.taps.map((entry) => entry.questionId)).toEqual(["q2"]);
+    expect(view.answeredQuestionIds).toEqual(["q1", "q2"]);
+  });
+
   test("a tap outside every region is a valid 'no target' answer", () => {
     const { state } = run([
       [nextCommand("q1"), "presenter"],

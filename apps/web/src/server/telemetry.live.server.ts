@@ -15,6 +15,7 @@ const postHogSettings = () => ({
   token: Option.fromNullishOr(env.POSTHOG_PROJECT_TOKEN).pipe(
     Option.map(Redacted.make)
   ),
+  version: env.SERVICE_VERSION,
 });
 
 export const TelemetryLive = Layer.unwrap(

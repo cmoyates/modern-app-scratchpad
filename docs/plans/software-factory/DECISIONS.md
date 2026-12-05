@@ -97,3 +97,25 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 - **Allowed without asking:** opening a PR whose base is another feature branch, reviewing it, and merging it. This lets related slices stack and move without waiting.
 - **Still the developer's call:** any PR whose base is `main`, which is where a stack lands. Questions still go to the developer.
 - Merging a stack's tip into its base branch is not a merge into `main`; `main`'s ruleset (PR only, required checks) is unaffected. Unattended agents (S5) get no merge right at all.
+
+## D-015 The plan runs through one umbrella branch
+
+2026-12-05, the developer's decision. Status: in force. Builds on D-014.
+
+- **Umbrella:** plan work from S11 on goes into `software-factory`, cut from `main`. Each slice is its own branch and PR into the umbrella; the agent reviews (advisor idiom check included) and merges it, then goes on. `software-factory` → `main` is one PR the developer merges.
+- **CI:** `check.yml` runs on PRs into, and pushes to, `software-factory` as it does for `main`, so every slice has real checks before it merges.
+- **Protected slices (D-007):** each stays its own PR. The agent merges it into the umbrella only if it purely adds or tightens a check. Anything that loosens, removes or bypasses one waits for the developer's merge. The umbrella → `main` PR lists every protected slice.
+- **Questions:** the agent asks the advisor first and decides when one option is clearly right. Decisions recorded here, ADRs, anything the brief reserves for humans, and close calls still go to the developer.
+
+## D-016 Acceptance scenarios live on this repository's `main`
+
+2026-12-05, the developer's decision. Status: in force.
+
+- **Store:** `scenarios/` in this repository. The repository is public and `main` has a ruleset, so the GitHub Free warning about private repositories doesn't apply here. It does apply to the sandbox (X3), so nothing kept there is authoritative.
+- **Trusted ref:** a verifier reads scenarios from `main` only: never from the change under test, a feature branch or `software-factory`. It records the scenario commit in each verdict.
+- **Changes:** `scenarios/**` is a protected path (#97).
+  - A new scenario only adds a check, so its PR may merge into the umbrella (D-015). It becomes authoritative only when the developer merges the umbrella into `main`; that PR lists new scenarios for reading.
+  - Changing or removing a scenario loosens a check. That never merges without the developer.
+- **Verifier execution (S13):** a `pull_request` run uses the PR's own workflow file (#93 showed this). So the verifier may not take its workflow or its scenarios from the PR.
+- **Not enforcement:** `Protected paths` is a flag, and an interactive session acting as the developer can bypass the ruleset. What keeps an unattended implementer out is having no write access here (D-001, S5). S13 demonstrates it.
+- **Alternative not taken:** a separate private repository. It would add secrecy, but the brief says requirements shouldn't be hidden, and a private repository on GitHub Free has no rulesets.

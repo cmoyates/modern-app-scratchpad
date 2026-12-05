@@ -4,14 +4,19 @@
 //
 // posthog-js is imported on first use, so it stays out of the entry chunk.
 // Errors thrown before it loads are only caught by the router hook.
+import type { BeforeSendFn, PostHogConfig } from "posthog-js";
+
 const postHogProjectToken = import.meta.env.POSTHOG_PROJECT_TOKEN?.trim() ?? "";
 
 const missingTokenMessage =
   "POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured";
 
-// URL properties posthog-js fills in from the page. Their fragment is cut
-// before anything is sent: on the join page it's a viewer invitation (#39).
-const pageUrlProperties = ["$current_url", "$initial_current_url"];
+// A page URL's fragment never leaves the browser: on the join page it's a
+// viewer invitation (#39). posthog-js fills page URLs into several properties
+// (`$current_url`, `$session_entry_url`, `$initial_current_url`, ...), so
+// `disable_capture_url_hashes` drops fragments where it builds them, and this
+// cuts any left in a property named `...url`, in case a version adds one.
+const isUrlProperty = (key: string) => key.toLowerCase().endsWith("url");
 
 const withoutFragment = (url: string) => {
   const fragmentStart = url.indexOf("#");
@@ -19,42 +24,51 @@ const withoutFragment = (url: string) => {
   return fragmentStart === -1 ? url : url.slice(0, fragmentStart);
 };
 
+// Runs on every event before it leaves the browser.
+export const withoutPageUrlFragments: BeforeSendFn = (event) => {
+  if (event === null) {
+    return null;
+  }
+
+  for (const [key, url] of Object.entries(event.properties)) {
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- PostHog types properties as any: this is the boundary parse, and a non-string is left alone
+    if (isUrlProperty(key) && typeof url === "string") {
+      event.properties[key] = withoutFragment(url);
+    }
+  }
+
+  return event;
+};
+
+// Error tracking only: no pageviews, autocapture, recordings, surveys or
+// cookies. `disable_capture_url_hashes` is what keeps the fragment out of
+// requests posthog-js makes itself (`/flags`), which `before_send` never sees
+// (seen in a browser, posthog-js 1.457.5, 2026-12-05).
+export const postHogConfig = {
+  api_host: "https://us.i.posthog.com",
+  autocapture: false,
+  before_send: withoutPageUrlFragments,
+  capture_exceptions: true,
+  capture_pageleave: false,
+  capture_pageview: false,
+  disable_capture_url_hashes: true,
+  disable_session_recording: true,
+  disable_surveys: true,
+  persistence: "memory",
+} satisfies Partial<PostHogConfig>;
+
 let loadedPostHog: ReturnType<typeof loadPostHog> | undefined;
 
 const loadPostHog = async () => {
   const { default: posthog } = await import("posthog-js");
 
-  posthog.init(postHogProjectToken, {
-    api_host: "https://us.i.posthog.com",
-    autocapture: false,
-    before_send: (event) => {
-      if (event === null) {
-        return null;
-      }
-
-      for (const key of pageUrlProperties) {
-        const url: unknown = event.properties[key];
-
-        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- PostHog types properties as any: this is the boundary parse, and a non-string is left alone
-        if (typeof url === "string") {
-          event.properties[key] = withoutFragment(url);
-        }
-      }
-
-      return event;
-    },
-    capture_exceptions: true,
-    capture_pageleave: false,
-    capture_pageview: false,
-    disable_session_recording: true,
-    disable_surveys: true,
-    persistence: "memory",
-  });
+  posthog.init(postHogProjectToken, postHogConfig);
   posthog.register({
     // The browser can't see the Alchemy stage; `dev`/`live` match the stage
     // prefixes (`dev_<user>`, `live_<user>`) on server events.
     "deployment.environment.name": import.meta.env.DEV ? "dev" : "live",
     "service.name": "web-browser",
+    "service.version": import.meta.env.SERVICE_VERSION ?? "unknown",
   });
 
   return posthog;

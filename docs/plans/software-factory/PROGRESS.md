@@ -2,11 +2,224 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10a–b merged (#66–#87). S10c (credentials, stimulus URLs, one-spelling fix) in a PR. **Next:** S11 (coverage and mutation, advisory). S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a–c (#99–#101), Auth tests (#102) and the Auth span leak fix (#104) merged there; S18 ledger in a PR. **Protected slices for the umbrella → `main` PR:** #93 (`check.yml` trigger), #97 (`protected-paths.ts`), #98 (`scenarios/`), #102 (`apps/auth` test script). All additive. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
 
 ---
 
-## 2026-12-05 · S10c Property tests: session credentials and stimulus URLs; tokens get one spelling (G14; audit P.2 #6–#7) · review
+## 2026-12-05 · S18 Backpressure loop · review
+
+**Problem:** fixed defects left no record of why the gates missed them, or what now catches them.
+
+**Change:** `docs/agents/backpressure.md` holds three things:
+
+- the loop: which mechanism fits which kind of failure, choosing the cheapest reliable one with types first;
+- the rule that governance changes go in their own PR;
+- the ledger, BP-001–006, seeded from this program's own defects and gaps.
+
+`AGENTS.md` links it from the "Before you touch" table.
+
+**Closed while seeding:** the reset-token redaction had no lasting check, so `apps/auth` got a test suite (#102, protected and additive). CI ran its 8 tests.
+
+**Found while seeding (BP-007):** the Auth request span exported OAuth callback codes to PostHog. Fixed in #104 by exporting no Auth spans; production needs a deploy.
+
+**Open in the ledger:**
+
+- Workers-pool mutation (BP-005, protected tooling).
+- #94's survivors and coverage gaps (BP-006).
+- An automated check of exported spans (BP-007).
+- Nothing yet prompts a ledger entry when a defect is fixed. A PR-template line would, but that is a protected change for the developer.
+
+## 2026-12-05 · S15c Error alert to GitHub issues (G9) · merged #101
+
+**Decision (developer):** new PostHog error issues become GitHub issues in this repo, through PostHog's GitHub integration. This is S16's intake without code, and there's one GitHub issue per PostHog issue, so no duplicates. The developer connected the integration (this repository only) and created the alert in the UI.
+
+**Agent keys stay read-only:** a key with `hog_function:write` can create a destination that sends every event to any URL. An agent reads untrusted content, so it doesn't get that key.
+
+**The alert:** "Issue created · GitHub/needs-triage".
+
+- **Trigger and filter:** `$error_tracking_issue_created`, excluding stages that start with `dev`.
+- **Title:** `[error] <name>`.
+- **Body:** the PostHog link and issue id, the service, version and stage, and the exception text marked as untrusted. The template appends the in-app stack trace and a PostHog link.
+
+**Verified:** read back with the read-only key. It is enabled, with the template, trigger and `not_regex ^dev` filter. An exception with no stage still passes the filter.
+
+**Unverified:** no GitHub issue has been opened yet. That needs an exception from a non-dev stage, which only comes after a deploy. No error is raised on live to test it.
+
+**Follow-ups:**
+
+- **No labels:** the template has no labels field, so `needs-triage` isn't applied. Add it with a GitHub Action (protected, its own PR) or in S16.
+- **Public text:** exception text lands in a public issue. Auth's is content-free by design, but browser messages are whatever the code threw. S16 should check for secrets.
+
+## 2026-12-05 · S15b Auth Worker exceptions (G9) · merged #100
+
+**Problem:** Better Auth turns internal failures into 500 responses. So the Worker's Effect succeeded, `auth.request` stayed `Info`, and no `$exception` was sent: an Auth outage was invisible to error tracking.
+
+**Choice, with the advisor:** `$exception` rather than alerting on Error-level wide events in PostHog Logs. Web already reports that way, and S16 can then deduplicate on one key, PostHog's error-tracking issue id. Recorded here as an implementation choice within S15.
+
+**Change:**
+
+- **`sendException`** (`@repo/observability/errors`): one `$exception` linked to the current span, for Alchemy Effect Workers, which have no `ErrorReporter` boundary. It shares its send with the web reporter.
+- **Auth Worker:** a 5xx, or a rejected Better Auth handler (now answered 500), fails `auth.request` (`Error`) with `AuthServerError` and reports it in `Cloudflare.waitUntil`.
+- **Content:** the status, plus a rejected handler's error class. Never Better Auth's error text (emails, OAuth state). The path stays out of the message, so one fault is one PostHog issue. A rejected handler's message no longer reaches `error.message` on the wide event either.
+- **Path redaction:** `url.path` replaced the token in Better Auth's `/reset-password/:token` route. No reset token can be issued today (no `sendResetPassword`), so nothing has leaked.
+
+**Evidence:**
+
+- **Tests:** `sendException` sends one event with the release and trace ids, and sends nothing without a token.
+- **Error fields:** a test shows an error's other fields aren't sent. It first failed because posthog-node attaches source lines, and the test's literal was in them. Source lines hold code, never runtime values; the test's value is now built at run time.
+- **Forced 5xx under `alchemy dev`:** a temporary route died with a run-time marker (not committed). It showed:
+  - the caller got 500;
+  - `auth.request` had outcome `failure`, `AuthServerError`, `Auth answered 500 (TypeError)` and no marker;
+  - one `$exception` in PostHog: `service.name` `auth`, the stage `dev_<user>`, the version `<commit>-dirty`, a trace id, the same type and message, no marker.
+- **Reset path:** a GET of `/reset-password/<value>` logged `url.path` as `/reset-password/:token`.
+- **Local app:** under `alchemy dev`, email sign-in, `/api/me` and `get-session` answer 200, and `auth.request` events are `Info`.
+
+**Unverified:**
+
+- **Deployed Worker:** an Auth `$exception` from a deployed Worker hasn't been seen.
+- **No tests:** `apps/auth` has no tests. A Vitest config there is a protected change, for its own PR.
+
+## 2026-12-05 · S15a Release identity on exceptions (G9) · merged #99
+
+**Problem:** an `$exception` didn't say which deploy raised it. Without that, the factory can't tie an error to a release or check whether a fix stopped it.
+
+**Change:**
+
+- **Server:** every `$exception` now carries `service.version`, from the `SERVICE_VERSION` binding (`makeErrorReportingLayer`, new `version` option).
+- **Browser:** errors carry the same commit, exposed through `envPrefix`.
+- **Web OTLP:** spans and logs carry it as a resource attribute (Effect's `serviceVersion`).
+
+**Evidence:**
+
+- **Tests:** the reporter test asserts `service.version` on the event. The OTLP test asserts the version is in both signals; that test fails with the option removed.
+- **Bundle probe:** a `vite build` with `SERVICE_VERSION=s15probe5678` puts the value in the client bundle.
+- **Deploys:** PostHog's error-tracking releases show 12-character commits, read from the same `process.env.SERVICE_VERSION` by the source-map plugin. So the deploy build sees the stamp.
+- **Not seen:** no browser or server `$exception` with the version has been observed. That needs a deploy.
+
+**Left in S15:**
+
+- **Auth Worker:** exception reporting.
+- **Session Worker:** an error path to PostHog, with its wake CPU measured first (Free plan).
+- **Sync Worker:** skipped, being retired (#33).
+- **Alerts and webhook:** a PostHog alert plus webhook destination. This is external setup, so it needs the developer's OK.
+- **Deduplication:** rules for repeated errors.
+
+## 2026-12-05 · S12 Acceptance scenarios (G21) · merged #98
+
+**Decision (developer, D-016):** scenarios live in this repository's `scenarios/`, read from `main` only. `scenarios/**` is a protected path (#97, merged into the umbrella as additive).
+
+**The library** has eight scenarios, written from requirements and past defects, not from code. Sources: the "Done when" sections of #15–#40, `docs/plans/remote-assessment.md`, the hard rules, and the defects fixed in #88 and #96.
+
+- SC-001: a full assessment with a guest.
+- SC-002: the guest seat (single use, preview-safe, revocation).
+- SC-003: viewer secrecy and roles.
+- SC-004: the four endings and what each stores.
+- SC-005: the resume window and the cap.
+- SC-006: assessor isolation.
+- SC-007: stimulus access.
+- SC-008: secrets never leave.
+
+Each scenario has the same sections: intent, sources, actors and interfaces, initial state, steps with observable results, persisted effects, invariants and evidence (`scenarios/README.md`).
+
+**Kept apart from `verify-web`:** its feature files are recipes (exact names, commands, evidence paths) and stay where they are. A scenario says what must hold and may point to a recipe for how to drive it.
+
+**Checked against the docs, and corrected before committing.** Three steps first stated behaviour no requirement does:
+
+- an expired image link refreshing on its own;
+- an archived subject staying reachable by id;
+- what a revoked guest's screen shows.
+
+They now state only what the docs require. Steps that need 10 minutes or 4 hours say so, and name a deterministic test with a controlled clock as their evidence.
+
+**Corrected after review, before merge** (a merged scenario can't be corrected without the developer):
+
+- **SC-007:** now matches the documented design. An image link works for whoever holds it until it expires; the requirement is an access check before issue, a short life and one image per link.
+- **SC-008:** a run where no telemetry is sent is `inconclusive`, not `pass` (posthog-js drops headless traffic). Steps now reach sign-in and search, so their invariants can fail.
+- **Evidence from tests:** test evidence must come from `main` or the verifier, never the change's own tests.
+- **Results:** no supported interface returns saved responses yet, so those read-backs are `blocked` until #38.
+- **Cleanup:** SC-004's "nothing kept" is narrowed to session data, with a pointer to #59's empty bookkeeping.
+- **Feedback mode:** `viewerFeedback: selection` is now a precondition where the guest must see their selection.
+
+**Not yet exercised:** no verifier has run these. S13 does, and demonstrates that an implementer can't change them to pass.
+
+## 2026-12-05 · Fix: a viewer invitation could reach PostHog in page-URL properties and the `/flags` request · merged #96
+
+**Found by** S11's check of the URL-fragment scrub: does it cover every property that carries a page URL?
+
+**Experiment (no network).** A static page loaded the installed posthog-js 1.457.5 with the app's settings and opened with a fake `#invitation=probe-token`. Headless Chrome needed `opt_out_useragent_filter`. It sent to a dead local port (`127.0.0.1:9`) with compression off, and a HAR recorded each request. It ran with the library on a static page, not the app's own `init`, so the app itself is unverified in a browser.
+
+**With the old settings, the fragment was in:**
+
+- `$current_url` and `$session_entry_url` of a plain event and of a `$exception` (`new Error("probe")`). The scrub cut only `$current_url` and `$initial_current_url`.
+- **The body of posthog-js's own `POST /flags/` request.** That request never passes through `before_send`, so no scrub could reach it.
+
+**Fix:**
+
+- `disable_capture_url_hashes: true`. With it, the fragment was in no request URL or body.
+- `before_send` now cuts the fragment from every property named `...url`, not a fixed list.
+- `postHogConfig` is an exported constant, so a test fails if either setting is dropped. The scrub test includes `$session_entry_url` and fails on the old code.
+
+**Not covered:**
+
+- The invitation is sent only in `POST /api/join`'s body. A failed join is handled and shown as an alert, so it doesn't become an uncaught error PostHog captures.
+- Error _messages_ aren't scrubbed by either setting. None found that print the invitation.
+- `advanced_disable_flags` would drop `/flags` altogether, but it also turns off PostHog's remote configuration. Not needed for this fix.
+
+**Exposure:** a PostHog query that returned counts only (no values) found 1 browser `$exception` in 90 days, with no fragment and no join-page entry URL. `/flags` requests aren't stored as events, so nothing can show whether any reached PostHog. Invitations expire within 4 h and are single use.
+
+**Not live until deployed:** production keeps the old behaviour until `software-factory` merges into `main` and is deployed. A smaller PR into `main` is possible if wanted sooner.
+
+## 2026-12-05 · S11 Coverage and mutation, advisory (G15, G16) · merged #95
+
+**Mutation: Fallow works on the Node pool.** The audit's blocker ("vitest is not installed" under Bun's isolated layout) is gone in Fallow 3.53. Run from the repo root, it now fails differently: with no root Vitest config, Vitest collects every package's tests, and the Workers-pool ones fail outside their pool (`cloudflare:test`). Rooted at the package (`--root packages/domain`; web with `--runner-project browser-code`), it runs clean. Domain takes 31 s for 404 mutants. Times and scores are in `docs/agents/coverage-and-mutation.md`.
+
+**Workers pool: no working mutation setup yet.**
+
+- **Fallow:** its runner calls `module.registerHooks`, which workerd doesn't implement, so all baseline tests fail in `apps/session`, `packages/db` and `apps/web/src/server`.
+- **`@mizchi/mutator` 0.5.7:** read, not run. Its Vite transform could work in workerd; its pool defaults to `forks` (`options.pool ?? 'forks'`), and passing the Cloudflare pool is untried.
+- **Fallow `mutation test-run` with its `fallowMutation()` Vitest plugin:** untried; it needs a protected Vitest config change.
+- **StrykerJS:** the audit found it doesn't support custom pools (not checked here).
+- **Substitute:** per-PR planted bugs. A file-rewrite runner over `fallow mutation --plan` would be new protected tooling; it's an open question, not built.
+
+**Coverage: V8 works in both pools** (`@vitest/coverage-v8` 5.1.2; `@cloudflare/vitest-plugin` 1.10.3 enables workerd's inspector for it), checked per file in each pool. Lines / branches:
+
+| Package       | Lines | Branches |
+| ------------- | ----- | -------- |
+| domain        | 80%   | 93%      |
+| observability | 76%   | 79%      |
+| design-tokens | 100%  | 100%     |
+| db            | 88%   | 89%      |
+| session       | 91%   | 80%      |
+| web           | 48%   | 31%      |
+
+Web is low because of components and routes, which have no component tests. Contracts has no test script, so no coverage of its own. Feeding measured coverage to `fallow health --coverage` (a merged map) cut CRAP findings from 25 to 17. The ones dropped (`session.ts` `handleRequest`, the `session-room.ts` handlers) are reached through the Worker entry, which static reach misses. All 17 remaining are untested: components, the Vite config and the smoke script. No thresholds: G15 asks for none, and a target invites tests that run code without checking it.
+
+**What the tools found, fixed here** (tests only, except one extraction):
+
+- **Domain (83.5% → 87%):**
+  - a region past the image's **bottom** edge was never refused in a test (only the right edge was);
+  - zero container width and zero image height weren't tested on their own;
+  - the presenter view's taps were never checked to be the current question's only;
+  - no question with more than the minimum number of regions was tested.
+- **Observability (79.7% → 82.5%):** an interrupted unit's wide event (Info, `InterruptError` type, no message) was never reached; `duration_ms` was only checked to be `>= 0`.
+- **Browser error tracking: the no-secrets rule enforced by untested code.** `before_send` cuts the URL fragment (on the join page, the viewer invitation) before error events go to PostHog, and no test reached it. It is now a named export, `withoutPageUrlFragments`, with a test. The planted bug "fragment kept" fails it. Unverified in a browser. The test can't show the two-key list is complete: PostHog also merges session properties into every event, including `$session_entry_url`, which keeps its fragment unless `disable_capture_url_hashes` is set. That likely leak gets the next slice.
+
+**Equivalent mutants, documented rather than tested:**
+
+- `attemptResultsOf`'s `status === "active" ||`: an active session always has `endedAt === null`.
+- Edge-tolerance `>=` vs `>` at ±1e-9.
+- `Tap` by `system`: unreachable by design.
+
+**Filed:**
+
+- #94: survivors in the live session client (`requestStimulus`, `connectionLoop`); no coverage for `current-user`, `session-atoms`, the composition root, the R2 adapter and telemetry wiring.
+- #33 comment: `notes-collection.test.ts` "delete removes the row once synced" depends on an earlier test in its file.
+
+**Verification:** `verify:pr` green. Each package's mutation run repeated after the fixes (numbers above); observability ran twice to check timeout stability (10–11). Coverage numbers are from after the fixes.
+
+**Open question:** whether to build a Workers-pool mutation runner (protected tooling). Not needed for S11.
+
+## 2026-12-05 · S10c Property tests: session credentials and stimulus URLs; tokens get one spelling (G14; audit P.2 #6–#7) · merged #88
 
 **Change: tests.**
 
