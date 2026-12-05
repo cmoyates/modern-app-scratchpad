@@ -332,6 +332,11 @@ export const PresenterSession = ({ attemptId }: { attemptId: string }) => {
         <output className="text-muted-foreground text-sm">
           {saveMessage(view.view.status, finalization)}
         </output>
+        {view.view.status === "discarded" ? null : (
+          <Link params={{ attemptId }} to="/attempts/$attemptId/results">
+            View results
+          </Link>
+        )}
         <BackToAccount />
       </SessionNotice>
     );
