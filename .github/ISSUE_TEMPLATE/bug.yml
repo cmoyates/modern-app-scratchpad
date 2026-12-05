@@ -1,0 +1,46 @@
+name: Bug
+description: Something doesn't work as it should.
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste a signed stimulus URL, a session credential or invitation link, an OAuth code, a token or anyone's personal data. Redact them.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest steps that show it. Include the stage (`dev_*` or `live_*`), browser and device when it matters.
+      placeholder: |
+        1. Start a session for an attempt
+        2. Open the invitation on a phone
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Live session (presenter or viewer)
+        - Video / connection
+        - Subjects, attempts or library
+        - Sign-in / account
+        - Notes (being retired, #33)
+        - Mobile app
+        - CI, tooling or docs
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Error text, wide-event names and trace ids, screenshots, commit. Redacted.
