@@ -21,7 +21,10 @@ import type {
   AssessmentDefinition,
   AssessmentState,
 } from "@repo/domain/assessment-session";
+import { attemptResultsOf } from "@repo/domain/attempt-results";
+import type { AttemptResults } from "@repo/domain/attempt-results";
 import type { AssessmentRejectionReason } from "@repo/domain/errors/assessment-command-rejected-error";
+import type { Option } from "effect";
 import { Clock, Context, Effect, Layer, Result, Schema } from "effect";
 
 import { SessionAttemptMismatchError } from "./session-attempt-mismatch-error";
@@ -93,10 +96,10 @@ export class SessionEngine extends Context.Service<
   SessionEngine,
   {
     // Pins the session id, the attempt and its definition. Idempotent for the
-    // same session and attempt.
+    // same session and attempt; true only for the call that pinned them.
     readonly initialize: (
       input: SessionIdentity & { readonly definition: AssessmentDefinition }
-    ) => Effect.Effect<void, SessionAttemptMismatchError>;
+    ) => Effect.Effect<boolean, SessionAttemptMismatchError>;
     // The stimulus images this session's assessment shows: the only ones its
     // participants may get URLs for.
     readonly stimulusAssetIds: Effect.Effect<
@@ -117,6 +120,14 @@ export class SessionEngine extends Context.Service<
       actor: ActorRole,
       command: AssessmentCommand
     ) => Effect.Effect<SessionCommandOutcome, SessionNotInitializedError>;
+    // What D1 gets once the session has ended (#40); none while it runs.
+    readonly results: Effect.Effect<
+      Option.Option<AttemptResults>,
+      SessionNotInitializedError
+    >;
+    // Drops the replayed state after the session's rows are deleted
+    // (finalization), so the next call reads storage again and finds none.
+    readonly forget: Effect.Effect<void>;
   }
 >()("@repo/session/SessionEngine") {
   static readonly layer = Layer.effect(
@@ -171,7 +182,7 @@ export class SessionEngine extends Context.Service<
         if (existing !== undefined) {
           return existing.attemptId === input.attemptId &&
             existing.sessionId === input.sessionId
-            ? undefined
+            ? false
             : yield* new SessionAttemptMismatchError();
         }
 
@@ -181,6 +192,8 @@ export class SessionEngine extends Context.Service<
           input.attemptId,
           encodeDefinition(input.definition)
         );
+
+        return true;
       });
 
       const handle = Effect.fnUntraced(function* handle(
@@ -231,12 +244,24 @@ export class SessionEngine extends Context.Service<
         });
       });
 
+      const results = requireLoaded.pipe(
+        Effect.map(({ attemptId, sessionId, state }) =>
+          attemptResultsOf(state, { attemptId, sessionId })
+        )
+      );
+
+      const forget = Effect.sync(() => {
+        loaded = undefined;
+      });
+
       return SessionEngine.of({
+        forget,
         identity: requireLoaded.pipe(
           Effect.map(({ attemptId, sessionId }) => ({ attemptId, sessionId }))
         ),
         handle,
         initialize,
+        results,
         stimulusAssetIds: requireLoaded.pipe(
           Effect.map(
             ({ state }) =>

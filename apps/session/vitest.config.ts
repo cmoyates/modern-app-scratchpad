@@ -12,7 +12,7 @@ import {
   ALCHEMY_DEFAULT_TABLE,
   readMigrationRecords,
 } from "@alchemy.run/sql/Migrations";
-import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect } from "effect";
 import { defineConfig } from "vitest/config";
@@ -32,6 +32,13 @@ const sqlMigrations = {
   [`alchemy:sql-migrations:${JSON.stringify([migrationsDir, ALCHEMY_DEFAULT_TABLE])}`]:
     { _tag: "Cloudflare.SqlMigrations", records, table: ALCHEMY_DEFAULT_TABLE },
 };
+
+// The app's D1 (finalization writes there), migrated before each test file
+// (`test/apply-migrations.ts`). Bound under the Database resource's logical
+// id, as `Cloudflare.D1.QueryDatabase(Database)` reads it.
+const d1Migrations = await readD1Migrations(
+  path.join(repoRoot, "packages/db/migrations")
+);
 
 // `import * as Cloudflare from "@alchemy.run/cloudflare"` loads the whole
 // barrel here: Alchemy's bundler trims it (namespace rewrite + lazy barrel),
@@ -60,14 +67,19 @@ export default defineConfig({
           SERVICE_VERSION: "test",
           SESSION_CREDENTIAL_SECRET: "test-session-credential-secret",
           STIMULUS_URL_SECRET: "test-stimulus-url-secret",
+          TEST_MIGRATIONS: d1Migrations,
         },
         compatibilityDate: DEFAULT_COMPATIBILITY_DATE,
         compatibilityFlags: withDefaultFlags(undefined, { isExternal: false }),
+        d1Databases: ["Database"],
         durableObjects: {
           SessionRoom: { className: "SessionRoom", useSQLite: true },
         },
       },
     }),
   ],
-  test: { include: ["test/**/*.test.ts"] },
+  test: {
+    include: ["test/**/*.test.ts"],
+    setupFiles: ["./test/apply-migrations.ts"],
+  },
 });

@@ -141,6 +141,8 @@ export interface AssessmentState {
   readonly appliedCommandIds: ReadonlySet<string>;
   readonly currentQuestionIndex: number;
   readonly definition: AssessmentDefinition;
+  // When the session ended (milliseconds since the epoch); null while active.
+  readonly endedAt: number | null;
   // Number of events applied; projections carry it so clients can order them.
   readonly revision: number;
   readonly status: SessionStatus;
@@ -153,6 +155,7 @@ export const initialState = (definition: AssessmentDefinition) => {
     appliedCommandIds: new Set(),
     currentQuestionIndex: 0,
     definition,
+    endedAt: null,
     revision: 0,
     status: "active",
     taps: [],
@@ -196,7 +199,11 @@ export const evolve = (state: AssessmentState, event: AssessmentEvent) => {
     }
 
     case "SessionEnded": {
-      return { ...next, status: event.outcome } satisfies AssessmentState;
+      return {
+        ...next,
+        endedAt: event.at,
+        status: event.outcome,
+      } satisfies AssessmentState;
     }
 
     default: {

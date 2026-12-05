@@ -4,11 +4,14 @@ import { NodeRuntime } from "@effect/platform-node";
 // joins as one, opens both sockets and drives them. One line per check: ids,
 // outcomes and timings only (never a credential, invitation or URL).
 //
-//   bun run smoke [baseUrl] [--taps N --every SECONDS]
+//   bun run smoke [baseUrl] [--taps N --every SECONDS] [--end save|discard|complete] [--await-timeout]
 //
 // Defaults: http://localhost:3000 (`bun run dev`) and the local test account
 // (SMOKE_EMAIL / SMOKE_PASSWORD override it). With `--taps`, the viewer then
 // taps every SECONDS: a scripted session for measuring DO duration and rows.
+// `--end` picks how the presenter ends it (default save) and checks D1 after
+// finalization (#40); `--await-timeout` then waits out the resume window of
+// a session nobody joined (10+ min).
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
 import {
   RedeemInvitationResponseSchema,
@@ -46,6 +49,8 @@ import {
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import * as Socket from "effect/socket/Socket";
 
+import { resumeWindow } from "../src/session-lifetime";
+
 const flagValue = (name: string) => {
   const index = process.argv.indexOf(`--${name}`);
 
@@ -63,6 +68,21 @@ const baseUrl = firstPositional ?? "http://localhost:3000";
 const timedTaps = Number(flagValue("taps") ?? "0");
 const tapEvery = Duration.seconds(Number(flagValue("every") ?? "20"));
 const replyTimeout = Duration.seconds(10);
+
+// How the presenter ends the session (#40), and the status D1 then has.
+const endings = ["save", "discard", "complete"] as const;
+
+const ending =
+  endings.find((candidate) => candidate === flagValue("end")) ?? "save";
+
+const expectedStatus = {
+  complete: "completed",
+  discard: "discarded",
+  save: "incomplete",
+} as const;
+
+// Also wait out the resume window of a session nobody joined (10+ min).
+const awaitTimeout = process.argv.includes("--await-timeout");
 
 const encodeClientMessage = Schema.encodeEffect(SessionClientMessageJson);
 
@@ -291,6 +311,84 @@ const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     }))
   );
 
+type Participant = Effect.Success<ReturnType<typeof connect>>;
+
+// The presenter ends the session the chosen way (`--end`).
+const endSession = Effect.fn("endSession")(function* endSession(
+  presenter: Participant,
+  fromRevision: number
+) {
+  const random = yield* SecureRandom.SecureRandom;
+
+  if (ending !== "complete") {
+    return yield* presenter.send({
+      _tag: "Command",
+      command: {
+        _tag: ending === "discard" ? "ExitWithoutSaving" : "SaveAndExit",
+        commandId: yield* random.uuidV4(),
+      },
+    });
+  }
+
+  // `Next` past the last question completes it. Each step asks for the
+  // current view (`Hello`), skipping older ones still queued.
+  let revision = fromRevision;
+
+  for (;;) {
+    yield* presenter.send({ _tag: "Hello" });
+
+    let latest = yield* presenter.next("PresenterView");
+
+    while (latest.view.revision < revision) {
+      latest = yield* presenter.next("PresenterView");
+    }
+
+    if (latest.view.status !== "active") {
+      return;
+    }
+
+    yield* presenter.send({
+      _tag: "Command",
+      command: {
+        _tag: "Next",
+        commandId: yield* random.uuidV4(),
+        questionId: latest.view.question.id,
+      },
+    });
+    ({ revision } = yield* presenter.next("Accepted"));
+  }
+});
+
+// Finalization (#40): saved to D1, then the presenter is closed too.
+const awaitSaved = Effect.fn("awaitSaved")(function* awaitSaved(
+  presenter: Participant
+) {
+  for (;;) {
+    const { state } = yield* presenter.next("Finalization");
+
+    if (state === "saved") {
+      return state;
+    }
+  }
+});
+
+// A session never joined: its resume window ends it.
+const checkTimedOut = Effect.fn("checkTimedOut")(function* checkTimedOut(
+  assessor: Assessor,
+  attemptId: string
+) {
+  yield* Console.log("waiting out the other session's resume window…");
+  yield* Effect.sleep(Duration.sum(resumeWindow, Duration.seconds(15)));
+
+  const timedOut = yield* assessor.getAttempt({ id: attemptId });
+
+  yield* check(
+    "an unjoined session times out into incomplete",
+    timedOut.status === "incomplete",
+    timedOut.status
+  );
+});
+
 const program = Effect.gen(function* smoke() {
   const assessor = yield* makeAssessor(yield* signIn);
   const session = yield* startSession(assessor);
@@ -509,14 +607,26 @@ const program = Effect.gen(function* smoke() {
   }
 
   // Ending the session puts the guest out for good.
-  yield* presenter.send({
-    _tag: "Command",
-    command: { _tag: "SaveAndExit", commandId: yield* random.uuidV4() },
-  });
+  yield* endSession(presenter, current.view.revision);
 
   yield* check(
     "ending the session closes the guest's socket",
     (yield* newViewer.closeCode) === 4410
+  );
+
+  const finalization = yield* awaitSaved(presenter);
+  const saved = yield* assessor.getAttempt({ id: session.attemptId });
+
+  yield* check(
+    `finalized: D1 has the ending (${ending})`,
+    finalization === "saved" &&
+      saved.status === expectedStatus[ending] &&
+      (yield* presenter.closeCode) === 4410,
+    saved.status
+  );
+  yield* check(
+    "the presenter's credential is closed at once with 4410",
+    (yield* deadSeatCloseCode(url, session.presenterCredential)) === 4410
   );
 
   const [afterEnd, inviteAfterEnd] = yield* Effect.all(
@@ -531,6 +641,10 @@ const program = Effect.gen(function* smoke() {
     "after the end, the guest credential gets 4410 and new links are refused",
     afterEnd === 4410 && inviteAfterEnd._tag === "AttemptNotLiveError"
   );
+
+  if (awaitTimeout) {
+    yield* checkTimedOut(assessor, otherSession.attemptId);
+  }
 
   return yield* failures > 0
     ? Effect.die(new Error(`${failures} check(s) failed`))

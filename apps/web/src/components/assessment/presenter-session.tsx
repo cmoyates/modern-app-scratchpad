@@ -7,6 +7,7 @@ import {
   useAtomSet,
   useAtomValue,
 } from "@effect/atom-react";
+import type { SessionFinalization } from "@repo/contracts/session-socket";
 import type {
   PresenterView,
   SessionOutcome,
@@ -49,6 +50,22 @@ const outcomeTitles: Record<SessionOutcome, string> = {
   discarded: "Exited without saving",
   expired_incomplete: "Session timed out",
   saved_incomplete: "Saved and exited",
+};
+
+// Where the save to D1 is (#40). Until the session says, it's saving.
+const saveMessage = (
+  outcome: SessionOutcome,
+  finalization: SessionFinalization | null
+) => {
+  if (finalization === "retrying") {
+    return "Not saved yet. Retrying…";
+  }
+
+  if (finalization !== "saved") {
+    return "Saving…";
+  }
+
+  return outcome === "discarded" ? "Nothing was kept." : "Saved.";
 };
 
 // By error tag; anything else (or no error) gets the generic message.
@@ -301,7 +318,24 @@ export const PresenterSession = ({ attemptId }: { attemptId: string }) => {
     return <SessionNotice title="Starting the session…" />;
   }
 
-  const { connection, stimuli, view } = result.value;
+  const { connection, finalization, stimuli, view } = result.value;
+
+  // An ended session's notice outlasts its sockets: they close (4410) once
+  // the results are saved.
+  if (view?._tag === "PresenterView" && view.view.status !== "active") {
+    return (
+      <SessionNotice title={outcomeTitles[view.view.status]}>
+        <p>
+          {view.view.answeredQuestionIds.length} of {view.view.questionCount}{" "}
+          questions answered.
+        </p>
+        <output className="text-muted-foreground text-sm">
+          {saveMessage(view.view.status, finalization)}
+        </output>
+        <BackToAccount />
+      </SessionNotice>
+    );
+  }
 
   if (connection._tag === "Closed") {
     return (
@@ -314,18 +348,6 @@ export const PresenterSession = ({ attemptId }: { attemptId: string }) => {
 
   if (view?._tag !== "PresenterView") {
     return <SessionNotice title="Connecting…" />;
-  }
-
-  if (view.view.status !== "active") {
-    return (
-      <SessionNotice title={outcomeTitles[view.view.status]}>
-        <p>
-          {view.view.answeredQuestionIds.length} of {view.view.questionCount}{" "}
-          questions answered.
-        </p>
-        <BackToAccount />
-      </SessionNotice>
-    );
   }
 
   return (

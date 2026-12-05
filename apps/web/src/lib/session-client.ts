@@ -8,6 +8,7 @@ import {
 } from "@repo/contracts/session-socket";
 import type {
   SessionClientMessage,
+  SessionFinalization,
   SessionRole,
   SessionServerMessage,
 } from "@repo/contracts/session-socket";
@@ -71,10 +72,13 @@ interface SessionState {
   // The newest view seen (highest revision), kept across reconnects.
   readonly view: SessionView | null;
   readonly stimuli: ReadonlyMap<string, SessionStimulus>;
+  // Presenter only: where an ended session's save to D1 is (#40).
+  readonly finalization: SessionFinalization | null;
 }
 
 const initialState: SessionState = {
   connection: { _tag: "Connecting" },
+  finalization: null,
   stimuli: new Map(),
   view: null,
 };
@@ -261,6 +265,15 @@ export const makeSessionClient = Effect.fnUntraced(function* makeSessionClient(
         return update((current) => ({
           ...current,
           stimuli: new Map(current.stimuli).set(assetId, { expiresAt, url }),
+        }));
+      }
+
+      case "Finalization": {
+        // `saved` is final: a late `retrying` never replaces it.
+        return update((current) => ({
+          ...current,
+          finalization:
+            current.finalization === "saved" ? "saved" : message.state,
         }));
       }
 

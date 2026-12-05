@@ -12,7 +12,8 @@
     "./notes": "./src/notes.ts",
     "./subjects": "./src/subjects.ts",
     "./sync": "./src/sync.ts",
-    "./attempts": "./src/attempts.ts"
+    "./attempts": "./src/attempts.ts",
+    "./attempt-results": "./src/attempt-results.ts"
   },
   "scripts": {
     "typecheck": "bun check --no-script -p tsconfig.json",
