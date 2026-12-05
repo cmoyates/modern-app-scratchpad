@@ -170,4 +170,4 @@ The five default roles: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-
 
 ### Domain docs
 
-Single-context: one root `GLOSSARY.md` and `docs/adr/`, created when first needed. See `docs/agents/domain.md`.
+Single-context: root `GLOSSARY.md` (use its terms in code, issues and PRs) and `docs/adr/` (architecture decisions; read the ones touching your area, and flag a conflict instead of silently overriding one). Updated through the `domain-modeling` skill. Software factory process decisions live in `docs/plans/software-factory/DECISIONS.md`, not in ADRs. See `docs/agents/domain.md`.
