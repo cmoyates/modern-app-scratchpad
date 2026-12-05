@@ -499,6 +499,33 @@ describe("session client", () => {
     })
   );
 
+  it.effect("keeps an image's URL while the question stays on it", () =>
+    Effect.gen(function* sameAssetKeepsUrl() {
+      const session = makeSession();
+      yield* startClient(session);
+      const connection = lastConnection(session);
+
+      yield* deliver(connection, {
+        _tag: "Stimulus",
+        assetId: "asset-1",
+        expiresAt: 300,
+        url: "/api/stimuli/asset-1?sig=x",
+      });
+      yield* advance(301_000);
+
+      // The image is already loaded: a new URL would only reload it.
+      yield* deliver(connection, {
+        _tag: "ViewerView",
+        view: viewerView(2),
+      });
+      yield* settle;
+
+      expect(tagsSent(connection).filter((tag) => tag !== sessionPing)).toEqual(
+        ["Hello", "StimulusRequest"]
+      );
+    })
+  );
+
   it.effect("asks again on a new connection for an unanswered image", () =>
     Effect.gen(function* stimulusAfterReconnect() {
       const session = makeSession();
