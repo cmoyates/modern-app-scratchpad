@@ -7,6 +7,13 @@
       "source": "vercel/turborepo",
       "sourceType": "github"
     },
+    "create-verification-skill": {
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "computedHash": "31c6b5b22baa59f8963c21acef73ff225d557dc76b01465ea41abc870607c9de",
+      "skillPath": "harness/pstack/claude-code/skills/create-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
     "effect-ts": {
       "commit": "155c50c911f9c99c294ef8a4461981c5bbe6453e",
       "computedHash": "0e5d926566561f7fe206f5f60c1c53e21d1519fd6de8408a7e3c9934d55ad04f",
@@ -19,6 +26,13 @@
       "computedHash": "cca34d2c8b75cd9d9a2f3b4e704130e68c046a263325108a0b2740b328a39480",
       "skillPath": "skills/logging-best-practices/SKILL.md",
       "source": "boristane/agent-skills",
+      "sourceType": "github"
+    },
+    "maintain-verification-skill": {
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "computedHash": "faab042b93816a301022006190fea0bc74f3f0d531c679fcce51c34329f00ce3",
+      "skillPath": "harness/pstack/claude-code/skills/maintain-verification-skill/SKILL.md",
+      "source": "cursor/plugins",
       "sourceType": "github"
     },
     "turborepo": {
