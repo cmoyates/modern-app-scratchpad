@@ -6,6 +6,28 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · S14 First real issue through the loop · done (one run)
+
+**What happened, for #141** (the server half of #38: read an attempt's results through `AssessorRpc`):
+
+- I wrote the issue, and the owner's label started the agent.
+- The agent opened PR #142 (3 refused commands). It touched 11 files: repo read, domain schema, a new wire-safe `AttemptNotEndedError`, the RPC and handler, the live layer, docs, and repo and RPC tests.
+- CI passed 7/7, and `Agent verify` said `pass`.
+- My review re-ran three mutations by hand: the owner filter removed, the answer in its own history, and taps returned for a discarded attempt. The agent's tests caught each one.
+- The developer merged it.
+
+**Seen:**
+
+- The agent followed the repo's patterns without help: `SqlSchema` reads, owner scoping in each query, `CurrentUser`, a wide event with counts only, and the docs updated.
+- The issue's precision mattered. Its done-when list became the tests.
+
+**Gaps:**
+
+- **The verifier didn't read the issue.** It judged #142 against the PR body's restatement of #141. Here that restatement was accurate. The cause isn't in the log, because the model's output is off. The fix is to keep the run transcript as a short-lived artifact, or to make the gate pass the linked issue's text in. Both mean a change to `agent-verify.yml`, so the developer merges it.
+- **Unnamed refusals:** each run still refuses a few commands that the log doesn't name.
+
+**Next:** more real issues. Candidates: #38's screens (they need browser checks, so the verifier marks them `blocked`), and #37.
+
 ## 2026-12-05 · S13 Independent verifier: built and probed · done
 
 **Built:**
