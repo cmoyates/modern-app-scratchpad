@@ -6,6 +6,29 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · S15 Session Worker CPU measured · done (measurement), findings in #151
+
+**How (the developer's OK):**
+
+- **Stage:** a throwaway `cpu-probe` stage, deployed then destroyed. Its R2 bucket was emptied by key first, and no resources were left.
+- **Tail:** `wrangler tail` piped through `jq` to timing fields only, so no URL, header or payload was ever printed.
+- **Traffic:** the `apps/session` smoke script drove 6 sessions (complete, save, discard) and 6 unjoined ones that timed out.
+
+**Result:** every wake ended `ok`, with no exceptions.
+
+| Wake                  | CPU (ms)      |
+| --------------------- | ------------- |
+| Socket message        | 1–7, median 2 |
+| `invite`, `redeem`    | 1–6           |
+| Finalize alarm (warm) | 9             |
+| `start` (first wake)  | **29–36**     |
+| Timeout alarm (cold)  | **35–62**     |
+| Its finalize alarm    | **12–19**     |
+
+**Meaning:** a `SessionRoom`'s first or cold wake costs 3–6× the Free plan's 10 ms, every session. Nothing was cut off here. What Cloudflare enforces for Durable Objects on Free still has to be checked against the docs. #151 tracks profiling and cutting it.
+
+**Decision for S15:** no per-wake telemetry exporter on the Session Worker. It adds 20–40 ms per wake (#20). Error reporting there must cost nothing on the success path; the developer decides how when S15's error path is picked up.
+
 ## 2026-12-05 · S14 First real issue through the loop · done (one run)
 
 **What happened, for #141** (the server half of #38: read an attempt's results through `AssessorRpc`):
