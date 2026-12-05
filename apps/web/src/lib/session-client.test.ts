@@ -208,6 +208,32 @@ describe("session client", () => {
     );
   });
 
+  test("keeps where an ended session's save is; saved stays saved", async () => {
+    await runTest(
+      Effect.gen(function* finalization() {
+        const session = makeSession();
+        const client = yield* startClient(session);
+        const connection = lastConnection(session);
+
+        const saved = () =>
+          SubscriptionRef.get(client.state).pipe(
+            Effect.map((state) => state.finalization)
+          );
+
+        expect(yield* saved()).toBeNull();
+
+        yield* deliver(connection, { _tag: "Finalization", state: "retrying" });
+        yield* settle;
+        expect(yield* saved()).toBe("retrying");
+
+        yield* deliver(connection, { _tag: "Finalization", state: "saved" });
+        yield* deliver(connection, { _tag: "Finalization", state: "retrying" });
+        yield* settle;
+        expect(yield* saved()).toBe("saved");
+      })
+    );
+  });
+
   test("asks again for an image whose URL expired while on another", async () => {
     await runTest(
       Effect.gen(function* stimulusExpiry() {
