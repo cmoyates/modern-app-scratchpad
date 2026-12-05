@@ -17,16 +17,7 @@ import {
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
 import { makeCallback } from "alchemy/Callback";
 import { RuntimeContext } from "alchemy/RuntimeContext";
-import {
-  Cause,
-  Clock,
-  Context,
-  Duration,
-  Effect,
-  Layer,
-  Option,
-  Predicate,
-} from "effect";
+import { Cause, Clock, Context, Duration, Effect, Layer, Option } from "effect";
 
 import { SessionEngine } from "./session-engine";
 import { SessionFinalizer } from "./session-finalizer";
@@ -40,17 +31,6 @@ export const sessionCap = Duration.hours(4);
 const capJob = "cap";
 const windowJob = "window";
 const finalizeJob = "finalize";
-
-// The failure's tag (a typed error) or name (a defect), for the wide event.
-const errorTypeOf = (cause: Cause.Cause<unknown>) => {
-  const error = Cause.squash(cause);
-
-  if (Predicate.hasProperty(error, "_tag") && Predicate.isString(error._tag)) {
-    return error._tag;
-  }
-
-  return error instanceof Error ? error.name : "unknown";
-};
 
 type ExpiryReason = "resume_window" | "cap";
 
@@ -171,13 +151,13 @@ export class SessionLifetime extends Context.Service<
 
             case "Failed": {
               yield* annotateWideEvent({
-                "error.type": errorTypeOf(run.cause),
                 "session.finalize_failures": run.failures,
               });
               yield* sockets.tellPresenter("retrying");
 
               // The scheduler redelivers a handler that dies: 2 s doubling,
-              // then hourly, never dropped. Storage stays as it is.
+              // then hourly, never dropped. Storage stays as it is. The wide
+              // event names the error from this defect.
               return yield* Effect.die(Cause.squash(run.cause));
             }
 

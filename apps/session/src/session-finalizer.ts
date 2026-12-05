@@ -7,7 +7,7 @@
 // A failed write leaves everything in place and counts the failure, so the
 // presenter sees "not saved yet, retrying" and the next run tries again.
 import { AttemptResultsRepo } from "@repo/db";
-import { Context, Effect, Layer, Option } from "effect";
+import { Context, Effect, Exit, Layer, Option } from "effect";
 import type { Cause } from "effect";
 
 import { SessionEngine } from "./session-engine";
@@ -94,14 +94,13 @@ export class SessionFinalizer extends Context.Service<
           return { _tag: "Active" } satisfies FinalizeRun;
         }
 
-        const written = yield* repo
-          .finalize(results.value)
-          .pipe(Effect.sandbox, Effect.result);
+        const written = yield* repo.finalize(results.value).pipe(Effect.exit);
 
-        if (written._tag === "Failure") {
+        // Defects too: whatever stopped the save, storage stays for a retry.
+        if (Exit.isFailure(written)) {
           return {
             _tag: "Failed",
-            cause: written.failure,
+            cause: written.cause,
             failures: yield* countFailure,
           } satisfies FinalizeRun;
         }
@@ -110,7 +109,7 @@ export class SessionFinalizer extends Context.Service<
 
         return {
           _tag: "Saved",
-          alreadyFinal: written.success === "AlreadyFinal",
+          alreadyFinal: written.value === "AlreadyFinal",
         } satisfies FinalizeRun;
       });
 

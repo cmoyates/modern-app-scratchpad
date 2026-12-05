@@ -4,11 +4,14 @@ import { NodeRuntime } from "@effect/platform-node";
 // joins as one, opens both sockets and drives them. One line per check: ids,
 // outcomes and timings only (never a credential, invitation or URL).
 //
-//   bun run smoke [baseUrl] [--taps N --every SECONDS]
+//   bun run smoke [baseUrl] [--taps N --every SECONDS] [--end save|discard|complete] [--await-timeout]
 //
 // Defaults: http://localhost:3000 (`bun run dev`) and the local test account
 // (SMOKE_EMAIL / SMOKE_PASSWORD override it). With `--taps`, the viewer then
 // taps every SECONDS: a scripted session for measuring DO duration and rows.
+// `--end` picks how the presenter ends it (default save) and checks D1 after
+// finalization (#40); `--await-timeout` then waits out the resume window of
+// a session nobody joined (10+ min).
 import { AssessorRpc, assessorRpcPath } from "@repo/contracts/assessor-rpc";
 import {
   RedeemInvitationResponseSchema,
@@ -45,6 +48,8 @@ import {
 } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import * as Socket from "effect/socket/Socket";
+
+import { resumeWindow } from "../src/session-lifetime";
 
 const flagValue = (name: string) => {
   const index = process.argv.indexOf(`--${name}`);
@@ -373,7 +378,7 @@ const checkTimedOut = Effect.fn("checkTimedOut")(function* checkTimedOut(
   attemptId: string
 ) {
   yield* Console.log("waiting out the other session's resume window…");
-  yield* Effect.sleep(Duration.sum(Duration.minutes(10), Duration.seconds(15)));
+  yield* Effect.sleep(Duration.sum(resumeWindow, Duration.seconds(15)));
 
   const timedOut = yield* assessor.getAttempt({ id: attemptId });
 
