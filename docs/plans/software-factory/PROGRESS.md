@@ -2,11 +2,23 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9a and S9b merged (#66–#83). S9c (`OwnerId` brand) in a PR. **Next:** remaining S9 test gaps (viewer socket commands, finalize contents, fixed sleeps in notes-collection), then S10. S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9a–S9c merged (#66–#84). S9d (viewer commands, finalize contents, notes sleeps) in a PR. **Next:** S10. S6b deferred. S5 needs decisions X3/X4.
 
 ---
 
-## 2026-12-05 · S9c `OwnerId` brand (G11) · review
+## 2026-12-05 · S9d Remaining S9 test gaps: viewer commands, finalize contents, fixed sleeps (G10) · review
+
+**Viewer commands over the socket.** The round-trip test in `apps/session/test/session-room.test.ts` now has the redeemed viewer send `SaveAndExit` and `Next` (each `Rejected`, `not_permitted`) and a `Tap` (`Accepted`). The domain table (`permittedRoles`) was unit-tested, but nothing checked that the session object passes the seat's role as the actor. Probe `engine.handle("presenter", command)` in `session-room.ts`: `main`'s session suite passes 36/36; this branch's fails.
+
+**Finalize contents.** The finalize test asserted row counts only. It now taps q1 twice (wrong region, then right) and checks the saved rows: both taps in order with command id, session, question, `entered_by`, point and region; one answer, the latest tap, `correct = 1`. Probe making the first tap the answer (`currentAnswer`): this branch's finalize test fails; `main`'s session suite passes 36/36 (counts only). The domain tests already catch that rule (1 failure), so what is new is the check on what reaches D1: which tap, region, point, role and score are written.
+
+**Fixed sleeps.** `apps/web/src/lib/notes-collection.test.ts`: the 10 ms `tick` and two 600 ms backoff sleeps became `vi.waitFor` polls (2 s timeout; 1 s for the two backoff waits, which used to wait 600 ms), dropping two `no-fixed-sleep` suppressions. A poll passes as soon as the state holds, so a later extra reconnect is no longer seen; `notes-sync.test.ts` covers timing under `TestClock`. `resolvesWithin`'s sleep stays (it is a timeout, not a wait). 3 runs, 11/11, ~1 s each.
+
+**Finding, not fixed:** the notes test "a write from another client arrives through a notification" passes with the notification removed from `writeFromElsewhere`, in the full file, both before and after this change; run alone it fails (no preload). So it does not prove the notification path. A pull counter in the fake shows one pull still runs with no notification, so something else requests it, likely a round queued by the previous test's write. Notes sync is being retired (#33): recorded there, not chased.
+
+**Verification:** session tests 6/6, notes collection 11/11, `verify:pr` green.
+
+## 2026-12-05 · S9c `OwnerId` brand (G11) · merged #84
 
 **Gap:** every `SubjectsRepo` and `AttemptsRepo` method took the owner as a plain `string` next to a record id (`get(ownerId, id)`), so swapping the two typechecked and would query the wrong owner.
 

@@ -62,8 +62,10 @@ const writeFromElsewhere = (note: Note) => {
   notifyClients();
 };
 
-const tick = async () => {
-  await sleep(10);
+// Polls the assertion until it holds, instead of sleeping a fixed time: a
+// pass is as fast as the sync, and a slow runner gets `timeout` to catch up.
+const eventually = async (assertion: () => void, timeout = 2000) => {
+  await vi.waitFor(assertion, { interval: 10, timeout });
 };
 
 // A title the fake client throws on synchronously, instead of rejecting.
@@ -247,8 +249,9 @@ describe("notesCollection", () => {
       id: elsewhereId,
       title: "From elsewhere",
     });
-    await tick();
-    expect(notesCollection.get(elsewhereId)?.title).toBe("From elsewhere");
+    await eventually(() => {
+      expect(notesCollection.get(elsewhereId)?.title).toBe("From elsewhere");
+    });
   });
 
   it("update syncs the new state", async () => {
@@ -310,13 +313,14 @@ describe("notesCollection", () => {
       id: elsewhereId,
       title: "Edited while offline",
     });
-    // Reconnect backoff is at most 500ms on the first attempt.
-    // oxlint-disable-next-line landmines-testing/no-fixed-sleep -- end-to-end over real backoff timers; TestClock coverage is in notes-sync.test.ts.
-    await sleep(600);
-    expect(sockets.size).toBe(1);
-    expect(notesCollection.get(elsewhereId)?.title).toBe(
-      "Edited while offline"
-    );
+    // Reconnect backoff is at most 500ms on the first attempt (real timers;
+    // TestClock coverage is in notes-sync.test.ts).
+    await eventually(() => {
+      expect(sockets.size).toBe(1);
+      expect(notesCollection.get(elsewhereId)?.title).toBe(
+        "Edited while offline"
+      );
+    }, 1000);
   });
 });
 
@@ -340,11 +344,12 @@ describe("notes sync run", () => {
     snapshotControl.failuresLeft = 1;
     const { outcome, params } = makeSyncParams();
     const run = startNotesSyncRun(params);
-    // The first retry waits at most the base delay (500ms).
-    // oxlint-disable-next-line landmines-testing/no-fixed-sleep -- end-to-end over real backoff timers; TestClock coverage is in notes-sync.test.ts.
-    await sleep(600);
+    // The first retry waits at most the base delay (500ms; real timers,
+    // TestClock coverage is in notes-sync.test.ts).
+    await eventually(() => {
+      expect(outcome.ready).toBe(true);
+    }, 1000);
     expect(outcome.failure).toBeUndefined();
-    expect(outcome.ready).toBe(true);
     run.stop();
   });
 
