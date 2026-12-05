@@ -6,6 +6,17 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · S5 decisions: D-017, sandbox repo · recorded
+
+**Decisions (the developer's):**
+
+- **Option A:** unattended agents run in the cloud only, never on the developer's Mac (resolves X4).
+- **D-017:** no bot account. Agents may act through the developer's account with write access here, because this is a scratchpad with no users. This amends the brief's no-canonical-credentials boundary. Merging into `main`, protected changes and deploys stay the developer's by rule, not enforcement.
+
+**Done:** created `cmoyates/modern-app-scratchpad-sandbox`, private, holding only `main` at a9f6842 (no other branches, no remote added locally). Its `Check` workflow runs on that push, against private-repo Actions minutes.
+
+**Next:** the S5 design for the developer's approval: what is still proven in the sandbox, how the cloud agent gets its credential, and the S14 loop.
+
 ## 2026-12-05 · #94 Session atoms · merged #108
 
 **Change: tests only.** `session-atoms.test.ts` mounts the atoms in a real `AtomRegistry` over a counting fake transport:

@@ -85,7 +85,7 @@ A probe that plants each violation must fail the named gate. All probes are reve
 - Trusted checks run from a human-approved base, so D-007 becomes authoritative.
 - Deploy capability out of every agent environment.
 - Acceptance (each proven in an isolated test, brief §12):
-  - The agent identity cannot push to canonical.
+  - ~~The agent identity cannot push to canonical.~~ Dropped by D-017.
   - A handoff needs explicit review.
   - A failed trusted check can't become a success.
   - A protected asset can't silently become authoritative.
@@ -104,8 +104,8 @@ Each is specified when it becomes `next`, from the brief's section for it (§13�
 | X1 | S0, S1 | Done: merged in #66. |
 | X8 | D-011 | Done: repo public; `main` ruleset 28817272 (PR only, squash, six required checks, no force-push or deletion). |
 | X2 | S2 | Done: Dependabot alerts, security updates and private vulnerability reporting on; `Supply chain` required. |
-| X3 | S5 | Create a disposable private sandbox repo, and decide how the Claude GitHub App is installed (sandbox only). |
-| X4 | S5 | Remove `gh pr merge` from the local allow-list (`.claude/settings.local.json`) for unattended sessions; keep deploy credentials (Alchemy profile, `hog`) off agent hosts. |
+| X3 | S5 | Done: sandbox `cmoyates/modern-app-scratchpad-sandbox` (private, from `main` a9f6842). Left: install the Claude GitHub App on it when S14 starts. |
+| X4 | S5 | Resolved by D-017: unattended agents run in the cloud only, so the local allow-list stays for interactive sessions. Deploy credentials (Alchemy profile, `hog`) stay off cloud agent hosts. |
 | X5 | S7 | If hermetic `alchemy dev` (local state) proves impossible: an isolated non-production Cloudflare account and a scoped API token. |
 | X6 | S9 | ~~Intended semantics of `canTransition(x, x)` vs the D1 trigger (audit P10).~~ Resolved 2026-12-05: the developer left it to the agent. Keep D1 as is (no migration); see PROGRESS S9a. |
 | X7 | S12 | Where trusted scenarios live: a separate private repo, or human-approved immutable artifacts. |
