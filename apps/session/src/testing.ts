@@ -1,5 +1,5 @@
 // `SessionSql` for tests, on a Durable Object's real SQLite storage in the
-// Workers Vitest pool: a fresh `TestSessionStorage` (`test/worker-entry.ts`)
+// Workers Vitest pool: a fresh `TestSessionStorage` (`test/storage-entry.ts`)
 // with the session's migrations applied. A "reactivation" is a new
 // `SessionEngine` layer over the same storage.
 import { runInDurableObject } from "cloudflare:test";

@@ -35,7 +35,7 @@ const sqlMigrations = {
 };
 
 // The same files as plain SQL, for the unit tests' bare object
-// (`TestSessionStorage` in `test/worker-entry.ts`).
+// (`TestSessionStorage` in `test/storage-entry.ts`).
 const sessionMigrationSql = readdirSync(path.join(repoRoot, migrationsDir))
   .toSorted()
   .map((file) =>
@@ -62,38 +62,75 @@ const stubDeployOnlyModules = {
   name: "stub-deploy-only-modules",
 };
 
+// What both projects' workerd gets: the app's D1 and the Worker's env.
+const miniflare = {
+  bindings: {
+    SERVICE_VERSION: "test",
+    SESSION_CREDENTIAL_SECRET: "test-session-credential-secret",
+    STIMULUS_URL_SECRET: "test-stimulus-url-secret",
+    TEST_MIGRATIONS: d1Migrations,
+  },
+  compatibilityDate: DEFAULT_COMPATIBILITY_DATE,
+  compatibilityFlags: withDefaultFlags(undefined, { isExternal: false }),
+  d1Databases: ["Database"],
+};
+
+// Two projects, because a `main` that imports `session.ts` (Alchemy's whole
+// barrel) crashes the pool when one of its workers runs a second test file
+// ("Worker exited unexpectedly"; on Linux, workerd's "Message is too large").
+// So the Worker's own entry serves `session-room.test.ts` alone, and the unit
+// tests get a slim entry that holds only their storage object. Put more
+// Worker-level tests in that one file, or give each its own project.
 export default defineConfig({
   define: {
     __SESSION_MIGRATION_SQL__: JSON.stringify(sessionMigrationSql),
     __SESSION_SQL_MIGRATIONS__: JSON.stringify(sqlMigrations),
     "globalThis.__ALCHEMY_RUNTIME__": "true",
   },
-  plugins: [
-    stubDeployOnlyModules,
-    cloudflareTest({
-      main: "./test/worker-entry.ts",
-      miniflare: {
-        bindings: {
-          SERVICE_VERSION: "test",
-          SESSION_CREDENTIAL_SECRET: "test-session-credential-secret",
-          STIMULUS_URL_SECRET: "test-stimulus-url-secret",
-          TEST_MIGRATIONS: d1Migrations,
-        },
-        compatibilityDate: DEFAULT_COMPATIBILITY_DATE,
-        compatibilityFlags: withDefaultFlags(undefined, { isExternal: false }),
-        d1Databases: ["Database"],
-        durableObjects: {
-          SessionRoom: { className: "SessionRoom", useSQLite: true },
-          TEST_SESSION_STORAGE: {
-            className: "TestSessionStorage",
-            useSQLite: true,
-          },
+  plugins: [stubDeployOnlyModules],
+  test: {
+    projects: [
+      {
+        extends: true,
+        plugins: [
+          cloudflareTest({
+            main: "./test/storage-entry.ts",
+            miniflare: {
+              ...miniflare,
+              durableObjects: {
+                TEST_SESSION_STORAGE: {
+                  className: "TestSessionStorage",
+                  useSQLite: true,
+                },
+              },
+            },
+          }),
+        ],
+        test: {
+          include: ["src/**/*.test.ts"],
+          name: "unit",
+          setupFiles: ["./test/reset-database.ts"],
         },
       },
-    }),
-  ],
-  test: {
-    include: ["src/**/*.test.ts", "test/**/*.test.ts"],
-    setupFiles: ["./test/reset-database.ts"],
+      {
+        extends: true,
+        plugins: [
+          cloudflareTest({
+            main: "./test/worker-entry.ts",
+            miniflare: {
+              ...miniflare,
+              durableObjects: {
+                SessionRoom: { className: "SessionRoom", useSQLite: true },
+              },
+            },
+          }),
+        ],
+        test: {
+          include: ["test/session-room.test.ts"],
+          name: "worker",
+          setupFiles: ["./test/reset-database.ts"],
+        },
+      },
+    ],
   },
 });

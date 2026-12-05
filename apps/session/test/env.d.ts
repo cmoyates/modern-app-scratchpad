@@ -1,5 +1,5 @@
 // What `cloudflare:workers` gives the tests in the pool: `vitest.config.ts`
-// declares the bindings (`env`), `test/worker-entry.ts` the exports.
+// declares the bindings (`env`), `test/worker-entry.ts` and `test/storage-entry.ts` the exports.
 // oxlint-disable-next-line typescript/no-namespace -- workers-types types `env` and `exports` through this global namespace
 declare namespace Cloudflare {
   interface Env {
