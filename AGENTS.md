@@ -381,7 +381,7 @@ For non-skill agents, treat the task map below as the local onboarding source: r
 
 `verify-web` (`.agents/skills/verify-web/`, linked into `.claude/skills/`) launches `bun run dev` and drives the web app with agent-browser: launch, doctor and cleanup helpers in `scripts/`, evidence in `.verify/evidence/` (gitignored), one recipe per user-facing feature in `features/`. Use it to prove a user-facing change works, not just its tests.
 
-- **Keep the map in step.** A change that adds, removes or alters a user-facing route, control, accessible name or flow updates its `features/*.md` (or adds a file and lists it in `features/README.md`) in the same change. A new surface (mobile, a new app) gets its own `verify-<app>` skill via `/create-verification-skill`.
+- **Keep the map in step.** A change that adds, removes or alters a user-facing route, control, accessible name or flow updates its `features/*.md` (or adds a file and lists it in `features/README.md`) in the same change. A new surface (mobile, a new app) gets its own `verify-<app>` skill via `/create-verification-skill`, placed in `.agents/skills/verify-<app>/` with a `.claude/skills/` symlink (the generator's text says `.cursor/skills/`; this repo's convention wins).
 - **Periodic audit:** `/maintain-verification-skill` (user-invoked: one read-only source reader per feature, then one live pass over every feature; at most one PR, of map and harness fixes only, never product code). Run it after a batch of UI work merges, or when a recipe fails for a reason other than a product bug.
 - Both generator skills are vendored with `bunx skills` (`skills-lock.json`); don't edit them in place, update with `bunx skills update`.
 

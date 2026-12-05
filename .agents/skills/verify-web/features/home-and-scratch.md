@@ -4,7 +4,7 @@ The home page is rendered on the server. It lists the three newest notes at once
 
 ## Sub-features
 
-- `home-recent` lists up to three newest note titles in the first HTML, or `None yet. Add one.` when there are none.
+- `home-recent` lists up to three newest note titles in the first HTML (`None yet. Add one.` with no notes).
 - `home-stats` replaces the fallback `Streaming stats…` with `<n> notes (computed <time>)`.
 - `scratch-draft` keeps the textbox `Scratch draft` across reloads, in this browser only.
 
@@ -26,6 +26,7 @@ Preconditions:
 
 ## Gotchas
 
+- The empty state (`None yet. Add one.`) needs a database with no notes. Don't delete the user's notes to reach it: report it as `verified-unreachable` unless the run started from an empty data dir.
 - The home page's recent notes are shared dev data. Assert on the shape, or on a note you just added (notes.md), not on specific titles.
 - Clear the draft at the end (`fill` with an empty string). It persists in the session's localStorage until then.
 - `/scratch` is client-only. Wait for the textarea before reading it.
