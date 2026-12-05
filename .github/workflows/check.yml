@@ -21,6 +21,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - run: bun run check
+  fallow:
+    name: Fallow
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      # Whole project, not `fallow audit`: the backlog is clean, so any
+      # finding fails, and no git history is needed for a base.
+      - run: bunx fallow
   types:
     name: Types
     runs-on: ubuntu-latest
