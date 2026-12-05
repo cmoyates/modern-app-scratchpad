@@ -28,7 +28,8 @@ export const sessionCloseCodes = {
   credentialExpired: 4401,
   // The seat was given to another browser ("issue a new link").
   credentialRevoked: 4403,
-  // The session ended: guests are out for good.
+  // The session ended: guests are out for good, and once it is saved, the
+  // presenter too.
   sessionEnded: 4410,
 } as const;
 
@@ -55,6 +56,17 @@ export const SessionClientMessageSchema = Schema.Union([
 
 export type SessionClientMessage = typeof SessionClientMessageSchema.Type;
 
+// An ended session's save to D1 (#40), for the presenter: `saving` until it
+// lands, `retrying` once a try has failed (it keeps trying), `saved` just
+// before every socket is closed for good (4410).
+export const SessionFinalizationSchema = Schema.Literals([
+  "saving",
+  "retrying",
+  "saved",
+]);
+
+export type SessionFinalization = typeof SessionFinalizationSchema.Type;
+
 // Session → client. Views carry `revision`: a client keeps the highest one it
 // has seen and ignores older ones.
 export const SessionServerMessageSchema = Schema.Union([
@@ -77,6 +89,8 @@ export const SessionServerMessageSchema = Schema.Union([
     expiresAt: Schema.Int,
     url: Schema.String,
   }),
+  // Presenter only, after the session ended (and again on `Hello`).
+  Schema.TaggedStruct("Finalization", { state: SessionFinalizationSchema }),
   // A frame that isn't a valid client message. The socket stays open.
   Schema.TaggedStruct("BadMessage", {}),
 ]);

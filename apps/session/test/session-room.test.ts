@@ -5,6 +5,7 @@ import {
   InviteViewerResponseSchema,
   RedeemInvitationRequestSchema,
   RedeemInvitationResponseSchema,
+  RedeemRefusedResponseSchema,
   StartSessionRequestSchema,
   StartSessionResponseSchema,
 } from "@repo/contracts/session-control";
@@ -18,8 +19,8 @@ import type {
   SessionClientMessage,
   SessionServerMessage,
 } from "@repo/contracts/session-socket";
-import { evictAllDurableObjects } from "cloudflare:test";
-import { exports } from "cloudflare:workers";
+import { evictAllDurableObjects, runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
 import { Deferred, Effect, Predicate, Queue, Schema } from "effect";
 
 const square = (x: number, y: number) => ({ height: 0.4, width: 0.4, x, y });
@@ -46,6 +47,21 @@ const startRequest: typeof StartSessionRequestSchema.Type = {
 };
 
 const worker = exports.default;
+
+// A live attempt in D1, run by `sessionId`, as `startAttemptSession` leaves
+// it before calling the Session Worker.
+const liveAttempt = (attemptId: string, sessionId: string) =>
+  Effect.promise(async () => {
+    await env.Database.batch([
+      env.Database.prepare(
+        "INSERT OR IGNORE INTO subjects (id, owner_id, display_name) VALUES ('subject-1', 'user-1', 'Sam')"
+      ),
+      env.Database.prepare(
+        `INSERT INTO attempts (id, owner_id, subject_id, definition_id, definition_version, status, session_id, started_at)
+         VALUES (?, 'user-1', 'subject-1', 'everyday-objects', 1, 'live', ?, '2026-12-04T12:00:00.000Z')`
+      ).bind(attemptId, sessionId),
+    ]);
+  });
 
 // A control call as the Website makes it, its JSON reply decoded.
 const control = <Reply extends Schema.Top>(
@@ -152,7 +168,11 @@ const connect = Effect.fn("connect")(function* connect(
       }
     });
 
-  return { closed: Deferred.await(closed), next, send };
+  const close = Effect.sync(() => {
+    socket.close(1000, "bye");
+  });
+
+  return { close, closed: Deferred.await(closed), next, send };
 });
 
 it.live("refuses a forged credential at the Worker gate", () =>
@@ -177,6 +197,8 @@ it.live(
   () =>
     Effect.gen(function* test() {
       const sessionId = "s-round-trip";
+
+      yield* liveAttempt(startRequest.attemptId, sessionId);
 
       const started = yield* control(
         `/sessions/${sessionId}/start`,
@@ -230,5 +252,199 @@ it.live(
       yield* presenter.next("Accepted");
 
       expect(yield* viewer.closed).toBe(sessionCloseCodes.sessionEnded);
+    }).pipe(Effect.scoped)
+);
+
+it.live(
+  "finalizes: D1 gets the results, the presenter hears saved, storage is cleared, stale access is refused",
+  () =>
+    Effect.gen(function* test() {
+      const sessionId = "s-finalize";
+      const attemptId = "attempt-finalize";
+
+      yield* liveAttempt(attemptId, sessionId);
+
+      const started = yield* control(
+        `/sessions/${sessionId}/start`,
+        encodeStartRequest({ ...startRequest, attemptId }),
+        StartSessionResponseSchema
+      );
+
+      // An invitation nobody redeemed before the end.
+      const invited = yield* control(
+        `/sessions/${sessionId}/invite`,
+        "{}",
+        InviteViewerResponseSchema
+      );
+
+      const presenter = yield* connect(sessionId, started.presenterCredential);
+
+      yield* presenter.send({ _tag: "Hello" });
+      yield* presenter.next("PresenterView");
+      yield* presenter.send({
+        _tag: "Command",
+        command: {
+          _tag: "Tap",
+          commandId: "c1",
+          point: { x: 0.1, y: 0.1 },
+          questionId: "q1",
+        },
+      });
+      yield* presenter.next("Accepted");
+      yield* presenter.send({
+        _tag: "Command",
+        command: { _tag: "SaveAndExit", commandId: "c2" },
+      });
+
+      // Saved by the finalize alarm, then closed for good.
+      for (;;) {
+        const { state } = yield* presenter.next("Finalization");
+
+        if (state === "saved") {
+          break;
+        }
+      }
+
+      expect(yield* presenter.closed).toBe(sessionCloseCodes.sessionEnded);
+
+      const saved = yield* Effect.promise(
+        async () =>
+          await env.Database.prepare(
+            `SELECT status, session_outcome AS outcome,
+               (SELECT COUNT(*) FROM attempt_taps WHERE attempt_id = attempts.id) AS taps,
+               (SELECT COUNT(*) FROM attempt_answers WHERE attempt_id = attempts.id) AS answers
+             FROM attempts WHERE id = ?`
+          )
+            .bind(attemptId)
+            .first()
+      );
+
+      expect(saved).toEqual({
+        answers: 1,
+        outcome: "saved_incomplete",
+        status: "incomplete",
+        taps: 1,
+      });
+
+      // The session's own tables are empty; no alarm is left.
+      const leftovers = yield* Effect.promise(
+        async () =>
+          await runInDurableObject(
+            env.SessionRoom.getByName(sessionId),
+            async (_instance, state) => {
+              const rows = [
+                "session",
+                "events",
+                "credential_generations",
+                "guest_access",
+                "finalization",
+              ].map(
+                (table) =>
+                  state.storage.sql
+                    .exec<{ count: number }>(
+                      `SELECT COUNT(*) AS count FROM ${table}`
+                    )
+                    .one().count
+              );
+
+              return { alarm: await state.storage.getAlarm(), rows };
+            }
+          )
+      );
+
+      expect(leftovers).toEqual({ alarm: null, rows: [0, 0, 0, 0, 0] });
+
+      // The presenter's old credential: closed at once with 4410.
+      const stale = yield* connect(sessionId, started.presenterCredential);
+
+      expect(yield* stale.closed).toBe(sessionCloseCodes.sessionEnded);
+
+      // The old invitation: refused as ended.
+      const redeemed = yield* control(
+        "/redeem",
+        encodeRedeemRequest({ invitation: invited.invitation }),
+        RedeemRefusedResponseSchema
+      );
+
+      expect(redeemed.refusal).toBe("session_ended");
+    }).pipe(Effect.scoped)
+);
+
+// Alchemy's pending durable callbacks in the object, by name (read only).
+const pendingCallbacks = (sessionId: string) =>
+  Effect.promise(
+    async () =>
+      await runInDurableObject(
+        env.SessionRoom.getByName(sessionId),
+        (_instance, state) =>
+          state.storage.sql
+            .exec<{ callback: string }>(
+              "SELECT callback FROM alchemy_alarm_callbacks ORDER BY callback"
+            )
+            .toArray()
+            .map((row) => row.callback)
+      )
+  );
+
+// The close handler runs after the client sees its close: poll briefly.
+const awaitPending = (sessionId: string, expected: readonly string[]) =>
+  Effect.gen(function* pollPending() {
+    for (let tries = 0; tries < 50; tries += 1) {
+      const pending = yield* pendingCallbacks(sessionId);
+
+      if (pending.join(",") === expected.join(",")) {
+        return pending;
+      }
+
+      yield* Effect.sleep("20 millis");
+    }
+
+    return yield* pendingCallbacks(sessionId);
+  });
+
+it.live(
+  "the resume window starts when the last socket closes and stops on a reconnect",
+  () =>
+    Effect.gen(function* test() {
+      const sessionId = "s-window";
+
+      yield* liveAttempt("attempt-window", sessionId);
+
+      const started = yield* control(
+        `/sessions/${sessionId}/start`,
+        encodeStartRequest({ ...startRequest, attemptId: "attempt-window" }),
+        StartSessionResponseSchema
+      );
+
+      // Started: the cap and a first window (nobody has joined yet).
+      expect(yield* pendingCallbacks(sessionId)).toEqual(["cap", "window"]);
+
+      const first = yield* connect(sessionId, started.presenterCredential);
+      const second = yield* connect(sessionId, started.presenterCredential);
+
+      yield* second.send({ _tag: "Hello" });
+      yield* second.next("PresenterView");
+      expect(yield* pendingCallbacks(sessionId)).toEqual(["cap"]);
+
+      // One of two leaves: no window.
+      yield* first.close;
+      yield* first.closed;
+      yield* Effect.sleep("200 millis");
+      expect(yield* pendingCallbacks(sessionId)).toEqual(["cap"]);
+
+      // The last one leaves: a window.
+      yield* second.close;
+      yield* second.closed;
+      expect(yield* awaitPending(sessionId, ["cap", "window"])).toEqual([
+        "cap",
+        "window",
+      ]);
+
+      // Back in time: no window.
+      const back = yield* connect(sessionId, started.presenterCredential);
+
+      yield* back.send({ _tag: "Hello" });
+      yield* back.next("PresenterView");
+      expect(yield* pendingCallbacks(sessionId)).toEqual(["cap"]);
     }).pipe(Effect.scoped)
 );
