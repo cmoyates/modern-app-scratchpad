@@ -2,9 +2,21 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0 and S1 are built on branch `software-factory-phase-0`, awaiting the developer's review (X1). **Next:** S2 (supply chain), or S3 and S4 in parallel. All three need no external authorization.
+**Now:** S0 and S1 merged (#66, `bd735e5`). D-011 (go public) and D-012 (revisit auto-merge after S14) recorded; the repo stays private until the developer flips it. **Next:** S2 (supply chain), or S3 and S4 in parallel. All three need no external authorization. A branch-rules slice follows once the repo is public; it needs the developer's approval before any setting changes.
 
 ---
+
+## 2026-12-05 · S1 merged; first Actions run · done
+
+- PR #66 was squash-merged as `bd735e5` by the developer.
+- PR run 47525783352 was the first Actions run of the new jobs.
+  - Lint, Fallow, Types, Build and Test passed. Test took 1m28s in CI, against 17.0 s uncached locally.
+  - `Integrity` was red as predicted. `fallow audit` flagged `weakened-tests` (ignore-pattern, error) on the three new `.fallowrc.json` keys. The added-suppressions step was clean.
+  - `Protected paths` was red as predicted, listing 15 files.
+- The post-merge run on `main` (47526422521) was green. The two PR-only jobs were skipped, as designed.
+- Fallow also warned (not error) `added-suppression` at `tools/test-integrity-diff.ts:3`: the doc comment's mention of `fallow-ignore` reads as a suppression. Reword it in a later slice.
+- Not yet observed: `Integrity` green on an ordinary PR. The first non-safeguard PR will show it.
+- Maturity: test_integrity 3 → 4 (enforced in Actions, reproducible). It is not 5: the checks are still editable by the PR until S5.
 
 ## 2026-12-05 · S1 Test-integrity enforcement (G3, part G4) · review
 

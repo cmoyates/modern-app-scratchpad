@@ -55,3 +55,27 @@ Known gaps:
 ## D-010 No push or PR without the developer's OK
 
 2026-12-05. The brief forbids pushing, merging or deploying without human authorization. That overrides the standing "commit and push as you go" preference for this program: slices are committed locally on a branch, and the developer chooses when to push.
+
+## D-011 The repository goes public (reopens D-001's "private Free")
+
+2026-12-05, the developer's decision. Status: decided; the developer flips visibility (`gh repo edit --visibility public`). Until then the repo is private.
+
+- Why: GitHub enforces branch protection, rulesets and required checks on public repos for free, which makes a merge gate possible without GitHub Pro (see D-012).
+- Checked before the switch: a pattern scan of all 50 commits found no secrets, and no `.env`, key or credentials file was ever committed. A full gitleaks scan comes with S2.
+- Accepted exposure: the audit (it reads as a map of the live app's weak spots), PostHog project id, RealtimeKit app id and architecture docs.
+- New risk: outsiders can open issues and PRs, so the prompt-injection surface grows. The factory acts only on work items the developer created or approved (labels applied by the owner). Fork PRs get no secrets and a read-only token, which is GitHub's default.
+- Unchanged: agents still get no merge credential on the canonical repo. Sandbox or patch-only work, manual deploys and D-002–D-006 all stand. Branch rules are a separate slice, which needs the developer's approval before any setting changes.
+
+## D-012 Autonomous merging: revisit after the first loop, by risk tier
+
+2026-12-05, the developer agreed. Status: deferred to after S14.
+
+The brief and D-001 require a human merge for every PR. After the first GitHub-driven loop runs for real, the developer decides whether to open auto-merge tier by tier, on measured results (S21: first-pass acceptance, rework, escaped defects):
+
+| Tier | Examples | Merge |
+| --- | --- | --- |
+| Always human | Protected assets (D-007), infra, deploy, auth, migrations | The developer, always |
+| Human, batched | Product code | The developer at first; auto-merge only if the record justifies it |
+| Auto-merge candidates | Docs, test-only additions, patch-level dependency bumps | The factory, after trusted required checks and the verifier pass |
+
+Auto-merge needs GitHub itself to enforce the required checks, and D-011 provides that. `Protected paths` is never a required check: it is red by design on safeguard changes, and those stay human.

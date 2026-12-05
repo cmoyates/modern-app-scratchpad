@@ -16,9 +16,9 @@ The factory owns the workflow; agents are replaceable workers.
 
 | # | Slice | Gaps | Status | Auth |
 | --- | --- | --- | --- | --- |
-| S0 | Program docs, audit baseline moved | — | review | — |
-| S1 | Test-integrity enforcement | G3 (part G4) | review | approve protected change |
-| S2 | Supply-chain baseline | G12 | todo | repo settings: Dependabot alerts |
+| S0 | Program docs, audit baseline moved | — | done (#66) | — |
+| S1 | Test-integrity enforcement | G3 (part G4) | done (#66) | — |
+| S2 | Supply-chain baseline | G12 | next | repo settings: Dependabot alerts |
 | S3 | Agent docs and context trim | G13 | todo | — |
 | S4 | Unified `verify:*` commands | P.8 | todo | — |
 | S5 | Sandbox/patch-only governance, least privilege | G1, G2, G4, G5 | todo | sandbox repo, App scoping |
@@ -101,7 +101,8 @@ Each is specified when it becomes `next`, from the brief's section for it (§13�
 
 | # | Needed for | Ask |
 | --- | --- | --- |
-| X1 | S0, S1 | Review and commit S0/S1 (they change protected assets, so by design the agent's commit gate blocks them), then authorize pushing the branch and opening a PR. |
+| X1 | S0, S1 | Done: merged in #66. |
+| X8 | D-011 | Flip the repo to public, then approve a branch-rules slice: Integrity plus the five existing checks required, no force-push to `main`. `Protected paths` is never required. |
 | X2 | S2 | Turn on Dependabot alerts and security updates (repo settings). |
 | X3 | S5 | Create a disposable private sandbox repo, and decide how the Claude GitHub App is installed (sandbox only). |
 | X4 | S5 | Remove `gh pr merge` from the local allow-list (`.claude/settings.local.json`) for unattended sessions; keep deploy credentials (Alchemy profile, `hog`) off agent hosts. |
