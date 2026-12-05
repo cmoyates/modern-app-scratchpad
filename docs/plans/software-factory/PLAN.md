@@ -8,7 +8,7 @@ There are three planes (brief §6).
 
 - **Development factory**: the repo's static checks, tests, `verify-web` harness and observability.
 - **Control plane**: GitHub Issues and PRs, plus Actions and Claude Code triggers. It starts as plain workflows and scripts, and an Effect orchestrator comes only on evidence (S20).
-- **Governance plane**: sandbox and patch isolation, trusted checks run from a human-approved base, independent verifier, human merge and deploy.
+- **Governance plane**: agent identities with the least access that works (D-017), trusted checks run from a human-approved base, independent verifier, human merge and deploy.
 
 The factory owns the workflow; agents are replaceable workers.
 
@@ -78,20 +78,53 @@ A probe that plants each violation must fail the named gate. All probes are reve
 - Fix the no-op root `lint`.
 - Acceptance: each command is documented with scope, prerequisites, duration and failure behaviour. A fresh agent runs them from the docs alone.
 
-## S5 Governance (Phase 1)
+## S5 Governance (Phase 1): design, awaiting the developer
 
-- D-017: agents act through the developer's account with write access here, cloud only; this repo is the sandbox. No separate repo, bot account or patch hand-off.
-- Least privilege within that: the narrowest token or Claude App permissions that work, no deploy credentials, and a verifier that is told not to modify the candidate (a rule, not enforced).
-- Trusted checks run from a human-approved base, so D-007 becomes authoritative.
-- Deploy capability out of every agent environment.
-- Acceptance (each proven in an isolated test, brief §12):
-  - ~~The agent identity cannot push to canonical.~~ Dropped by D-017.
-  - A handoff needs explicit review.
-  - A failed trusted check can't become a success.
-  - A protected asset can't silently become authoritative.
-  - No deploy.
-  - The verifier can't modify the candidate.
-- `main` has a GitHub ruleset (PR only, squash, 7 required checks; admins bypass only through a PR). The remaining gap: the developer's account, which interactive agents use, can bypass it.
+Under D-017 the agent works in this repo with write access. What's left is choosing its GitHub identity and the job setup so that as many of the brief's checks as possible are enforced by GitHub, not just by instructions.
+
+**Facts checked 2026-12-05:**
+
+- **Ruleset 28817272:** PR only, squash, 7 required checks, 0 approvals. Bypass: the Admin role, through a PR. A token from the developer's account is an admin, so it can merge with failing checks. The Claude GitHub App is not on the bypass list.
+- **Nothing to deploy with:** the repo has no Actions secrets, variables or environments.
+- **The job's own `GITHUB_TOKEN`:** PRs and pushes it makes start no other workflow, so `check.yml` would never run on them.
+- **Workflow files:** the Claude App asks for Workflows write. `GITHUB_TOKEN` can't push `.github/workflows` changes, nor can a fine-grained token without the Workflows permission (GitHub docs; to probe on first use).
+- **The Claude credential:** `claude-code-action` passes the job's whole environment to the agent's shell. A subscription token in a repo secret is readable by the agent and by anything that steers it. `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` is a best-effort scrub.
+
+**The brief's checks, by identity** (E = enforced by GitHub, R = rule only):
+
+| Check | Claude App | Your fine-grained token | Job `GITHUB_TOKEN` |
+| --- | --- | --- | --- |
+| No direct push to `main` | E (ruleset) | E (bypass is PR only) | E |
+| A merge needs your review | R (0 approvals) | R | R |
+| A failed check can't merge | **E** (not a bypass actor) | R (admin bypass) | E, but checks never start |
+| Workflow files unchanged | R (has Workflows write) | **E** (no Workflows permission) | **E** |
+| Other protected paths unchanged | R (`Protected paths` flags it) | R | R |
+| No deploy | E (no credentials anywhere) | E | E |
+| Verifier can't change the candidate | E (its own job, `contents: read`) | E | E |
+
+**Recommended: the Claude GitHub App** for the implementer. It's installed from your account, with no second account. It's the only identity that both runs CI and can't merge past failing checks. Its PRs and commits show as `claude[bot]`. Its write access to workflow files stays a rule, and `Protected paths` flags it.
+
+**The job (one workflow, protected path, your merge):**
+
+- **Trigger:** you add `ready-for-agent` to an issue. The `if` checks the sender is the repo owner. `allowed_bots` stays empty, so the PostHog `[error]` issues never start it. Only your comments reach the agent.
+- **Run:** `anthropics/claude-code-action` pinned to a commit SHA, Claude through a subscription token (`claude setup-token`) in a repo secret.
+  - `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`.
+  - `show_full_output` and `display_report` off, since logs are public.
+  - One run at a time, a timeout.
+  - The agent's instructions forbid `gh pr merge`, which is a rule.
+- **Output:** a branch and a PR into `main` for you to merge. Nothing goes to the umbrella.
+- **Verifier (S13):** a separate job with `contents: read`, so it can't change the candidate. That is enforced.
+
+**Alternative:** Claude Code cloud sessions or scheduled tasks keep the Claude credential out of this repo. But nothing triggers them from an issue label: you start them, or a schedule does.
+
+**Acceptance once approved:**
+
+- A labelled test issue produces a PR with CI running.
+- The agent's attempt to merge a red PR is refused by GitHub.
+- The run's environment has no Cloudflare or PostHog credential.
+- The verifier job's attempt to push is refused.
+
+**Needs the developer:** approval of the identity, installing the Claude App on this repo, adding the token secret, and merging the workflow.
 
 ## Later slices
 
