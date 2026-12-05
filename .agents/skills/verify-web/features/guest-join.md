@@ -23,13 +23,14 @@ Preconditions:
 - A separate guest session: `--session verify-web-guest`, at 390×844 (a phone-sized viewer).
 
 - **Open the link.** Run `agent-browser --session verify-web-guest open "$LINK" >/dev/null`, then `wait 1500`. The heading `Join the session` and the button `Join` are shown.
-- **Join.** Click `Join` and `wait 3000`. `get url | sed 's/#.*/#<redacted>/'` prints `http://localhost:3000/join` with no fragment. The snapshot shows the status `Live`, `1 of 6`, `image "Assessment"` and video tiles `You` and `Assessor`.
+- **Join.** Click `Join` and `wait 3000`. `get url | sed 's/#.*/#<redacted>/'` prints `http://localhost:3000/join` with no fragment. The snapshot shows the status `Live`, `1 of 6`, `image "Assessment"` and tiles `You` and `Assessor`. The question shown follows the presenter's.
 - **Second view.** `dev.log` has one `session.redeem` and one `session.join` event, and a `session.connect` for each participant.
 - **Used link.** Open the same `$LINK` in a third session (`--session verify-web-third`, output discarded) and click `Join`. The alert reads `This link was already used on another device. Ask the assessor for a new link.`
-- **Replaced link.** In the presenter, issue a link (`OLD`), then click `New viewer link` and `Issue link` again (`NEW`). Open `$OLD` in a fresh guest session and click `Join`. The alert reads `This link was replaced by a newer one. Ask the assessor for a new link.`
+- **Stored seat.** In the guest session, open a bare `http://localhost:3000/join`. The viewer screen returns without the link, because the seat is kept in that browser.
+- **Ended.** Run this before `Replaced link`, which closes the seated guest. End the session from the presenter (presenter-session.md, End). The guest shows `The session has ended` with `Thank you!`. Opening `$LINK` in yet another fresh session and clicking `Join` now shows the alert `This session has ended.`
+- **Replaced link.** In a new presenter session, issue a link (`OLD`) and redeem it in a fresh guest session, then click `New viewer link` and `Issue link` again (`NEW`). That guest now shows `This seat moved to a newer link`. Open `$OLD` in another fresh guest session and click `Join`. The alert reads `This link was replaced by a newer one. Ask the assessor for a new link.`
 - **Invalid link.** Open `"${NEW}x"` and click `Join`. The alert reads `This link doesn't work. Ask the assessor for a new link.`
 - **No link.** In a fresh guest session, open a bare `http://localhost:3000/join`. The heading `Join the session` appears, with `Open the link the assessor sent you to join. Or ask the assessor for a new link.` and no button.
-- **Ended.** End the session from the presenter (presenter-session.md, End). The guest shows `The session has ended` with `Thank you!`.
 - **Proof.** Capture a screenshot of the joined viewer, taken after the fragment is gone, and one of the ended state, under `.verify/evidence/<run-id>/guest-join/`.
 
 ## Gotchas
