@@ -6,6 +6,19 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · #94 Session atoms · merged #108
+
+**Change: tests only.** `session-atoms.test.ts` mounts the atoms in a real `AtomRegistry` over a counting fake transport:
+
+- a target connects, the state atom reaches `Connected`, a command is sent (`true`), and unmounting closes the socket;
+- with no target, nothing connects, commands are refused (`false`) and the state atom has no success.
+
+**Found:** with no target, the state atom ends in `Failure(NoSuchElementError)` (an empty stream), not an empty result. The screens read anything but a success as "Connecting…", so nothing shows. Noted in the test, not changed.
+
+**Checked:** `fallow mutation` on the file went from no coverage (19 mutants) to 18 killed. The survivor is equivalent from the screen's side (above).
+
+**Left in #94:** `current-user.ts` (a React hook; the web tests have no DOM), browser error tracking's loading and init, and the three live adapters.
+
 ## 2026-12-05 · #94 Session client survivors · merged #107
 
 **Change: tests only.** `session-client.test.ts` has 11 new tests, for behaviour rather than mutants:
