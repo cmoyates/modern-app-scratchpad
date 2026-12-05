@@ -1,6 +1,6 @@
 ---
 name: verify-web
-description: "Launch this repo's web app locally (`bun run dev`: TanStack Start Website on :3000 plus the Sync, Auth and Session Workers) and drive it like a user with agent-browser to prove a change works: notes sync, account sign-in, the presenter's live session, a guest joining it. Use after any user-facing change in apps/web or the Workers behind it, or when asked to verify, smoke-test or screenshot the web app."
+description: "Launches this repo's web app locally and drives it in a real browser to prove a user-facing change works, with screenshots as evidence. Use after changing apps/web routes or UI, or the Sync, Auth or Session Workers behind them, or when asked to verify, smoke-test or screenshot the web app. Not for apps/mobile (use argent) or deployed stages."
 ---
 
 # Verify the web app

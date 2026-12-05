@@ -35,6 +35,16 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 - Constraint lines (never, don't, must, do not): root went from 52 to 23. Of the 35 that moved, 29 are in routed docs (live session 7, observability 5, real-time sync 5, auth 3, Effect Atom 2, assessment library 1, Fallow task map 1); the other 6 are generic Ultracite lines. The irreversible and security ones are repeated in Hard rules.
 - `bun run check` and `bunx fallow` pass. Nothing protected was changed.
 
+**Round 2 (developer review, same PR):**
+
+- The Fallow block moved out of root. The `fallow` skill (installed by `fallow agent install`, pointing at the version-matched skill in `node_modules/fallow`) has the task map word for word and the gate behaviour, so `docs/agents/fallow-task-map.md` was dropped. Root keeps only the `.fallowrc` policy. Re-installs pass `--without guide`.
+- Oxlint plugin and Effect language-service detail (troubleshooting, version lockstep, editor notes) moved to `docs/agents/linting.md`. Root keeps the code-writing rules: `SAFETY:` comments, the disable-comment format, `consistent-return` off, the unstable-API allow-list and the `nitro-ui-glass` boundary.
+- The Verification section was removed, since `verify-web` already states the feature-map rule and the audit cadence. Root keeps one line in Design system: a user-facing change updates `features/`, and a new surface gets its own `verify-<app>` skill.
+- Ref-as-prop was checked against Redact 0.3.1: its JSX runtime keeps `ref` in `props`, and the web app has no `forwardRef`. The rule is kept as one root line.
+- The notes routing row is marked as being retired (#33).
+- Agent skills section: vendored skills are never edited in place, and descriptions say what and when. The `verify-web` description was rewritten that way.
+- Root is now 21,982 bytes (−58% from 52,362). The losslessness check against round 1's file found 17 lines missing. Each is either an intended edit or covered by the `fallow` or `verify-web` skill. The one repo rule among them (vendored skills: `bunx skills update`) was restored in Agent skills.
+
 **Limitations:**
 
 - Routing depends on agents reading the table. Nothing enforces that a routed doc is read before its area is edited.

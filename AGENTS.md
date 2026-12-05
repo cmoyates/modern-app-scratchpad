@@ -73,7 +73,7 @@ Each is stated in full in the doc it links to. These stay here because breaking 
 | Area | Read first |
 | --- | --- |
 | Observability: wide events, PostHog export, errors, a new entry point or Worker | [docs/agents/observability.md](docs/agents/observability.md) |
-| Notes sync: `changes`, `NotesRpc`, `SyncHub`, `notes-sync.ts`, TanStack DB | [docs/agents/realtime-sync.md](docs/agents/realtime-sync.md) |
+| Notes sync (being retired, #33): `changes`, `NotesRpc`, `SyncHub`, `notes-sync.ts`, TanStack DB | [docs/agents/realtime-sync.md](docs/agents/realtime-sync.md) |
 | Auth: Better Auth, `/api/auth`, `/api/me`, `AssessorRpc`, `CurrentUser` | [docs/agents/auth.md](docs/agents/auth.md) |
 | Live session: `apps/session`, `SessionRoom`, credentials, guest seats, `/join`, `session-client.ts` | [docs/agents/live-session.md](docs/agents/live-session.md) |
 | Stimuli, assessment definitions, attempts | [docs/agents/assessment-library.md](docs/agents/assessment-library.md) |
@@ -81,7 +81,8 @@ Each is stated in full in the doc it links to. These stay here because breaking 
 | Web UI primitives (shadcn/ui, Tailwind, touch sizes) | [docs/agents/shadcn.md](docs/agents/shadcn.md) and the `design-system` skill |
 | Mobile | `apps/mobile/AGENTS.md` |
 | Reproducing a bug; which checks to run when | [docs/agents/debugging.md](docs/agents/debugging.md) |
-| Which `fallow` command for a task | [docs/agents/fallow-task-map.md](docs/agents/fallow-task-map.md) |
+| Lint errors, lint plugins, upgrading Oxlint / Effect tooling | [docs/agents/linting.md](docs/agents/linting.md) |
+| Which `fallow` command for a task | the `fallow` skill |
 
 ## Design system
 
@@ -104,8 +105,9 @@ Rules:
 
 Looking at the result:
 
-- After a visual change, look at it running: web through the `verify-web` skill (agent-browser at 390 and 1280 wide; see Verification below); mobile with argent on the iOS simulator (and Android when the change is platform-specific).
+- After a visual change, look at it running: web through the `verify-web` skill (agent-browser at 390 and 1280 wide); mobile with argent on the iOS simulator (and Android when the change is platform-specific).
 - Report what was verified and what was never seen running as two separate things. If it wasn't looked at, the word is "unverified".
+- A change that adds, removes or alters a user-facing route, control, accessible name or flow updates `verify-web`'s `features/` in the same change. A new surface (mobile, a new app) gets its own `verify-<app>` skill via `/create-verification-skill` (`.agents/docs/harness/claude-code.md` maps its Cursor paths).
 
 ## shadcn/ui (web UI components)
 
@@ -134,34 +136,19 @@ TanStack packages ship agent skills inside `node_modules/@tanstack/*/skills/`. S
 
 Ultracite (Oxlint + Oxfmt) enforces most style mechanically. Format with `bunx ultracite fix`; check with `bun run check` (or `bunx ultracite check`; `bunx ultracite doctor` diagnoses the setup). Its full code standards (type safety, arrow functions, early returns and braces, no nested ternaries, no TODO/FIXME in new code, React, accessibility, security, performance, testing) are in the `ultracite` skill's `references/code-standards.md`: read it before writing or reviewing JS/TS.
 
-**Precedence:** Effect first. Inside Effect code, Effect's idioms (`node_modules/effect/AGENTS.md`) override Ultracite's generic advice: `Effect.gen` and `yield*`, not `async`/`await` or promise chains; typed failures (`Effect.fail`, tagged errors, `catchTag`), not `try`/`catch` or thrown `Error`s; services and layers, not module singletons. Then this repo's conventions, then Ultracite. This repo's own additions follow.
+**Precedence:** Effect first. Inside Effect code, Effect's idioms (`node_modules/effect/AGENTS.md`) override Ultracite's generic advice: `Effect.gen` and `yield*`, not `async`/`await` or promise chains; typed failures (`Effect.fail`, tagged errors, `catchTag`), not `try`/`catch` or thrown `Error`s; services and layers, not module singletons. Then this repo's conventions, then Ultracite. React: pass `ref` as a prop, never `forwardRef` (Redact keeps React 19's ref-in-props; its `forwardRef` stays on only for the router's `Link`). This repo's own additions follow.
 
-<!-- fallow:setup-hooks:start -->
+## Lint and analysis rules
 
-### Oxlint JS plugins (on top of Ultracite core/react)
+`bun run check` runs Oxlint (Ultracite presets, `anti-slop`, `@interfere/landmines`, the Effect language service) and Oxfmt. Plugin details, troubleshooting and tool upgrades: [docs/agents/linting.md](docs/agents/linting.md).
 
-- Root `oxlint.config.mts`: `anti-slop` (bundled in ultracite) + `@interfere/landmines`, everywhere. `landmines-style/no-comments` is off: keep short "why" comments. A type assertion needs a `// SAFETY:` comment just above it. Prefer inference + `satisfies`/typed variables over annotated return types.
-- `apps/web/oxlint.config.ts` adds `@shadcn/lint` (Tailwind/CSS rules; not for Nitro UI's native style props) and `outtrue`.
-- `apps/mobile/oxlint.config.ts` adds `outtrue`. Only `src/design-system/components` imports `nitro-ui-glass`; add a new wrapped library to `wrapped-libraries` there.
-- Both apps' outtrue configs also run `index-in-sync` (against `src/design-system/INDEX.md`), `one-way-imports` and `no-boolean-variants`.
+- A type assertion needs a `// SAFETY:` comment just above it. Prefer inference + `satisfies`/typed variables over annotated return types. Short "why" comments are fine (`landmines-style/no-comments` is off).
 - Silence a rule only with `// oxlint-disable-next-line <rule> -- <reason>`.
-- `typescript/consistent-return` is off: Effect generators end failure paths with `return yield* error` and success with no value, and `unicorn/no-useless-undefined` forbids `return undefined`.
+- `typescript/consistent-return` is off: Effect generators end failure paths with `return yield* error` and success with no value.
+- Using an unstable Effect module is a lint error unless it's in `allowedUnstableApis` (`tsconfig.base.json`); add one deliberately.
+- Only `apps/mobile/src/design-system/components` imports `nitro-ui-glass`.
 
-### Effect language service (#55)
-
-- `@effect/tsgo` rules run inside Oxlint, type-aware (tsgolint), on `bun run check`, the edit hook and CI: the `strict` preset (every default rule an error) plus `crypto-random-uuid-in-effect`, `global-{console,date,fetch,json}-in-effect`, `process-env-in-effect`, `missing-concurrency-option`. Type-aware mode also wakes Ultracite's `typescript/*` rules.
-- Patched binaries: root `prepare` runs `effect-tsgo patch --oxlint --typescript` after every install. An unpatched Oxlint fails with "Unknown plugin: 'effecttsgo'": run `bun install`.
-- Versions move together: `oxlint`, `oxlint-tsgolint`, the TypeScript that `@effect/tsgo` patches and `@effect/tsgo` itself (see its supported-versions table). Pinned exact in the root `package.json`; upgrade them in one change.
-- Options live in `tsconfig.base.json` (plugin `@effect/language-service`). `allowedUnstableApis` lists the unstable Effect modules this repo builds on; using another unstable API is an error, so allow-list it there deliberately. A file Oxlint lints takes options from its nearest `tsconfig.json`, so keep tests and configs in a package's `include`. `apps/mobile` doesn't extend the base: it has no allow-list (it imports no Effect).
-- Headless: `bunx oxlint --format json .` (or `bun run check`) is the agent's view; the same diagnostics, nothing extra in editors. `diagnostics: false` is meant to keep an editor using the patched TypeScript from reporting them a second time beside the Oxlint extension (not yet checked in an editor; no editor config is committed). Fix with `bunx oxlint --fix` or a single-rule config (`--fix-suggestions` for rules whose fix is a suggestion); review autofix diffs, as some drop comments inside rewritten arrays.
-
-## Fallow checks
-
-Use fallow for code-quality, cleanup, and setup tasks in this repository. Fallow checks the changed code before each `git commit` and `git push`. In Claude Code and Codex, a PreToolUse hook from `fallow agent install` runs this check and blocks the command when the verdict is `fail`. Other agents run the check themselves: `fallow audit --format json --quiet --explain --gate-marker agent`. If the verdict is `fail`, fix the reported findings before you try again. A JSON runtime error such as `{ "error": true, ... }` does not block.
-
-Audit defaults to `gate=new-only`: only findings introduced by the current changeset affect the verdict. Inherited findings on touched files are reported under `attribution` and annotated with `introduced: false`, but do not block the commit. Set `"audit": { "gate": "all" }` in `.fallowrc.json` to gate every finding in changed files.
-
-This repo's policy (`.fallowrc.json`; CI runs `bunx fallow` on the whole project, so any finding fails):
+Fallow gates every commit and push (strict) and CI; for its commands use the `fallow` skill. This repo's policy (`.fallowrc.json`; CI runs `bunx fallow` on the whole project, so any finding fails):
 
 - Entry exports are checked (`includeEntryExports`): a `packages/*` export with no consumer fails. Un-export it, or tag one kept on purpose `/** @expected-unused */`. A type that only appears in an exported signature may stay un-exported (`private-type-leaks` is off on purpose); export it when a consumer needs it.
 - A file a tool loads by export name (router factory, Alchemy stack, Workers test entry) goes in `ignoreExports`, by name.
@@ -169,21 +156,9 @@ This repo's policy (`.fallowrc.json`; CI runs `bunx fallow` on the whole project
 - `complexity-crap` is `warn`: fallow gets no coverage, so CRAP is a static estimate.
 - Boundaries (`boundaries` in `.fallowrc.json`, `fallow architecture --boundaries`) enforce the dependency flow above, web's routes → components → design-system, browser code (`lib`, `components`) never importing `server`, and `*.resource.ts` imported by runtime code as types only (the `worker-entries` zone excepted: Alchemy Worker and Durable Object entries bind resources by value). Every source file must be in a zone (`coverage.requireAllFiles`), so a new package, app or web folder gets a zone and a rule; widen a rule only for an import the architecture means to allow.
 
-For non-skill agents, treat the task map below as the local onboarding source: run the listed fallow command before destructive edits, before commits, and before pull request handoff.
-
-See [docs/agents/fallow-task-map.md](docs/agents/fallow-task-map.md) for which `fallow` command fits each task (deleting an "unused" export, tracing a dependency, auditing before a PR).
-
-<!-- fallow:setup-hooks:end -->
-
-## Verification (live app)
-
-`verify-web` (`.agents/skills/verify-web/`, linked into `.claude/skills/`) launches `bun run dev` and drives the web app with agent-browser: launch, doctor and cleanup helpers in `scripts/`, evidence in `.verify/evidence/` (gitignored), one recipe per user-facing feature in `features/`. Use it to prove a user-facing change works, not just its tests.
-
-- **Keep the map in step.** A change that adds, removes or alters a user-facing route, control, accessible name or flow updates its `features/*.md` (or adds a file and lists it in `features/README.md`) in the same change. A new surface (mobile, a new app) gets its own `verify-<app>` skill via `/create-verification-skill`, placed in `.agents/skills/verify-<app>/` with a `.claude/skills/` symlink (the generator's text says `.cursor/skills/`; this repo's convention wins).
-- **Periodic audit:** `/maintain-verification-skill` (user-invoked: one read-only source reader per feature, then one live pass over every feature; at most one PR, of map and harness fixes only, never product code). Run it after a batch of UI work merges, or when a recipe fails for a reason other than a product bug.
-- Both generator skills are vendored with `bunx skills` (`skills-lock.json`); don't edit them in place, update with `bunx skills update`.
-
 ## Agent skills
+
+Shared skills live in `.agents/skills/`, symlinked into `.claude/skills/`. Those listed in `skills-lock.json` are vendored: never edit them in place; update with `bunx skills update`, and put repo-specific corrections in a repo-owned file (e.g. `.agents/docs/harness/claude-code.md`). A skill's `description` is how agents find it: say what it does and when to use it (concrete triggers, third person), not how.
 
 ### Issue tracker
 
