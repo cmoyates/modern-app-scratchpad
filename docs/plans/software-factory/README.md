@@ -23,7 +23,7 @@ Turn this repo into a cloud software factory: agents investigate, implement, ver
 
 ## Boundaries (summary of D-001–D-006)
 
-- Private GitHub Free: no branch protection, required checks or CODEOWNERS enforcement. Nothing here claims otherwise. Since D-017, unattended agents may act through the developer's account with write access here (scratchpad, no users); merging into `main`, protected changes and deploys stay the developer's by rule, not enforcement. The private sandbox repo hosts safeguard tests and first runs.
+- Private GitHub Free: no branch protection, required checks or CODEOWNERS enforcement. Nothing here claims otherwise. Since D-017, unattended agents may act through the developer's account with write access here (scratchpad, no users), and this repo is the sandbox; merging into `main`, protected changes and deploys stay the developer's by rule, not enforcement.
 - Deploys stay manual and human-run. No production credentials in agent or verifier sessions.
 - Cloudflare Free plan only. Hermetic verification first; an isolated non-production Cloudflare account only if needed and authorized.
 - Claude Code subscription mechanisms first (cloud sessions, routines, GitHub Action); no unofficial auth.

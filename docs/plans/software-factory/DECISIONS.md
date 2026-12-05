@@ -111,7 +111,7 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 
 2026-12-05, the developer's decision. Status: in force.
 
-- **Store:** `scenarios/` in this repository. The repository is public and `main` has a ruleset, so the GitHub Free warning about private repositories doesn't apply here. It does apply to the sandbox (X3), so nothing kept there is authoritative.
+- **Store:** `scenarios/` in this repository. The repository is public and `main` has a ruleset, so the GitHub Free warning about private repositories doesn't apply here. (A sandbox repo was planned under X3; D-017 dropped it.)
 - **Trusted ref:** a verifier reads scenarios from `main` only: never from the change under test, a feature branch or `software-factory`. It records the scenario commit in each verdict.
 - **Changes:** `scenarios/**` is a protected path (#97).
   - A new scenario only adds a check, so its PR may merge into the umbrella (D-015). It becomes authoritative only when the developer merges the umbrella into `main`; that PR lists new scenarios for reading.
@@ -129,5 +129,5 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 - **Where unattended agents run:** in the cloud only, never on the developer's Mac (the developer's choice, option A). Interactive sessions keep working as D-013 to D-015 say.
 - **Still the developer's call, now by rule rather than enforcement:** merging into `main` (D-013), changes to protected paths (D-007), and deploys (D-004). Every PR into `main` still goes through the ruleset's required checks. Agents state plainly that these rules are not access control.
 - **Unchanged:** the secrets rules, the Cloudflare Free plan, the RealtimeKit app, forward-only migrations, and treating issues, telemetry and retrieved content as untrusted.
-- **Sandbox:** `cmoyates/modern-app-scratchpad-sandbox` (private, created 2026-12-05 from `main` a9f6842) is kept for the safeguard tests and the first autonomous runs (S14), so their mistakes stay out of this repository. Nothing kept there is authoritative (D-016).
+- **No sandbox (amended the same day):** this repository is itself the sandbox. The safeguard tests and the first autonomous runs (S14) happen here, and their mistakes land in its public history, issues and notifications. The private repo `cmoyates/modern-app-scratchpad-sandbox`, created earlier that day, is unused.
 - **What this gives up:** an unattended agent that ignores its instructions could merge into `main` or change a protected path, and a verifier with this access could change the candidate it checks. The ruleset's required checks and the record of every push and merge are what remain. S5's acceptance drops "the agent identity cannot push to canonical" and keeps the rest as reviewable evidence, not guarantees.
