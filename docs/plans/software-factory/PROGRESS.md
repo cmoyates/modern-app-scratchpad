@@ -6,6 +6,23 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · Fix: a viewer invitation could reach PostHog in `$session_entry_url` · review
+
+**Found by** S11's check of the URL-fragment scrub: does it cover every property that carries a page URL?
+
+**Shown in a real browser, no network.** A static page loaded the installed posthog-js 1.457.5 with the app's settings, opened with a fake `#invitation=probe-token`, and recorded each event in `before_send`, then dropped it (headless Chrome needed `opt_out_useragent_filter`). With the old settings, `$current_url` and `$session_entry_url` carried the fragment on both a plain event and a `$exception`. The scrub cut only `$current_url` and `$initial_current_url`. So someone who opened an invitation link and then hit an error in that browser session would have sent the invitation to PostHog.
+
+**Fix: two layers, each enough on its own in the same experiment** (no fragment anywhere in either event):
+
+- `disable_capture_url_hashes: true`: posthog-js drops fragments where it builds page URLs;
+- `before_send` cuts the fragment from every property named `...url`, not a fixed list.
+
+The test now includes `$session_entry_url` and fails on the old code.
+
+**Exposure:** a PostHog query that returned counts only (no values) found 1 browser `$exception` in 90 days, with no fragment in `$current_url` or `$session_entry_url` and no join-page entry. Invitations expire within 4 h and are single use.
+
+**Not yet live:** production keeps the old behaviour until the next deploy (the developer's).
+
 ## 2026-12-05 · S11 Coverage and mutation, advisory (G15, G16) · review
 
 **Mutation: Fallow works on the Node pool.** The audit's blocker ("vitest is not installed" under Bun's isolated layout) is gone in Fallow 3.53. Run from the repo root, it now fails differently: with no root Vitest config, Vitest collects every package's tests, and the Workers-pool ones fail outside their pool (`cloudflare:test`). Rooted at the package (`--root packages/domain`; web with `--runner-project browser-code`), it runs clean. Domain takes 31 s for 404 mutants. Times and scores are in `docs/agents/coverage-and-mutation.md`.

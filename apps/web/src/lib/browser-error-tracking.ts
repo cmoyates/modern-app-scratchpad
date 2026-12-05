@@ -11,9 +11,12 @@ const postHogProjectToken = import.meta.env.POSTHOG_PROJECT_TOKEN?.trim() ?? "";
 const missingTokenMessage =
   "POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured";
 
-// URL properties posthog-js fills in from the page. Their fragment is cut
-// before anything is sent: on the join page it's a viewer invitation (#39).
-const pageUrlProperties = ["$current_url", "$initial_current_url"];
+// A page URL's fragment never leaves the browser: on the join page it's a
+// viewer invitation (#39). posthog-js fills page URLs into several properties
+// (`$current_url`, `$session_entry_url`, `$initial_current_url`, ...), so
+// `disable_capture_url_hashes` drops fragments where it builds them, and this
+// cuts any left in a property named `...url`, in case a version adds one.
+const isUrlProperty = (key: string) => key.toLowerCase().endsWith("url");
 
 const withoutFragment = (url: string) => {
   const fragmentStart = url.indexOf("#");
@@ -27,11 +30,9 @@ export const withoutPageUrlFragments: BeforeSendFn = (event) => {
     return null;
   }
 
-  for (const key of pageUrlProperties) {
-    const url: unknown = event.properties[key];
-
+  for (const [key, url] of Object.entries(event.properties)) {
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- PostHog types properties as any: this is the boundary parse, and a non-string is left alone
-    if (typeof url === "string") {
+    if (isUrlProperty(key) && typeof url === "string") {
       event.properties[key] = withoutFragment(url);
     }
   }
@@ -51,6 +52,7 @@ const loadPostHog = async () => {
     capture_exceptions: true,
     capture_pageleave: false,
     capture_pageview: false,
+    disable_capture_url_hashes: true,
     disable_session_recording: true,
     disable_surveys: true,
     persistence: "memory",

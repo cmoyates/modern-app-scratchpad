@@ -15,17 +15,21 @@ const eventWith = (properties: CaptureResult["properties"]) =>
   }) satisfies CaptureResult;
 
 describe("withoutPageUrlFragments", () => {
-  it("cuts the fragment from both page URL properties", () => {
+  // posthog-js 1.457 sets `$current_url` and `$session_entry_url` on every
+  // event (seen in a browser, 2026-12-05), `$initial_current_url` on some.
+  it("cuts the fragment from every page URL property", () => {
     const sent = withoutPageUrlFragments(
       eventWith({
         $current_url: invitationUrl,
         $initial_current_url: invitationUrl,
+        $session_entry_url: invitationUrl,
       })
     );
 
     expect(sent?.properties).toEqual({
       $current_url: "https://web.test/join/session-1",
       $initial_current_url: "https://web.test/join/session-1",
+      $session_entry_url: "https://web.test/join/session-1",
     });
     expect(JSON.stringify(sent)).not.toContain("secret-token");
   });
