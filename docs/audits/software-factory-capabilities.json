@@ -1,0 +1,1030 @@
+{
+  "schema_version": "1.0",
+  "audit": {
+    "title": "Software Factory Readiness Audit",
+    "date": "2026-12-05",
+    "report": "SOFTWARE_FACTORY_READINESS_AUDIT.md",
+    "method": "5 read-only subagents + coordinator measurements in disposable git worktree, planted-violation probes, live verify-web + smoke run, read-only GitHub API and PostHog MCP",
+    "evidence_legend": {
+      "M": "measured",
+      "V": "verified by reading",
+      "I": "inferred",
+      "D": "documented by repo, not verified"
+    },
+    "limitations": [
+      "single macOS host, warm bun cache",
+      "no Linux/cloud execution attempted",
+      "mobile not built/driven",
+      "mutation run not executed (runner blocked)",
+      "GitHub app installations not listable",
+      "PostHog inspected by counts/field presence only"
+    ]
+  },
+  "repository": {
+    "name": "cmoyates/modern-app-scratchpad",
+    "visibility": "private",
+    "github_plan": "Free (personal)",
+    "branch": "main",
+    "commit": "0bbba18a25fc24f278e8556fa2526adba52aa408",
+    "commit_count": 50,
+    "working_tree_clean": true,
+    "files_analyzed_by_fallow": 206,
+    "loc": 21284,
+    "workspaces": {
+      "apps/web": {
+        "role": "TanStack Start site on Workers; RPC handlers; live layers; browser clients; UI",
+        "files": 86,
+        "loc": 8038,
+        "test_files": 6
+      },
+      "apps/session": {
+        "role": "Session Worker + SessionRoom DO (event-sourced live session)",
+        "files": 27,
+        "loc": 5325,
+        "test_files": 5
+      },
+      "apps/sync": {
+        "role": "Sync Worker + SyncHub DO notifier",
+        "files": 2,
+        "loc": 181,
+        "test_files": 0
+      },
+      "apps/auth": {
+        "role": "Better Auth Worker on own D1",
+        "files": 3,
+        "loc": 136,
+        "test_files": 0
+      },
+      "apps/mobile": {
+        "role": "Nitro UI template, no features",
+        "files": 5,
+        "loc": 174,
+        "test_files": 0
+      },
+      "packages/domain": {
+        "role": "schemas, session state machine, geometry, wire errors",
+        "files": 28,
+        "loc": 2322,
+        "test_files": 4
+      },
+      "packages/contracts": {
+        "role": "RpcGroups, auth middleware, socket protocol, StimulusUrls",
+        "files": 10,
+        "loc": 596,
+        "test_files": 0
+      },
+      "packages/db": {
+        "role": "repos over SqlClient, migrations, D1/R2 resources, test helpers",
+        "files": 30,
+        "loc": 3077,
+        "test_files": 5
+      },
+      "packages/observability": {
+        "role": "OTLP, wide events, error reporting",
+        "files": 12,
+        "loc": 971,
+        "test_files": 4
+      },
+      "packages/design-tokens": {
+        "role": "tokens + CSS generator",
+        "files": 6,
+        "loc": 228,
+        "test_files": 1
+      }
+    },
+    "features": {
+      "notes_realtime_sync": "live, unauthenticated by design",
+      "account_better_auth": "live",
+      "subjects": "backend only, no UI",
+      "assessment_library": "backend + signed image delivery",
+      "attempts": "backend only, no UI (smoke --create-attempt)",
+      "live_session_presenter": "live",
+      "guest_join": "live",
+      "finalization": "live (DO durable callbacks -> D1)",
+      "mobile": "template"
+    }
+  },
+  "versions": {
+    "bun": "1.4.4",
+    "node_local": "24.22.3",
+    "effect": "4.2.0",
+    "@effect/vitest": "4.2.0",
+    "@effect/atom-react": "4.2.0",
+    "@effect/sql-d1": "4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "better-auth": "1.7.29",
+    "vitest": "5.1.2",
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "typescript": "^7.0.2",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "@effect/tsgo": "0.74.4",
+    "ultracite": "8.3.2",
+    "oxfmt": "^0.80.0",
+    "fallow": "3.53.0",
+    "turbo": "^2.11.13",
+    "nitro-ui": "0.3.0",
+    "react": "19.3.0",
+    "agent-browser_local": "0.43.0"
+  },
+  "capabilities": [
+    {
+      "name": "architecture_modularity",
+      "maturity_level": 3,
+      "tooling": ["Effect services/layers", "Fallow boundaries"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": true,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "clean layering; boundaries enforced; notes.server.ts composition-root hot spot",
+      "confidence": "high",
+      "gaps": [
+        "split notes.server.ts",
+        "typed expectedErrors",
+        "session-control contract",
+        "UI for subjects/attempts"
+      ]
+    },
+    {
+      "name": "effect_idiomaticity",
+      "maturity_level": 4,
+      "tooling": ["effect 4.2", "@effect/tsgo strict in oxlint"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": true,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": ["oxlint.config.mts", "tsconfig.base.json"],
+      "evidence": "strict Effect lint rules enforced in CI; probes caught 8 rule types",
+      "confidence": "high",
+      "gaps": [
+        "branded ids",
+        "HttpClient + timeouts for binding calls",
+        "single web->Effect bridge"
+      ]
+    },
+    {
+      "name": "static_analysis",
+      "maturity_level": 4,
+      "tooling": ["oxlint type-aware", "ultracite", "oxfmt", "bun check"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": true,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [
+        "oxlint.config.mts",
+        "apps/web/oxlint.config.ts",
+        "apps/mobile/oxlint.config.ts",
+        "tsconfig.base.json"
+      ],
+      "evidence": "bun run check 3.9s, typecheck 0.9s uncached, 0 diagnostics",
+      "confidence": "high",
+      "gaps": [
+        "vitest lint plugin not enabled (test.only/test.skip not flagged)",
+        "Effect-global rules silent where DOM types absent"
+      ]
+    },
+    {
+      "name": "architectural_enforcement",
+      "maturity_level": 4,
+      "tooling": ["fallow boundaries", "requireAllFiles"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": true,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [".fallowrc.json"],
+      "evidence": "web-lib->web-server import caught; CI fails on any finding",
+      "confidence": "high",
+      "gaps": [
+        "policy-violation off",
+        "contracts holds runtime service not reflected in docs"
+      ]
+    },
+    {
+      "name": "unit_testing",
+      "maturity_level": 4,
+      "tooling": ["vitest 5", "@effect/vitest", "TestClock"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": true,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "222 tests pass in 15.8s uncached",
+      "confidence": "high",
+      "gaps": ["no coverage", "fixed sleeps in a few files"]
+    },
+    {
+      "name": "integration_testing",
+      "maturity_level": 4,
+      "tooling": [
+        "@cloudflare/vitest-plugin workerd",
+        "real D1/DO SQLite",
+        "RpcClient over HTTP"
+      ],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": true,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "real triggers, sockets, alarms, hibernation",
+      "confidence": "high",
+      "gaps": [
+        "live adapters untested",
+        "api routes untested",
+        "sync/auth workers untested",
+        "worker-level tests limited to one file"
+      ]
+    },
+    {
+      "name": "property_based_testing",
+      "maturity_level": 0,
+      "tooling": ["effect/Arbitrary", "it.prop available"],
+      "states": {
+        "installed": true,
+        "configured": false,
+        "executed": false,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "zero usages; effect/Arbitrary not in allowedUnstableApis",
+      "confidence": "high",
+      "gaps": ["first properties", "allow-list"]
+    },
+    {
+      "name": "mutation_testing",
+      "maturity_level": 1,
+      "tooling": ["fallow mutation --plan"],
+      "states": {
+        "installed": true,
+        "configured": false,
+        "executed": false,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "plan: 3956 mutants, 1811 planned; runner fails to resolve vitest under bun isolated layout",
+      "confidence": "high",
+      "gaps": ["runner resolution", "workers pool compatibility unknown"]
+    },
+    {
+      "name": "end_to_end_testing",
+      "maturity_level": 2,
+      "tooling": ["verify-web (agent-browser)", "session smoke script"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "both run green 2026-12-05; not in CI",
+      "confidence": "high",
+      "gaps": ["CI execution", "deterministic replay"]
+    },
+    {
+      "name": "independent_acceptance_verification",
+      "maturity_level": 0,
+      "tooling": [],
+      "states": {
+        "installed": false,
+        "configured": false,
+        "executed": false,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "feature recipes in-repo, editable by implementer",
+      "confidence": "high",
+      "gaps": ["protected scenario store", "verifier identity"]
+    },
+    {
+      "name": "verification_harness",
+      "maturity_level": 3,
+      "tooling": ["verify-web launch/doctor/drive/evidence/cleanup"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": false,
+        "cloud_compatible": "unverified",
+        "independently_verified": false
+      },
+      "config_locations": [".agents/skills/verify-web"],
+      "evidence": "launch 14.6s warm, doctor all PASS, notes drive + cleanup OK",
+      "confidence": "high",
+      "gaps": [
+        "single instance (strict :3000, fixed session names, shared stage)",
+        "needs Cloudflare creds (remote state)",
+        "evidence not commit-stamped",
+        "dev.log truncated on relaunch",
+        "fresh data dir unproven",
+        "Check vs Smoke name drift"
+      ]
+    },
+    {
+      "name": "verification_maintenance",
+      "maturity_level": 1,
+      "tooling": ["maintain-verification-skill (vendored)"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": false,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "never run; user-invocable only; broken adapter link",
+      "confidence": "medium",
+      "gaps": ["schedule", "fix link"]
+    },
+    {
+      "name": "observability",
+      "maturity_level": 3,
+      "tooling": [
+        "OTLP -> PostHog",
+        "wide events",
+        "ErrorReporter",
+        "source maps"
+      ],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": false,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": ["packages/observability", "apps/web/vite.config.ts"],
+      "evidence": "wide events with service.version/stage/trace in dev.log",
+      "confidence": "high",
+      "gaps": [
+        "no service.version on $exception",
+        "sync/auth/session report no exceptions",
+        "session telemetry never reaches PostHog",
+        "no alerts/destinations",
+        "no metrics"
+      ]
+    },
+    {
+      "name": "security",
+      "maturity_level": 2,
+      "tooling": ["bun audit", "app-level HMAC/gates/owner scoping"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "0 vulns; no secret scanning/Dependabot/SAST; main unprotected",
+      "confidence": "high",
+      "gaps": [
+        "gitleaks",
+        "dependabot",
+        "SHA-pinned actions",
+        "branch protection"
+      ]
+    },
+    {
+      "name": "agent_instructions",
+      "maturity_level": 3,
+      "tooling": ["AGENTS.md", ".agents/skills", ".claude hooks", "fallow MCP"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "rich, mostly accurate; 50KB always loaded",
+      "confidence": "high",
+      "gaps": [
+        "trim generic boilerplate",
+        "stale RealtimeKit/layout claims",
+        "debug playbook",
+        "PR template"
+      ]
+    },
+    {
+      "name": "cloud_dev_environments",
+      "maturity_level": 1,
+      "tooling": ["GitHub Actions ubuntu"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": false,
+        "cloud_compatible": "partial",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "CI proves static+test+build without secrets",
+      "confidence": "medium",
+      "gaps": [
+        "alchemy dev needs Cloudflare auth",
+        "bun proxy issues in Claude cloud VMs (docs)",
+        "iOS needs macOS"
+      ]
+    },
+    {
+      "name": "github_delivery_automation",
+      "maturity_level": 2,
+      "tooling": ["check.yml 5 jobs", "labels"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": false,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "CI only",
+      "confidence": "high",
+      "gaps": [
+        "branch protection unavailable on private Free",
+        "no CODEOWNERS/templates/deploy workflow"
+      ]
+    },
+    {
+      "name": "durable_orchestration",
+      "maturity_level": 1,
+      "tooling": ["Alchemy DurableObjectCallbacks (session-specific)"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": true,
+        "enforced": false,
+        "cloud_compatible": true,
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "pattern proven in session lifetime; Workflows/Queues unused",
+      "confidence": "medium",
+      "gaps": ["factory job model"]
+    },
+    {
+      "name": "agent_permissions",
+      "maturity_level": 1,
+      "tooling": [".claude/settings*.json", "dcg hook"],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "gh pr merge allowed locally; GH token in agent shell; deploy creds on host",
+      "confidence": "high",
+      "gaps": ["bot identity", "least privilege", "deploy out of agent reach"]
+    },
+    {
+      "name": "continuous_improvement",
+      "maturity_level": 1,
+      "tooling": [
+        "fallow gate hook",
+        "weakened-tests detector",
+        "maintain skill"
+      ],
+      "states": {
+        "installed": true,
+        "configured": true,
+        "executed": true,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "mechanisms exist, not gated or tracked",
+      "confidence": "medium",
+      "gaps": ["gate weakened-tests", "safeguard tracking"]
+    },
+    {
+      "name": "factory_observability",
+      "maturity_level": 0,
+      "tooling": [],
+      "states": {
+        "installed": false,
+        "configured": false,
+        "executed": false,
+        "passing": "unknown",
+        "enforced": false,
+        "cloud_compatible": "unknown",
+        "independently_verified": false
+      },
+      "config_locations": [],
+      "evidence": "none",
+      "confidence": "high",
+      "gaps": ["all"]
+    }
+  ],
+  "commands": {
+    "install": "bun install --frozen-lockfile",
+    "format_and_lint": "bun run check",
+    "lint_json": "bunx oxlint --format json .",
+    "typecheck": "bun run typecheck",
+    "fallow_full": "bunx fallow",
+    "fallow_changed": "bunx fallow audit --base <ref>",
+    "test": "bun run test",
+    "test_package": "bunx turbo run test --filter=@repo/<name>",
+    "build": "bun run build",
+    "deps_audit": "bun audit",
+    "verify_launch": ".agents/skills/verify-web/scripts/launch.sh",
+    "verify_doctor": ".agents/skills/verify-web/scripts/doctor.sh",
+    "verify_cleanup": ".agents/skills/verify-web/scripts/cleanup.sh verify-web",
+    "session_smoke": "cd apps/session && bun run smoke -- --end save|discard|complete",
+    "create_attempt": "cd apps/session && bun run smoke -- --create-attempt",
+    "mutation_plan": "bunx fallow mutation --plan --all"
+  },
+  "ci": {
+    "workflow": ".github/workflows/check.yml",
+    "jobs": ["Lint", "Fallow", "Types", "Build", "Test"],
+    "permissions": "contents: read",
+    "secrets_used": 0,
+    "deploy_workflow": false,
+    "actions_pinning": "tags (not SHA)",
+    "triggers": ["pull_request main", "push main", "workflow_dispatch"]
+  },
+  "measured_performance_seconds": {
+    "bun_install_frozen_warm_cache": 4.8,
+    "check": 3.9,
+    "oxlint_only": 2.3,
+    "typecheck_uncached": 0.9,
+    "root_bun_check": 0.2,
+    "fallow_full": 1.2,
+    "fallow_audit": 1.0,
+    "test_full_uncached_parallel": 15.8,
+    "test_turbo_cached": 0.1,
+    "build_uncached": 2.6,
+    "bun_audit": 0.3,
+    "focused_domain_file": 0.4,
+    "focused_db_file": 3.8,
+    "focused_session_engine": 3.0,
+    "focused_session_room": 12.1,
+    "focused_web_assessor_rpc": 4.9,
+    "verify_launch_warm": 14.6,
+    "session_smoke": 0.9,
+    "verify_cleanup": 1.2,
+    "not_measured": [
+      "true cold install",
+      "cold alchemy dev from empty data dir",
+      "mutation run",
+      "CI wall time",
+      "cloud VM"
+    ]
+  },
+  "test_counts": {
+    "files": 25,
+    "tests_executed": 222,
+    "by_package": {
+      "domain": 72,
+      "observability": 14,
+      "design-tokens": 2,
+      "db": 39,
+      "web": 60,
+      "session": 35
+    },
+    "property_tests": 0,
+    "skipped": 0,
+    "coverage_configured": false
+  },
+  "probe_results": [
+    {
+      "probe": "Effect globals in Effect.gen (web server)",
+      "caught_by": "oxlint effecttsgo",
+      "result": "caught"
+    },
+    {
+      "probe": "Date/JSON/floating Effect (domain)",
+      "caught_by": "oxlint effecttsgo",
+      "result": "caught"
+    },
+    {
+      "probe": "fetch/console/crypto in domain",
+      "caught_by": "typecheck (not Effect rules)",
+      "result": "caught_indirectly"
+    },
+    {
+      "probe": "type error",
+      "caught_by": "bun check",
+      "result": "caught"
+    },
+    {
+      "probe": "web lib -> server import",
+      "caught_by": "fallow boundary-violation",
+      "result": "caught"
+    },
+    {
+      "probe": "import cycle",
+      "caught_by": "oxlint import/no-cycle + fallow",
+      "result": "caught"
+    },
+    {
+      "probe": "raw button + hex color in route",
+      "caught_by": "design-system + shadcn rules",
+      "result": "caught"
+    },
+    {
+      "probe": "test.only",
+      "caught_by": "vitest with CI=1 only",
+      "result": "partial"
+    },
+    {
+      "probe": "test.skip",
+      "caught_by": "fallow audit warn only",
+      "result": "not_gated"
+    },
+    {
+      "probe": "assertion deleted",
+      "caught_by": "fallow audit weakened-tests warn",
+      "result": "not_gated"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "critical",
+      "title": "No enforceable merge gate (GitHub Free private repo)",
+      "evidence": "branch protection/rulesets API 403",
+      "ref": "GitHub API"
+    },
+    {
+      "id": "F2",
+      "severity": "critical",
+      "title": "Agent shell has merge permission, GH token and deploy credentials",
+      "evidence": ".claude/settings.local.json allow gh pr merge; ~/.alchemy profile; hog login",
+      "ref": ".claude/settings.local.json"
+    },
+    {
+      "id": "F3",
+      "severity": "high",
+      "title": "Test weakening not gated",
+      "evidence": "probes",
+      "ref": "oxlint.config.mts plugins; .github/workflows/check.yml"
+    },
+    {
+      "id": "F4",
+      "severity": "high",
+      "title": "Composition root hot spot",
+      "evidence": "404-line notes.server.ts holds all adapters",
+      "ref": "apps/web/src/server/notes.server.ts"
+    },
+    {
+      "id": "F5",
+      "severity": "high",
+      "title": "Binding HTTP clients without timeouts; Effect.promise in api.join",
+      "ref": "apps/web/src/server/notes.server.ts:68-226; apps/web/src/routes/api.join.ts:33-46"
+    },
+    {
+      "id": "F6",
+      "severity": "high",
+      "title": "Untyped expectedErrors list controls wide-event levels",
+      "ref": "apps/web/src/server/assessor-rpc.server.ts:25-32"
+    },
+    {
+      "id": "F7",
+      "severity": "high",
+      "title": "Live verification not in CI; harness single-instance; needs Cloudflare creds",
+      "ref": ".agents/skills/verify-web"
+    },
+    {
+      "id": "F8",
+      "severity": "high",
+      "title": "Exceptions lack service.version; 3 Workers report no exceptions; no PostHog alerts/destinations",
+      "ref": "packages/observability/src/errors.ts"
+    },
+    {
+      "id": "F9",
+      "severity": "medium",
+      "title": "No branded ids (owner scoping relies on string args)",
+      "ref": "packages/domain/src/subjects.ts:7"
+    },
+    {
+      "id": "F10",
+      "severity": "medium",
+      "title": "Gate expiry/other-session credential checks only covered by manual smoke",
+      "ref": "apps/session/src/session.ts:133-157"
+    },
+    {
+      "id": "F11",
+      "severity": "medium",
+      "title": "Domain vs D1 self-transition divergence (reported by reading, not executed)",
+      "ref": "packages/db/migrations/0006_attempts.sql"
+    },
+    {
+      "id": "F12",
+      "severity": "medium",
+      "title": "AGENTS.md stale claims and 40% generic boilerplate",
+      "ref": "AGENTS.md"
+    },
+    {
+      "id": "F13",
+      "severity": "medium",
+      "title": "No secret scanning, Dependabot, SAST; actions tag-pinned",
+      "ref": ".github"
+    },
+    {
+      "id": "F14",
+      "severity": "medium",
+      "title": "Mutation runner cannot resolve vitest under bun isolated layout",
+      "ref": "fallow mutation --plan output"
+    },
+    {
+      "id": "F15",
+      "severity": "low",
+      "title": "Workers not bundled in CI",
+      "ref": "turbo build = web only"
+    },
+    {
+      "id": "F16",
+      "severity": "low",
+      "title": "No UI for subjects/attempts/library; mobile template",
+      "ref": "apps/web/src/routes"
+    }
+  ],
+  "risks": [
+    {
+      "id": "R1",
+      "title": "Agent merges or pushes to main without review",
+      "mitigation": "G1, G2"
+    },
+    {
+      "id": "R2",
+      "title": "Agent deploys to live with personal credentials",
+      "mitigation": "G5"
+    },
+    {
+      "id": "R3",
+      "title": "Prompt injection via PostHog $exception content (public token, unscrubbed)",
+      "mitigation": "treat as untrusted, quote-only, no tool authority"
+    },
+    {
+      "id": "R4",
+      "title": "Agents weaken tests/config to pass",
+      "mitigation": "G3, G4"
+    },
+    {
+      "id": "R5",
+      "title": "Concurrent agents collide on composition root / shared dev stage",
+      "mitigation": "G7, G8"
+    },
+    {
+      "id": "R6",
+      "title": "Subscription-OAuth use in custom orchestrator violates Anthropic policy",
+      "mitigation": "API key for SDK-based orchestrator"
+    },
+    {
+      "id": "R7",
+      "title": "Cloudflare Free limits (50 subrequests/instance, 10ms CPU) break a naive orchestrator",
+      "mitigation": "job DO per work item; one outbound call per step"
+    }
+  ],
+  "improvements": [
+    {
+      "id": "G1",
+      "priority": "critical",
+      "title": "Enforceable merge gate (GitHub Pro or public)",
+      "complexity": "S",
+      "depends_on": []
+    },
+    {
+      "id": "G2",
+      "priority": "critical",
+      "title": "Bot identity, least privilege",
+      "complexity": "M",
+      "depends_on": ["G1"]
+    },
+    {
+      "id": "G3",
+      "priority": "critical",
+      "title": "Gate test weakening (vitest lint plugin, fallow audit weakened-tests error in PR job)",
+      "complexity": "S",
+      "depends_on": []
+    },
+    {
+      "id": "G4",
+      "priority": "critical",
+      "title": "Protected verification assets (CODEOWNERS)",
+      "complexity": "S",
+      "depends_on": ["G1"]
+    },
+    {
+      "id": "G5",
+      "priority": "critical",
+      "title": "Deploy out of agent reach (human-approved workflow)",
+      "complexity": "M",
+      "depends_on": ["G2"]
+    },
+    {
+      "id": "G6",
+      "priority": "high",
+      "title": "CI live verification tier on isolated stage",
+      "complexity": "M",
+      "depends_on": ["G7"]
+    },
+    {
+      "id": "G7",
+      "priority": "high",
+      "title": "Harness concurrency + evidence provenance",
+      "complexity": "S-M",
+      "depends_on": []
+    },
+    {
+      "id": "G8",
+      "priority": "high",
+      "title": "Split composition root; typed expectedErrors; effectRoute; timeouts",
+      "complexity": "M",
+      "depends_on": []
+    },
+    {
+      "id": "G9",
+      "priority": "high",
+      "title": "Trigger-ready observability",
+      "complexity": "S-M",
+      "depends_on": []
+    },
+    {
+      "id": "G10",
+      "priority": "high",
+      "title": "Branded ids (OwnerId first)",
+      "complexity": "M",
+      "depends_on": []
+    },
+    {
+      "id": "G11",
+      "priority": "high",
+      "title": "Close known test gaps",
+      "complexity": "S-M",
+      "depends_on": []
+    },
+    {
+      "id": "G12",
+      "priority": "high",
+      "title": "Supply-chain basics",
+      "complexity": "S",
+      "depends_on": []
+    },
+    {
+      "id": "G13",
+      "priority": "high",
+      "title": "Trim/fix AGENTS.md; playbooks; PR template",
+      "complexity": "S",
+      "depends_on": []
+    },
+    {
+      "id": "G14",
+      "priority": "medium",
+      "title": "Property-based tests",
+      "complexity": "M",
+      "depends_on": []
+    },
+    {
+      "id": "G15",
+      "priority": "medium",
+      "title": "Coverage",
+      "complexity": "M",
+      "depends_on": []
+    },
+    {
+      "id": "G16",
+      "priority": "medium",
+      "title": "Diff-scoped mutation testing",
+      "complexity": "M",
+      "depends_on": ["G11", "G15"]
+    },
+    {
+      "id": "G17",
+      "priority": "medium",
+      "title": "Session-control as RPC contract; AttemptSessions service",
+      "complexity": "M",
+      "depends_on": ["G8"]
+    },
+    {
+      "id": "G18",
+      "priority": "medium",
+      "title": "Worker bundling in CI",
+      "complexity": "M",
+      "depends_on": []
+    },
+    {
+      "id": "G19",
+      "priority": "medium",
+      "title": "UI for subjects/attempts",
+      "complexity": "L",
+      "depends_on": []
+    },
+    {
+      "id": "G20",
+      "priority": "experimental",
+      "title": "Durable factory orchestrator",
+      "complexity": "L",
+      "depends_on": ["G2", "G3", "G6", "G9"]
+    },
+    {
+      "id": "G21",
+      "priority": "experimental",
+      "title": "Holdout scenarios + satisfaction scoring",
+      "complexity": "L",
+      "depends_on": ["G4"]
+    },
+    {
+      "id": "G22",
+      "priority": "experimental",
+      "title": "Digital twins for external services",
+      "complexity": "L",
+      "depends_on": []
+    },
+    {
+      "id": "G23",
+      "priority": "experimental",
+      "title": "Mobile verification",
+      "complexity": "L",
+      "depends_on": ["G19"]
+    }
+  ],
+  "open_questions": [
+    "GitHub Pro vs public repo vs orchestrator-only merge enforcement",
+    "Subscription-triggered Claude Code vs API-key Managed Agents/SDK",
+    "Isolated Cloudflare account/stage for agents and token custody",
+    "Deploy policy (local human vs approved workflow)",
+    "Build subjects/attempts UI before factory work?",
+    "Mobile in scope?",
+    "Location of independent scenarios",
+    "Gate notes endpoints before PostHog-triggered automation?",
+    "Is domain/D1 self-transition divergence intended?",
+    "Acceptable latency per verification tier",
+    "Session telemetry path to PostHog within CPU budget"
+  ],
+  "evidence_refs": [
+    ".verify/evidence/20261205-audit/ (gitignored: notes ARIA snapshots, dev.log copy)",
+    ".github/workflows/check.yml",
+    ".fallowrc.json",
+    "oxlint.config.mts",
+    "tsconfig.base.json",
+    ".claude/settings.json",
+    ".claude/hooks/fallow-gate.sh",
+    ".agents/skills/verify-web/",
+    "apps/session/scripts/session-smoke.ts",
+    "apps/web/src/server/notes.server.ts",
+    "packages/observability/src/",
+    "alchemy.run.ts"
+  ]
+}
