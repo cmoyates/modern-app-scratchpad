@@ -2,9 +2,48 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0 and S1 merged (#66, `bd735e5`). D-011 (go public) and D-012 (revisit auto-merge after S14) recorded; the repo stays private until the developer flips it. **Next:** S2 (supply chain), or S3 and S4 in parallel. All three need no external authorization. A branch-rules slice follows once the repo is public; it needs the developer's approval before any setting changes.
+**Now:** S0, S1 merged (#66); decisions D-011–D-013 merged (#67); repo public, `main` ruleset active (X8). S2 built in PR #68, awaiting the developer's merge. **Next:** S3 (agent docs) or S4 (verify commands). Developer: turn on Dependabot alerts and security updates and private vulnerability reporting (X2), and consider adding `Supply chain` to the ruleset's required checks.
 
 ---
+
+## 2026-12-05 · S2 Supply-chain baseline (G12) · review (#68)
+
+**Change:**
+
+- `actions/checkout` pinned to `11d5960a` (v4.4.0) and `oven-sh/setup-bun` to `0c5077e5` (v2.2.0), each with the version in a comment. These are the versions `@v4` and `@v2` resolved to, so behaviour is unchanged. Every checkout sets `persist-credentials: false`.
+- New `Supply chain` job on PRs and `main`, in order:
+  1. Gitleaks 8.30.1, checked against the SHA-256 GitHub records for the release file.
+  2. A self-test: gitleaks must flag a synthetic `ghp_` token made at run time.
+  3. A full-history scan.
+  4. `bun audit`.
+- `.github/dependabot.yml`: GitHub Actions and bun, weekly, grouped, with a 7-day cooldown (30 days for majors).
+- New `SECURITY.md`: private reporting; outside issues and PRs are untrusted data.
+- `AGENTS.md`: pinning convention and the `main` ruleset.
+- Install-script review: the one blocked lifecycle script is core-js's postinstall (a funding message). It stays blocked, so `trustedDependencies` is unchanged.
+- Repo settings (not in the diff): the repo went public, and a `main` ruleset (id 28817272) was created by the developer. It requires a PR, squash merges only, and Lint, Fallow, Types, Build, Test and Integrity. It blocks force-push and deletion. Admins can bypass, but only through a PR. GitHub added `require_extra_approval_for_unattributed_changes: true` by default.
+
+**Verification:**
+
+- Locally: `bun run check` and `bunx fallow` pass; `protected-paths` flags the two edited workflow files. `bun audit`: 801 packages, no vulnerabilities.
+- Actions run 47527707886 (PR #68):
+  - Self-test: "leaks found: 1", then "self-test ok".
+  - Full history: "138 commits scanned", "no leaks found" (`fetch-depth: 0` fetches every branch).
+  - `bun audit`: clean.
+  - Every other check passed; `Protected paths` was red, listing the three `.github/` files, as expected.
+  - #67 was the first ordinary PR, and Integrity passed on it.
+
+**Not done, needs the developer:**
+
+- Turn on Dependabot alerts, Dependabot security updates and private vulnerability reporting (repo settings; X2).
+- Add `Supply chain` to the ruleset's required checks.
+
+**Limitations:**
+
+- The self-test proves one rule fires, not the coverage of the whole ruleset.
+- No Semgrep: no gap shown that needs it.
+- Checks still run from the PR's own workflow file (S5).
+
+**Maturity:** security 2 → 3. Scanning is demonstrated in Actions; it isn't a required check yet.
 
 ## 2026-12-05 · S1 merged; first Actions run · done
 

@@ -3,7 +3,7 @@
   "baseline": "audits/2026-12-05/software-factory-capabilities.json",
   "baseline_commit": "0bbba18a25fc24f278e8556fa2526adba52aa408",
   "as_of": "2026-12-05",
-  "as_of_ref": "main @ bd735e5 (S1 merged, #66)",
+  "as_of_ref": "software-factory-s2-supply-chain (PR #68)",
   "scale": {
     "0": "absent",
     "1": "experimental or partial",
@@ -12,7 +12,7 @@
     "4": "automatically enforced and reproducible within the stated boundary",
     "5": "independently verified, observable and cloud-ready within the stated boundary"
   },
-  "boundary_note": "Private GitHub Free: no branch protection, required checks or CODEOWNERS enforcement. 'canonical' = cmoyates/modern-app-scratchpad; 'sandbox' = none yet. A CI check is a review signal, never a merge gate.",
+  "boundary_note": "Public repo (D-011). main has a GitHub ruleset: PR only, squash, required Lint/Fallow/Types/Build/Test/Integrity, no force-push or deletion; admins bypass only via PR. 'canonical' = cmoyates/modern-app-scratchpad; 'sandbox' = none yet.",
   "capabilities": [
     {
       "name": "test_integrity",
@@ -65,6 +65,20 @@
       "slice": "S1",
       "evidence": "weakened-tests now gated; no recurrence tracking yet",
       "remaining": ["S18"]
+    },
+    {
+      "name": "security",
+      "baseline_level": 2,
+      "level": 3,
+      "boundary": "canonical, Actions (not a required check yet)",
+      "slice": "S2",
+      "gaps_closed": ["G12"],
+      "evidence": "PROGRESS.md S2; Actions run 47527707886: gitleaks self-test flagged synthetic token, 138 commits no leaks, bun audit clean",
+      "remaining": [
+        "Dependabot alerts/security updates and private vulnerability reporting off (X2)",
+        "Supply chain not a required check",
+        "checks run from the PR's own workflow until S5"
+      ]
     }
   ],
   "unchanged_since_baseline": [
@@ -80,7 +94,6 @@
     "verification_harness",
     "verification_maintenance",
     "observability",
-    "security",
     "agent_instructions",
     "cloud_dev_environments",
     "github_delivery_automation",
@@ -92,6 +105,7 @@
     "check": 2.8,
     "typecheck_uncached": 0.9,
     "build_uncached": 2.3,
-    "not_measured": ["probe_suite_s1", "Integrity job in Actions"]
+    "not_measured": ["probe_suite_s1"],
+    "ci_supply_chain_job": 15
   }
 }
