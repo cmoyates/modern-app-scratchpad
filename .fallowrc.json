@@ -32,5 +32,24 @@
   "ignoreExports": [
     { "file": "**/src/design-system/components/*.tsx", "exports": ["*"] }
   ],
-  "rules": {}
+  // Policy. Unlisted rules keep fallow's defaults (dead code, complexity and
+  // cycles are already "error").
+  "rules": {
+    "unresolved-imports": "error",
+    "unlisted-dependencies": "error",
+    "unused-files": "error",
+    "unused-dependencies": "error",
+    "unused-exports": "error",
+    "unused-types": "error",
+    "complexity-cyclomatic": "error",
+    "complexity-cognitive": "error",
+    // No coverage is fed to fallow, so CRAP is a static estimate that scores
+    // every untested-looking branch as uncovered. Report it, don't gate on it,
+    // until `fallow health --coverage` gets a Vitest coverage file.
+    "complexity-crap": "warn",
+    // Every suppression names its reason (`-- why`), and is removed once
+    // fallow no longer needs it.
+    "require-suppression-reason": "error",
+    "stale-suppressions": "error"
+  }
 }

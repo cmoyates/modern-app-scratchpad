@@ -7,8 +7,7 @@ export class SubjectsRepoError extends taggedErrorClass<
   SubjectsRepoError,
   { readonly brand: unique symbol }
 >()("SubjectsRepoError", { cause: Schema.Defect() }) {
-  // The issue title in error tracking; the details are in `cause`.
-  // fallow-ignore-next-line unused-class-member
+  // fallow-ignore-next-line unused-class-member -- the issue title in error tracking; details are in `cause`
   override readonly message = "Subjects store failed";
 }
 
