@@ -14,7 +14,6 @@ export class AssessmentNotFoundError extends taggedErrorClass<
   readonly [ErrorReporter.ignore] = true;
 
   // Read by the Error machinery, not by our code.
-  // fallow-ignore-next-line unused-class-member
   override get message() {
     return `Assessment ${this.definitionId} v${this.version} not found`;
   }

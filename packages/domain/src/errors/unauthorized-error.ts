@@ -12,6 +12,5 @@ export class UnauthorizedError extends taggedErrorClass<
   readonly [ErrorReporter.ignore] = true;
 
   // Read by the Error machinery, not by our code.
-  // fallow-ignore-next-line unused-class-member
   override readonly message = "Sign in required";
 }
