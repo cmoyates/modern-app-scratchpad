@@ -1,12 +1,13 @@
 import { expect, layer } from "@effect/vitest";
+import { OwnerIdSchema } from "@repo/domain/auth";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
 import { SubjectsRepo } from "./subjects-repo";
 import { makeTestSubjectsRepo } from "./testing";
 
-const alice = "user-alice";
-const bob = "user-bob";
+const alice = OwnerIdSchema.make("user-alice");
+const bob = OwnerIdSchema.make("user-bob");
 
 const runWithRepo = <A, E>(
   program: (repo: SubjectsRepo["Service"]) => Effect.Effect<A, E>

@@ -9,6 +9,7 @@ import type {
   AssessmentCommand,
   AssessmentDefinition,
 } from "@repo/domain/assessment-session";
+import { OwnerIdSchema } from "@repo/domain/auth";
 import { env } from "cloudflare:workers";
 import { Duration, Effect, Layer, Option } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -23,7 +24,7 @@ import { SessionSql } from "./session-sql";
 import { inSessionStorage } from "./testing";
 import { makeTestCallbacks, testRuntimeContext } from "./testing-callbacks";
 
-const alice = "user-alice";
+const alice = OwnerIdSchema.make("user-alice");
 const sessionId = "session-1";
 
 const square = (x: number, y: number) => ({ height: 0.4, width: 0.4, x, y });

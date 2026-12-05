@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import { AttemptStatusSchema, canTransition } from "@repo/domain/attempts";
+import { OwnerIdSchema } from "@repo/domain/auth";
 import { env } from "cloudflare:workers";
 import { Effect, Exit } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -8,8 +9,8 @@ import { AttemptsRepo } from "./attempts-repo";
 import { SubjectsRepo } from "./subjects-repo";
 import { makeTestAttemptsServices } from "./testing";
 
-const alice = "user-alice";
-const bob = "user-bob";
+const alice = OwnerIdSchema.make("user-alice");
+const bob = OwnerIdSchema.make("user-bob");
 const sample = { definitionId: "everyday-objects", definitionVersion: 1 };
 
 const runWithRepos = <A, E>(

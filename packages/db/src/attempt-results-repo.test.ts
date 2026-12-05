@@ -1,5 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import type { AttemptResults } from "@repo/domain/attempt-results";
+import { OwnerIdSchema } from "@repo/domain/auth";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -10,7 +11,7 @@ import { AttemptsRepo } from "./attempts-repo";
 import { SubjectsRepo } from "./subjects-repo";
 import { makeTestAttemptsServices } from "./testing";
 
-const alice = "user-alice";
+const alice = OwnerIdSchema.make("user-alice");
 const sessionId = "session-1";
 const sample = { definitionId: "everyday-objects", definitionVersion: 1 };
 const endedAt = Date.UTC(2026, 11, 4, 12, 30);

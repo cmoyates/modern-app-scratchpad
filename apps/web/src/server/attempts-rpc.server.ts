@@ -11,6 +11,7 @@ import {
   toAttemptsRepoError,
 } from "@repo/db";
 import type { Attempt } from "@repo/domain/attempts";
+import type { OwnerId } from "@repo/domain/auth";
 import { AttemptNotLiveError } from "@repo/domain/errors/attempt-not-live-error";
 import { AttemptsUnavailableError } from "@repo/domain/errors/attempts-unavailable-error";
 import { annotateWideEvent } from "@repo/observability/wide-event";
@@ -38,7 +39,7 @@ const annotateAttempt = (attempt: Attempt) =>
   });
 
 // The owner is always the signed-in assessor, never the payload.
-const asOwner = <A, E, R>(work: (ownerId: string) => Effect.Effect<A, E, R>) =>
+const asOwner = <A, E, R>(work: (ownerId: OwnerId) => Effect.Effect<A, E, R>) =>
   Effect.gen(function* withOwner() {
     const user = yield* CurrentUser;
 
