@@ -2,9 +2,30 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S3 merged (#66–#75); templates in #77 (admin merge). S4 built in a PR. **Next:** S6 (harness isolation and evidence provenance), or S8/S9. S5 (sandbox governance) needs the developer's decisions X3/X4.
+**Now:** S0–S4 merged (#66–#78). S6a (evidence provenance) built in a PR. **Next:** S6b (parallel verification runs: per-run stage and port; needs the developer's OK, since `alchemy dev` on a new stage writes to the remote state store), then S8/S9. S5 needs decisions X3/X4.
 
 ---
+
+## 2026-12-05 · S6a verify-web evidence provenance (G7, part) · review
+
+**Change:**
+
+- New `scripts/evidence.sh <run-id>`: creates `.verify/evidence/<run-id>/`, prints its absolute path, and writes `provenance.json`. That records the commit, branch, count of uncommitted files (Vite serves the working tree), the stage the app reports in its wide events, and the time.
+- `cleanup.sh --run <run-id>` copies `dev.log` into the evidence after the dev tree stops.
+- `launch.sh` keeps the previous log as `dev.previous.log` instead of truncating it.
+- Name drift fixed: on a fresh database the smoke script signed up the shared account as `Smoke`, while the account recipe expects `Check`. It now signs up as `Check`.
+- The skill documents the Cloudflare credential prerequisite: `bunx alchemy profile`, or `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. The `alchemy login` command has moved to `profile`.
+
+**Verification (live, local):**
+
+- Steps run: launch, then doctor (all PASS), `evidence.sh s6-20261205`, a screenshot of `/` at 1280, then `cleanup.sh --run s6-20261205`.
+- `provenance.json` recorded commit `4f7bbe43…`, branch `verify-web-isolation`, 5 uncommitted files and stage `dev_cristopheryates`.
+- The evidence folder holds `provenance.json`, `home-1280.png` (the real SSR home page) and `dev.log` with 10 wide events. `dev.previous.log` kept the earlier 61 KB log, and `:3000` was free afterwards.
+- agent-browser warned that its Chrome (158.0.8127.36) is behind stable (230 CVEs). Not updated here.
+
+**Not done (S6b):**
+
+- Parallel runs (a stage and port per run) and a launch from fresh data. The port is pinned in deploy config (protected), and `alchemy dev` on a new stage writes to the remote state store, so this needs the developer's OK.
 
 ## 2026-12-05 · S4 Unified verify commands (P.8) · review
 
