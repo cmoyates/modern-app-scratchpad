@@ -2,7 +2,7 @@
 // lookup, on the same path the browser uses (the binding forwards it there),
 // on the request's own origin.
 import { AuthSessionSchema } from "@repo/domain/auth";
-import { Effect, Layer, Schema } from "effect";
+import { Duration, Effect, Layer, Schema } from "effect";
 
 import { AuthSessionError } from "./auth-session-error";
 import { AuthSessions } from "./auth-sessions";
@@ -15,6 +15,11 @@ const decodeAuthSession = Schema.decodeUnknownEffect(
 );
 
 const getSessionPath = "/api/auth/get-session";
+
+// On the critical path of every assessor call and `/api/me`: past this the
+// lookup is aborted and fails like an unreachable Auth Worker (callers answer
+// `AuthUnavailable`, which the client retries).
+export const authLookupTimeout = Duration.seconds(5);
 
 export const makeAuthSessionsLayer = (auth: ServiceBinding) =>
   Layer.succeed(AuthSessions, {
@@ -31,10 +36,10 @@ export const makeAuthSessionsLayer = (auth: ServiceBinding) =>
 
         const body = yield* Effect.tryPromise({
           catch: (cause) => new AuthSessionError({ cause }),
-          try: async () => {
+          try: async (signal) => {
             const response = await auth.fetch(
               new URL(getSessionPath, request.url),
-              { headers }
+              { headers, signal }
             );
 
             if (!response.ok) {
@@ -50,7 +55,14 @@ export const makeAuthSessionsLayer = (auth: ServiceBinding) =>
         );
 
         return session?.user ?? null;
-      }
+      },
+      Effect.timeoutOrElse({
+        duration: authLookupTimeout,
+        orElse: () =>
+          Effect.fail(
+            new AuthSessionError({ cause: "Auth get-session timed out" })
+          ),
+      })
     ),
   });
 

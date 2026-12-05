@@ -8,7 +8,7 @@ import {
   withWideEvent,
 } from "@repo/observability/wide-event";
 import { waitUntil } from "cloudflare:workers";
-import { Effect, Layer, Schema } from "effect";
+import { Duration, Effect, Layer, Schema } from "effect";
 import { OtlpExporter } from "effect/observability";
 
 import { env } from "./env.server";
@@ -18,6 +18,10 @@ import { SyncNotifier } from "./sync-notifier";
 
 // The host is a placeholder: a service binding ignores it.
 const syncNotifyUrl = "https://sync/notify";
+
+// After the response, so nobody waits on it; bounded so a stuck Sync Worker
+// can't hold the request's `waitUntil` open.
+export const syncNotifyTimeout = Duration.seconds(5);
 
 const encodeNotification = Schema.encodeEffect(
   Schema.fromJsonString(SyncNotificationSchema)
@@ -48,8 +52,13 @@ export const makeSyncNotifierLayer = (
 
       const response = yield* Effect.tryPromise({
         catch: (cause) => new SyncNotifyError({ cause }),
-        try: async () =>
-          await sync.fetch(syncNotifyUrl, { body, headers, method: "POST" }),
+        try: async (signal) =>
+          await sync.fetch(syncNotifyUrl, {
+            body,
+            headers,
+            method: "POST",
+            signal,
+          }),
       });
 
       yield* annotateWideEvent({
@@ -62,6 +71,11 @@ export const makeSyncNotifierLayer = (
         });
       }
     },
+    Effect.timeoutOrElse({
+      duration: syncNotifyTimeout,
+      orElse: () =>
+        Effect.fail(new SyncNotifyError({ cause: "Sync notify timed out" })),
+    }),
     withWideEvent("sync.notify"),
     (notification) => Effect.ignore(notification)
   );
