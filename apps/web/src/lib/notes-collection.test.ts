@@ -320,7 +320,7 @@ describe("notesCollection", () => {
       expect(notesCollection.get(elsewhereId)?.title).toBe(
         "Edited while offline"
       );
-    });
+    }, 1000);
   });
 });
 
@@ -348,7 +348,7 @@ describe("notes sync run", () => {
     // TestClock coverage is in notes-sync.test.ts).
     await eventually(() => {
       expect(outcome.ready).toBe(true);
-    });
+    }, 1000);
     expect(outcome.failure).toBeUndefined();
     run.stop();
   });
