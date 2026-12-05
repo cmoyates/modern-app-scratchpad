@@ -20,15 +20,15 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
   - a signature is good for its own asset and expiry only;
   - any one-character edit to the signature is refused.
 
-**Finding and fix (runtime behaviour change).** Random edits rarely hit a token's last character, so I tested every base64url character there directly. Four characters (e.g. `4`–`7`) decoded to the same signature: base64url's last character carries 2 spare bits that `Base64Url.decode` ignores (its source says so). The decoder also strips line breaks and accepts `=` padding. So one credential, invitation or stimulus URL had several spellings that all verified.
+**Finding and fix (runtime behaviour change).** Random edits rarely hit a token's last character, so I tested every base64url character there directly. Four characters (e.g. `4`–`7`) decoded to the same signature: base64url's last character carries 2 spare bits that `Base64Url.decode` ignores (its source says so). The decoder also strips line breaks and accepts `=` padding. So the signature of a credential, an invitation or a stimulus URL had several spellings that all verified. The payload did not: it is the signed string itself, so the probe accepted only its original last character; its canonical check is defence in depth. A stimulus URL's `exp` also had a second spelling: `^\d+$` then `Number` accepted a leading zero (`exp=0…`); it is now refused too. Line-break and `=` spellings are read from the decoder's source; the example test fails under the old decode but doesn't show which spelling it accepted.
 
 Nothing was exploitable:
 
 - the signed bytes and claims are identical across spellings;
-- a respelled invitation hashes differently from the stored one, so redeeming it is refused as `replaced`, never redeemed twice;
+- a respelled invitation hashes differently from the stored one, so redeeming it is refused as `replaced`, never redeemed twice (read from `SessionSeats.redeem`, not run);
 - credentials are judged by their claims.
 
-`verify` in `session-credentials.ts` and `check` in `stimulus-urls.ts` now accept only the canonical spelling: decode, re-encode, compare. Issued tokens are always canonical, so no valid token is refused. An example test in each file tries every other last character, a line break and padding. Documented in `live-session.md` and `assessment-library.md`.
+`verify` in `session-credentials.ts` and `check` in `stimulus-urls.ts` now accept only the canonical spelling: decode, re-encode, compare. A search found no other base64 decode in `apps` or `packages`. Issued tokens are always canonical, so no valid token is refused. An example test in each file tries every other last character, a line break and padding. Documented in `live-session.md` and `assessment-library.md`.
 
 **Generator finding.** At 5,000 inputs, "another secret never verifies" failed on secrets `"\ud800"` vs `"\ud801"`. Lone surrogates both encode to U+FFFD in UTF-8, so they make the same key. The real secret is generated ASCII, so generated secrets are now printable ASCII (comment in the file). It then passed at 5,000 inputs.
 
@@ -40,11 +40,12 @@ Nothing was exploitable:
 | Credentials: signature not checked | edit, one-spelling and other-secret properties |
 | Credentials: purpose prefix dropped | **not caught**, and not observable: the claim schemas differ (an invitation needs `nonce`), so neither kind decodes as the other even unprefixed. The prefix is defence in depth. |
 | Stimulus: any spelling accepted | one-spelling example |
+| Stimulus: `exp` with a leading zero accepted (the old pattern) | one-spelling example |
 | Stimulus: valid at expiry (`<=`) | expiry property (boundary-biased) |
 | Stimulus: asset not signed | asset/expiry property |
 | Stimulus: expiry not signed | asset/expiry property |
 
-**Verification:** 10 consecutive runs of each file were clean. `verify:pr` green.
+**Verification:** 10 consecutive runs of each file were clean. `verify:pr` green. Seen only in workerd tests (including the session-room tests that send issued tokens through the gate); unverified live. The live deployment accepts respellings until the next deploy.
 
 ## 2026-12-05 · S10b Property tests: geometry, backoff, wire round trips (G14; audit P.2 #8–#10) · merged #87
 

@@ -132,7 +132,8 @@ describe("signed stimulus URLs, over random assets and times", () => {
 
 // Random edits rarely reach the signature's last character, whose spare bits
 // base64url decoding ignores: four characters there used to give the same
-// signature. Every other spelling, `=` padding and a line break are refused.
+// signature. Every other spelling, `=` padding and a line break are refused,
+// and so is the expiry with a leading zero (it parsed to the same number).
 describe("a stimulus URL's signature has one spelling", () => {
   it.effect("every other spelling is refused", () =>
     Effect.gen(function* respelled() {
@@ -161,7 +162,13 @@ describe("a stimulus URL's signature has one spelling", () => {
         { concurrency: 1 }
       );
 
+      const zeroPadded = yield* stimulusUrls.check(
+        assetId,
+        withParam(query, "exp", `0${query.get("exp") ?? ""}`)
+      );
+
       expect(outcomes.filter((outcome) => outcome !== "invalid")).toEqual([]);
+      expect(zeroPadded).toBe("invalid");
       expect(yield* stimulusUrls.check(assetId, query)).toBe("valid");
     })
   );

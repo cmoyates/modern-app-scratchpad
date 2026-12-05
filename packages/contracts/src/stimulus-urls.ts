@@ -46,7 +46,8 @@ export const nowInSeconds = Clock.currentTimeMillis.pipe(
   Effect.map((millis) => Math.floor(millis / millisPerSecond))
 );
 
-const integerPattern = /^\d+$/u;
+// No leading zeros: `exp` has one spelling, like the signature.
+const integerPattern = /^(?:0|[1-9]\d*)$/u;
 
 export class StimulusUrls extends Context.Service<
   StimulusUrls,
