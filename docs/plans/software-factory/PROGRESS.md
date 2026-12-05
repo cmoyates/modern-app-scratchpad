@@ -6,6 +6,30 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · #94 Session client survivors · merged #107
+
+**Change: tests only.** `session-client.test.ts` has 11 new tests, for behaviour rather than mutants:
+
+- an image's URL is kept while the question stays on it, even past its expiry;
+- going back to an image whose URL is still good asks for nothing; at its expiry it asks;
+- a new connection asks again for an image that was never answered;
+- the presenter's view is kept;
+- a rejected command isn't resent after a reconnect;
+- unreadable frames, `Signal` and `BadMessage` change nothing;
+- any frame after a ping counts as the answer;
+- a connection that stayed up 5 s resets the reconnect delay;
+- the credential running out while reconnecting closes as `expired`;
+- the `ended` and `expired` close codes say so.
+
+**Checked:** `fallow mutation` on the file:
+
+- before: 96 killed, 34 survived, 16 never run;
+- after: 125 killed, 8 survived, 13 never run (the browser transport and socket URL, which the tests replace).
+
+The 8 survivors are listed in BP-006: seven are equivalent or unreachable, and the last is the exact 5 s boundary.
+
+**Left in #94:** `current-user.ts`, `session-atoms.ts`, browser error tracking's loading and init, and the three live adapters.
+
 ## 2026-12-05 · Umbrella merged and deployed · done
 
 **Merged:** the developer had #105 (`software-factory` → `main`) merged as a9f6842 and deployed to `live_cristopheryates`. This was live's first Session Worker, `SessionRoom`, Stimuli bucket and seed, so remote assessment is now live too.
