@@ -18,7 +18,7 @@ Turn this repo into a cloud software factory: agents investigate, implement, ver
 | `PLAN.md` | Dependency-ordered slices, acceptance criteria, status, external blockers |
 | `DECISIONS.md` | Approved decisions and later decision records |
 | `PROGRESS.md` | Per-slice log: commits, commands, results, evidence, next task |
-| `capabilities.current.json` | Living maturity inventory (audit scale 0–5), canonical vs sandbox |
+| `capabilities.current.json` | Living maturity inventory (audit scale 0–5) |
 | `probes/` | Re-runnable failure probes proving a safeguard fires |
 
 ## Boundaries (summary of D-001–D-006)
