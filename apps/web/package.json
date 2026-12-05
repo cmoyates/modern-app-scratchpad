@@ -46,6 +46,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "catalog:",
     "alchemy": "catalog:",
     "outtrue": "^0.6.0",
     "shadcn": "^4.24.0",

@@ -24,6 +24,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "catalog:",
     "vitest": "catalog:"
   }
 }
