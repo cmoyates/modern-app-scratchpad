@@ -28,10 +28,15 @@ cd apps/web && bunx fallow mutation src/lib src/components src/routes src/design
 ```
 
 - **The worktree must be clean** (commit first), and stay clean during the run: Fallow refuses a dirty tree and reports any path that changed while it ran.
-- **Workers pool: not supported.** Fallow's runner hooks Node's module loader (`module.registerHooks`), which workerd doesn't implement, so every test fails before any mutant runs. That covers `apps/session`, `packages/db` and `apps/web/src/server`. `@mizchi/mutator` forces `pool: 'forks'`, replacing the Cloudflare pool. StrykerJS doesn't support custom pools. Until something does, check those suites with temporary planted bugs in the PR (break one line, show a test fails, restore it), as the property-test PRs did.
+- **Workers pool: no working setup yet.** Fallow's default runner hooks Node's module loader (`module.registerHooks`), which workerd doesn't implement, so every baseline test fails before any mutant runs (run, 2026-12-05). That covers `apps/session`, `packages/db` and `apps/web/src/server`. Untried:
+  - Fallow's `mutation test-run` path with its `fallowMutation()` Vitest plugin, which needs a Vitest config change (protected);
+  - `@mizchi/mutator`, whose Vite transform might work in workerd but whose pool defaults to `forks` (`pool: options.pool ?? 'forks'`; source read, not run).
+
+  The audit found StrykerJS doesn't support custom pools (not checked here). Until one works, check those suites with temporary planted bugs in the PR (break one line, show a test fails, restore it), as the property-test PRs did.
+
 - **Reading the report** (`--format json -o <file>`):
   - `survived`: tests ran over the mutant and none failed. That is a gap, unless the mutant is equivalent (it can't change behaviour). Examples: dropping `outcome === "active"` where `endedAt === null` already implies it, or `>=` vs `>` across a 1e-9 tolerance. Say so rather than testing it.
-  - `no_coverage`: no test of this package reaches the code. It may still be tested from another package (domain error classes are exercised by web and db tests), so a package's score is a lower bound.
+  - `no_coverage`: no test of this package reaches the code. It may still be tested from another package (domain error classes are referenced by web and db tests), so a package's score is a lower bound.
   - `timeout`: the mutant made a test hang. It counts as caught; in practice these are tests waiting for an event that never arrives.
   - A baseline failure is a test that fails with no mutant active. It points at an order-dependent test.
 
