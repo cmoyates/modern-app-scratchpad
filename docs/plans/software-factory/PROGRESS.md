@@ -6,6 +6,21 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · Umbrella merged and deployed · done
+
+**Merged:** the developer had #105 (`software-factory` → `main`) merged as a9f6842 and deployed to `live_cristopheryates`. This was live's first Session Worker, `SessionRoom`, Stimuli bucket and seed, so remote assessment is now live too.
+
+**Checks:**
+
+- **Routes:** `/` and `/join` answer 200, and `/api/me` answers 401 signed out.
+- **Version:** live wide events carry `a9f68426797b`, and PostHog has the matching source-map release.
+- **Sign-in:** a Google sign-in by the developer produced no Auth spans, and none of its logs holds `code=` or `state=` (BP-007).
+
+**Not seen yet:**
+
+- a live `$exception` with the version;
+- the alert opening a GitHub issue. Both need a real error.
+
 ## 2026-12-05 · S18 Backpressure loop · review
 
 **Problem:** fixed defects left no record of why the gates missed them, or what now catches them.
