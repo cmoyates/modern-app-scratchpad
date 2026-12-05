@@ -2,11 +2,49 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 merged (#95). Invitation-in-PostHog fix in a PR. **Next:** S12. S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) and `scenarios/` protection (#97) merged there; S12 in a PR. **Next:** S15 and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
 
 ---
 
-## 2026-12-05 · Fix: a viewer invitation could reach PostHog in page-URL properties and the `/flags` request · review
+## 2026-12-05 · S12 Acceptance scenarios (G21) · review
+
+**Decision (developer, D-016):** scenarios live in this repository's `scenarios/`, read from `main` only. `scenarios/**` is a protected path (#97, merged into the umbrella as additive).
+
+**The library** has eight scenarios, written from requirements and past defects, not from code. Sources: the "Done when" sections of #15–#40, `docs/plans/remote-assessment.md`, the hard rules, and the defects fixed in #88 and #96.
+
+- SC-001: a full assessment with a guest.
+- SC-002: the guest seat (single use, preview-safe, revocation).
+- SC-003: viewer secrecy and roles.
+- SC-004: the four endings and what each stores.
+- SC-005: the resume window and the cap.
+- SC-006: assessor isolation.
+- SC-007: stimulus access.
+- SC-008: secrets never leave.
+
+Each scenario has the same sections: intent, sources, actors and interfaces, initial state, steps with observable results, persisted effects, invariants and evidence (`scenarios/README.md`).
+
+**Kept apart from `verify-web`:** its feature files are recipes (exact names, commands, evidence paths) and stay where they are. A scenario says what must hold and may point to a recipe for how to drive it.
+
+**Checked against the docs, and corrected before committing.** Three steps first stated behaviour no requirement does:
+
+- an expired image link refreshing on its own;
+- an archived subject staying reachable by id;
+- what a revoked guest's screen shows.
+
+They now state only what the docs require. Steps that need 10 minutes or 4 hours say so, and name a deterministic test with a controlled clock as their evidence.
+
+**Corrected after review, before merge** (a merged scenario can't be corrected without the developer):
+
+- **SC-007:** now matches the documented design. An image link works for whoever holds it until it expires; the requirement is an access check before issue, a short life and one image per link.
+- **SC-008:** a run where no telemetry is sent is `inconclusive`, not `pass` (posthog-js drops headless traffic). Steps now reach sign-in and search, so their invariants can fail.
+- **Evidence from tests:** test evidence must come from `main` or the verifier, never the change's own tests.
+- **Results:** no supported interface returns saved responses yet, so those read-backs are `blocked` until #38.
+- **Cleanup:** SC-004's "nothing kept" is narrowed to session data, with a pointer to #59's empty bookkeeping.
+- **Feedback mode:** `viewerFeedback: selection` is now a precondition where the guest must see their selection.
+
+**Not yet exercised:** no verifier has run these. S13 does, and demonstrates that an implementer can't change them to pass.
+
+## 2026-12-05 · Fix: a viewer invitation could reach PostHog in page-URL properties and the `/flags` request · merged #96
 
 **Found by** S11's check of the URL-fragment scrub: does it cover every property that carries a page URL?
 
