@@ -46,7 +46,7 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
   - **Config test:** `browser-error-tracking.test.ts` pins `disable_capture_url_hashes` and `before_send`, and checks every `...url` property.
   - **Scenario:** SC-008 makes a verifier search everything a run sends for the run's real secrets. A run where nothing was sent counts as `inconclusive`.
 - **Proof:** the config test fails with either setting removed. It pins this repo's config, not posthog-js's behaviour: a posthog-js upgrade that adds a URL property, or makes a request of its own, is caught only by looking at real traffic (the HAR probe, or SC-008's verifier).
-- **Cost:** milliseconds. **False positives:** none seen. **Approval:** none. **Status:** in place for the config. The automated browser check comes with the verifier (S13).
+- **Cost:** milliseconds. **False positives:** none seen. **Approval:** none. **Status:** in place for the config, deployed 2026-12-05 (a9f6842). The automated browser check comes with the verifier (S13).
 
 ### BP-003 Auth Worker failures were invisible
 
@@ -82,5 +82,8 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
 - **Missed because:** every check looked at our own wide events and `$exception`s. Nothing looked at what the framework's spans carry.
 - **Mechanism:** the Auth Worker exports no spans (`postHogTelemetry("auth", { spans: "none" })`). Effect's URL redaction can't be set from where we are: provided at Worker init, it doesn't reach Alchemy's `toHandled` (tried).
 - **Proof:** under `alchemy dev`, a marker in a query and a reset path produced zero Auth spans in PostHog. Logs still arrived, without the marker. A 30-day scan of all logs found no `code=`, `/join` fragment or WebSocket subprotocol header.
-- **Cost:** no Auth traces in PostHog. **False positives:** none. **Approval:** none. **Status:** in place in code; production needs a deploy.
+- **In production:** deployed from `main` a9f6842 (2026-12-05). After the developer signed out and back in with Google, PostHog showed:
+  - zero Auth spans;
+  - 8 Auth wide events, none containing `code=` or `state=`. The two earlier spans remain in PostHog.
+- **Cost:** no Auth traces in PostHog. **False positives:** none. **Approval:** none. **Status:** in place and seen in production.
 - **Still open:** no automated check looks at exported spans. SC-008's verifier should search spans and logs, not only requests and wide events.
