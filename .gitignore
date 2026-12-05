@@ -11,3 +11,5 @@ dist
 .nitro
 .output
 .fallow/
+
+.verify
