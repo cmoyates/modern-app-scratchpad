@@ -2,11 +2,60 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10a–b merged (#66–#87). S10c (credentials, stimulus URLs, one-spelling fix) in a PR. **Next:** S11 (coverage and mutation, advisory). S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (coverage and mutation, advisory) in a PR. **Next:** S12. S6b deferred. S5 needs decisions X3/X4.
 
 ---
 
-## 2026-12-05 · S10c Property tests: session credentials and stimulus URLs; tokens get one spelling (G14; audit P.2 #6–#7) · review
+## 2026-12-05 · S11 Coverage and mutation, advisory (G15, G16) · review
+
+**Mutation: Fallow works on the Node pool.** The audit's blocker ("vitest is not installed" under Bun's isolated layout) is gone in Fallow 3.53. Run from the repo root, it now fails differently: with no root Vitest config, Vitest collects every package's tests, and the Workers-pool ones fail outside their pool (`cloudflare:test`). Rooted at the package (`--root packages/domain`; web with `--runner-project browser-code`), it runs clean. Domain takes 31 s for 404 mutants. Times and scores are in `docs/agents/coverage-and-mutation.md`.
+
+**Workers pool: no mutation tool runs there.**
+
+- **Fallow:** its runner calls `module.registerHooks`, which workerd doesn't implement, so all baseline tests fail in `apps/session`, `packages/db` and `apps/web/src/server`.
+- **`@mizchi/mutator` 0.5.7:** read, not run. Its Vite transform could work in workerd, but it sets `pool: 'forks'`, replacing the Cloudflare pool.
+- **StrykerJS:** the audit found it doesn't support custom pools.
+- **Substitute:** per-PR planted bugs. A file-rewrite runner over `fallow mutation --plan` would be new protected tooling; it's an open question, not built.
+
+**Coverage: V8 works in both pools** (`@vitest/coverage-v8` 5.1.2; `@cloudflare/vitest-plugin` 1.10.3 enables workerd's inspector for it), checked per file in each pool. Lines / branches:
+
+| Package       | Lines | Branches |
+| ------------- | ----- | -------- |
+| domain        | 80%   | 93%      |
+| observability | 76%   | 76%      |
+| design-tokens | 100%  | 100%     |
+| db            | 88%   | 89%      |
+| session       | 91%   | 80%      |
+| web           | 46%   | 30%      |
+
+Web is low because of components and routes, which have no component tests. Contracts has no test script, so no coverage of its own. Feeding measured coverage to `fallow health --coverage` (a merged map) cut CRAP findings from 25 to 17. The ones dropped (`session.ts` `handleRequest`, the `session-room.ts` handlers) are reached through the Worker entry, which static reach misses. All 17 remaining are untested: components, the Vite config and the smoke script. No thresholds: G15 asks for none, and a target invites tests that run code without checking it.
+
+**What the tools found, fixed here** (tests only, except one extraction):
+
+- **Domain (83.5% → 87%):**
+  - a region past the image's **bottom** edge was never refused in a test (only the right edge was);
+  - zero container width and zero image height weren't tested on their own;
+  - the presenter view's taps were never checked to be the current question's only;
+  - no question with more than the minimum number of regions was tested.
+- **Observability (79.7% → 82.5%):** an interrupted unit's wide event (Info, `InterruptError` type, no message) was never reached; `duration_ms` was only checked to be `>= 0`.
+- **Browser error tracking: the no-secrets rule enforced by untested code.** `before_send` cuts the URL fragment (on the join page, the viewer invitation) before error events go to PostHog, and no test reached it. It is now a named export, `withoutPageUrlFragments`, with a test. The planted bug "fragment kept" fails it.
+
+**Equivalent mutants, documented rather than tested:**
+
+- `attemptResultsOf`'s `status === "active" ||`: an active session always has `endedAt === null`.
+- Edge-tolerance `>=` vs `>` at ±1e-9.
+- `Tap` by `system`: unreachable by design.
+
+**Filed:**
+
+- #94: survivors in the live session client (`requestStimulus`, `connectionLoop`); no coverage for `current-user`, `session-atoms`, the composition root, the R2 adapter and telemetry wiring.
+- #33 comment: `notes-collection.test.ts` "delete removes the row once synced" depends on an earlier test in its file.
+
+**Verification:** `verify:pr` green. Each package's mutation run repeated after the fixes (numbers above); observability ran twice to check timeout stability (10–11).
+
+**Open question:** whether to build a Workers-pool mutation runner (protected tooling). Not needed for S11.
+
+## 2026-12-05 · S10c Property tests: session credentials and stimulus URLs; tokens get one spelling (G14; audit P.2 #6–#7) · merged #88
 
 **Change: tests.**
 

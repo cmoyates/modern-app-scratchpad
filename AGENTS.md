@@ -83,6 +83,7 @@ Each is stated in full in the doc it links to. These stay here because breaking 
 | Web UI primitives (shadcn/ui, Tailwind, touch sizes) | [docs/agents/shadcn.md](docs/agents/shadcn.md) and the `design-system` skill |
 | Mobile | `apps/mobile/AGENTS.md` |
 | Reproducing a bug; which `verify:*` tier to run when | [docs/agents/debugging.md](docs/agents/debugging.md) |
+| Coverage and mutation testing (advisory; finding untested behaviour) | [docs/agents/coverage-and-mutation.md](docs/agents/coverage-and-mutation.md) |
 | Lint errors, lint plugins, upgrading Oxlint / Effect tooling | [docs/agents/linting.md](docs/agents/linting.md) |
 | Which `fallow` command for a task | the `fallow` skill |
 
