@@ -1,0 +1,32 @@
+# Version updates (software factory S2). Security updates come from the
+# repo setting, not this file. Grouped and slowed down so updates arrive as a
+# few reviewable PRs, never a flood: a release must age before it's proposed,
+# which also leaves time for a compromised version to be pulled. Every PR
+# runs the full check suite; the developer merges (D-013).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns:
+          - "*"
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
