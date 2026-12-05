@@ -34,6 +34,8 @@ const protectedPatterns = [
   "tools/**",
   "alchemy.run.ts",
   "infra/**",
+  // Acceptance scenarios: what a verifier checks a change against (D-016).
+  "scenarios/**",
 ];
 
 // A test file that disappears (deleted, or renamed to a non-test name) stops
