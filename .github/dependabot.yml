@@ -25,6 +25,13 @@ updates:
       default-days: 7
       semver-major-days: 30
     open-pull-requests-limit: 5
+    # Alchemy is a beta whose packages move together at one pinned version
+    # (root catalog), and its registry carries test prereleases that sort
+    # above the betas (`2.0.0-pipeline-v2-test` > `2.0.0-beta.88`, #71).
+    # Upgraded by hand, all at once.
+    ignore:
+      - dependency-name: alchemy
+      - dependency-name: "@alchemy.run/*"
     groups:
       minor-and-patch:
         update-types:
