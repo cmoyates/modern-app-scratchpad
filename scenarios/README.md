@@ -10,7 +10,7 @@ They come from product requirements, decisions and past defects (the issues and 
 - **This folder is a protected path.** A change here is flagged for the developer's review.
   - Adding a scenario only adds a check.
   - Changing or removing one loosens a check, so it never merges without the developer (D-015).
-- **This is not access control.** The flag and `main`'s ruleset stop mistakes and other identities. What keeps an unattended implementer out is that it has no write access to this repository (D-001, S5).
+- **This is not access control.** The flag and `main`'s ruleset stop mistakes and other identities. An unattended implementer does have write access here (D-017). What keeps its edits from becoming authoritative is that a verifier reads scenarios only from `main`, and nothing merges into `main` without the developer.
 - A scenario that turns out wrong is fixed by the developer, or with the developer's approval: never to make a change pass.
 
 ## Format
