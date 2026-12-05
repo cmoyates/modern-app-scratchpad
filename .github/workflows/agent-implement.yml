@@ -62,7 +62,7 @@ jobs:
           # With a prompt, a command no rule allows is denied: no one is
           # there to approve it. These are the steps the prompt asks for.
           claude_args: |
-            --allowedTools "Bash(bun run verify:pr),Bash(bun run verify:fast),Bash(bun run test),Bash(bunx ultracite fix:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git switch:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh issue view:*)"
+            --allowedTools "Bash(bun run verify:pr),Bash(bun run verify:fast),Bash(bun run test),Bash(bunx ultracite fix:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git switch:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr create:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(gh issue view:*)"
             --disallowedTools "Bash(gh pr merge:*)"
           prompt: |
             Implement issue #${{ github.event.issue.number }} in ${{ github.repository }}.
@@ -75,10 +75,14 @@ jobs:
             2. Work on a new branch from `main`. Keep the change to what the
                issue asks.
             3. Run `bun run verify:pr` and fix what fails. Never skip or weaken
-               a test to get green.
-            4. Push the branch and open a PR into `main` with `gh pr create`.
-               Follow .github/pull_request_template.md, link the issue, and say
-               what you verified and what you didn't.
+               a test to get green. Its `Fallow audit` step can't create its git
+               worktree in this sandbox; if that is the only failure, say so in
+               the PR: CI's `Integrity` check runs the same audit.
+            4. Push the branch and open a PR into `main` with `gh pr create`,
+               then confirm it with `gh pr list --head <branch>`. Write the body
+               with the headings of .github/pull_request_template.md, in order:
+               Problem, Change, `Closes #<issue>`, Verified, Unverified, Ledger,
+               Protected paths.
             5. Never merge a PR. Never change a protected path (see
                tools/protected-paths.ts) unless the issue asks for it, and say
                so in the PR if you do. Never print or commit a secret.
