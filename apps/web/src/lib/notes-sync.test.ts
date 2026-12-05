@@ -1,8 +1,7 @@
 // The sync run on its own, against a fake backend and socket under a test
 // clock: reconnect backoff, stop/interrupt cleanup, snapshot give-up, and
 // single-flight pulls. Doesn't depend on any module mock.
-import { describe, expect, test } from "bun:test";
-
+import { describe, expect, it } from "@effect/vitest";
 import type { Note } from "@repo/domain/notes";
 import type { NoteChanges, NotesSnapshot } from "@repo/domain/sync";
 import { Effect, Fiber, Latch } from "effect";
@@ -203,9 +202,6 @@ const startRun = (server: FakeServer) =>
     return { fiber, outcome, sync };
   });
 
-const runTest = async <A, E>(effect: Effect.Effect<A, E>) =>
-  await Effect.runPromise(effect.pipe(Effect.provide(TestClock.layer())));
-
 const lastSocket = (server: FakeServer) => {
   const socket = server.sockets.at(-1);
 
@@ -217,20 +213,19 @@ const lastSocket = (server: FakeServer) => {
 };
 
 describe("notes sync run", () => {
-  test("opens the socket before asking for the snapshot", async () => {
-    await runTest(
-      Effect.gen(function* socketFirst() {
-        const server = makeServer();
-        const { fiber, outcome } = yield* startRun(server);
-        expect(server.sockets).toHaveLength(1);
-        expect(outcome.ready).toBe(true);
-        yield* Fiber.interrupt(fiber);
-      })
-    );
-  });
+  it.effect("opens the socket before asking for the snapshot", () =>
+    Effect.gen(function* socketFirst() {
+      const server = makeServer();
+      const { fiber, outcome } = yield* startRun(server);
+      expect(server.sockets).toHaveLength(1);
+      expect(outcome.ready).toBe(true);
+      yield* Fiber.interrupt(fiber);
+    })
+  );
 
-  test("reconnect delays grow, and reset once a connection was stable", async () => {
-    await runTest(
+  it.effect(
+    "reconnect delays grow, and reset once a connection was stable",
+    () =>
       Effect.gen(function* reconnectBackoff() {
         const server = makeServer();
         const { fiber } = yield* startRun(server);
@@ -259,27 +254,25 @@ describe("notes sync run", () => {
         expect(server.sockets).toHaveLength(4);
         yield* Fiber.interrupt(fiber);
       })
-    );
-  });
+  );
 
-  test("a reconnect pulls what was missed while closed", async () => {
-    await runTest(
-      Effect.gen(function* reconnectCatchUp() {
-        const server = makeServer();
-        const { fiber } = yield* startRun(server);
-        lastSocket(server).drop();
-        server.latestSeq = 5;
-        yield* advance(500);
-        lastSocket(server).open();
-        yield* settle;
-        expect(server.pulls).toEqual([1]);
-        yield* Fiber.interrupt(fiber);
-      })
-    );
-  });
+  it.effect("a reconnect pulls what was missed while closed", () =>
+    Effect.gen(function* reconnectCatchUp() {
+      const server = makeServer();
+      const { fiber } = yield* startRun(server);
+      lastSocket(server).drop();
+      server.latestSeq = 5;
+      yield* advance(500);
+      lastSocket(server).open();
+      yield* settle;
+      expect(server.pulls).toEqual([1]);
+      yield* Fiber.interrupt(fiber);
+    })
+  );
 
-  test("stopping closes the socket, removes listeners, ends waits, and never reconnects", async () => {
-    await runTest(
+  it.effect(
+    "stopping closes the socket, removes listeners, ends waits, and never reconnects",
+    () =>
       Effect.gen(function* stopCleanup() {
         const server = makeServer();
         const { fiber, sync } = yield* startRun(server);
@@ -301,11 +294,11 @@ describe("notes sync run", () => {
         // A wait after stop returns at once.
         yield* sync.waitForSeq(200);
       })
-    );
-  });
+  );
 
-  test("a failing snapshot is retried, then given up after four attempts", async () => {
-    await runTest(
+  it.effect(
+    "a failing snapshot is retried, then given up after four attempts",
+    () =>
       Effect.gen(function* snapshotGiveUp() {
         const server = makeServer();
         server.snapshotFailures = 10;
@@ -319,53 +312,48 @@ describe("notes sync run", () => {
         expect(lastSocket(server).isClosed).toBe(true);
         yield* sync.waitForSeq(100);
       })
-    );
-  });
+  );
 
-  test("requests during a pull coalesce into one more round", async () => {
-    await runTest(
-      Effect.gen(function* coalescing() {
-        const server = makeServer();
-        const { fiber } = yield* startRun(server);
-        const socket = lastSocket(server);
-        server.pullGate.closeUnsafe();
-        server.latestSeq = 2;
-        socket.notify(2);
-        yield* settle;
-        server.latestSeq = 4;
-        socket.notify(3);
-        socket.notify(4);
-        yield* settle;
-        expect(server.pulls).toEqual([1]);
-        server.pullGate.openUnsafe();
-        yield* settle;
-        // One more round, not two; the first already reached seq 4.
-        expect(server.pulls).toEqual([1, 4]);
-        yield* Fiber.interrupt(fiber);
-      })
-    );
-  });
+  it.effect("requests during a pull coalesce into one more round", () =>
+    Effect.gen(function* coalescing() {
+      const server = makeServer();
+      const { fiber } = yield* startRun(server);
+      const socket = lastSocket(server);
+      server.pullGate.closeUnsafe();
+      server.latestSeq = 2;
+      socket.notify(2);
+      yield* settle;
+      server.latestSeq = 4;
+      socket.notify(3);
+      socket.notify(4);
+      yield* settle;
+      expect(server.pulls).toEqual([1]);
+      server.pullGate.openUnsafe();
+      yield* settle;
+      // One more round, not two; the first already reached seq 4.
+      expect(server.pulls).toEqual([1, 4]);
+      yield* Fiber.interrupt(fiber);
+    })
+  );
 
-  test("a write's ack doesn't wait out a failed pull's backoff", async () => {
-    await runTest(
-      Effect.gen(function* ackCutsBackoff() {
-        const server = makeServer();
-        const { fiber, outcome, sync } = yield* startRun(server);
-        server.failPulls = true;
-        server.latestSeq = 2;
-        lastSocket(server).notify(2);
-        yield* settle;
-        expect(outcome.errors).toHaveLength(1);
+  it.effect("a write's ack doesn't wait out a failed pull's backoff", () =>
+    Effect.gen(function* ackCutsBackoff() {
+      const server = makeServer();
+      const { fiber, outcome, sync } = yield* startRun(server);
+      server.failPulls = true;
+      server.latestSeq = 2;
+      lastSocket(server).notify(2);
+      yield* settle;
+      expect(outcome.errors).toHaveLength(1);
 
-        server.failPulls = false;
-        server.latestSeq = 3;
-        const acked = yield* Effect.forkChild(sync.waitForSeq(3));
-        yield* settle;
-        // No clock movement: the request itself pulled.
-        expect(server.pulls).toEqual([1, 1]);
-        yield* Fiber.join(acked);
-        yield* Fiber.interrupt(fiber);
-      })
-    );
-  });
+      server.failPulls = false;
+      server.latestSeq = 3;
+      const acked = yield* Effect.forkChild(sync.waitForSeq(3));
+      yield* settle;
+      // No clock movement: the request itself pulled.
+      expect(server.pulls).toEqual([1, 1]);
+      yield* Fiber.join(acked);
+      yield* Fiber.interrupt(fiber);
+    })
+  );
 });

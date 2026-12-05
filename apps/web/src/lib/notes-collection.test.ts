@@ -1,10 +1,11 @@
 // The real collection and sync run against an in-memory server and a fake
 // WebSocket: snapshot, optimistic writes acked by cursor, rollback on a
 // rejected write, and pulls driven by notifications from other clients.
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { Note } from "@repo/domain/notes";
 import type { NoteChange } from "@repo/domain/sync";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { NotesSyncParams } from "./notes-sync";
 
@@ -62,7 +63,7 @@ const writeFromElsewhere = (note: Note) => {
 };
 
 const tick = async () => {
-  await Bun.sleep(10);
+  await sleep(10);
 };
 
 // A title the fake client throws on synchronously, instead of rejecting.
@@ -75,7 +76,10 @@ interface SnapshotControl {
 
 const snapshotControl: SnapshotControl = { failuresLeft: 0 };
 
-await mock.module("./notes-rpc-client", () => ({
+// Not hoisted (unlike `vi.mock`): the fake reads this file's state, and the
+// modules under test are imported after it.
+// oxlint-disable-next-line anti-slop/no-module-mocking, landmines-testing/no-test-doubles -- the collection imports its RPC client at module scope; this in-memory server is the network boundary
+vi.doMock("./notes-rpc-client", () => ({
   createNote: async (data: { id: string; title: string }) => {
     if (data.title.length === 0) {
       return await Promise.reject(new Error("Expected a non-empty title"));
@@ -184,10 +188,7 @@ const makeSyncParams = () => {
 const resolvesWithin = async (promise: Promise<unknown>, ms: number) => {
   const timedOut = Symbol("timed out");
 
-  const result = await Promise.race([
-    promise,
-    Bun.sleep(ms).then(() => timedOut),
-  ]);
+  const result = await Promise.race([promise, sleep(ms).then(() => timedOut)]);
 
   return result !== timedOut;
 };
@@ -199,7 +200,7 @@ const rejectedId = "00000000-0000-4000-8000-000000000004";
 const thrownId = "00000000-0000-4000-8000-000000000005";
 
 beforeAll(() => {
-  // oxlint-disable-next-line landmines-testing/no-test-doubles -- Bun has no server-side WebSocket to dial; this fake is the socket boundary.
+  // oxlint-disable-next-line landmines-testing/no-test-doubles -- the tests have no server to dial; this fake is the socket boundary.
   Object.assign(globalThis, {
     WebSocket: FakeWebSocket,
     window: { location: { href: "http://localhost:1337/notes" } },
@@ -218,14 +219,14 @@ afterAll(async () => {
 });
 
 describe("notesCollection", () => {
-  test("preload loads the snapshot and opens the socket", async () => {
+  it("preload loads the snapshot and opens the socket", async () => {
     await notesCollection.preload();
     expect(notesCollection.status).toBe("ready");
     expect(notesCollection.get(existingId)?.title).toBe("Existing");
     expect(sockets.size).toBe(1);
   });
 
-  test("insert is visible at once and acked from the cursor, not the socket", async () => {
+  it("insert is visible at once and acked from the cursor, not the socket", async () => {
     const transaction = notesCollection.insert({
       createdAt: "client-time",
       done: false,
@@ -239,7 +240,7 @@ describe("notesCollection", () => {
     expect(notesCollection.get(insertedId)?.createdAt).toBe("server-time");
   });
 
-  test("a write from another client arrives through a notification", async () => {
+  it("a write from another client arrives through a notification", async () => {
     writeFromElsewhere({
       createdAt: "elsewhere",
       done: false,
@@ -250,7 +251,7 @@ describe("notesCollection", () => {
     expect(notesCollection.get(elsewhereId)?.title).toBe("From elsewhere");
   });
 
-  test("update syncs the new state", async () => {
+  it("update syncs the new state", async () => {
     const transaction = notesCollection.update(insertedId, (draft) => {
       draft.done = true;
     });
@@ -261,7 +262,7 @@ describe("notesCollection", () => {
     expect(notesCollection.get(insertedId)?.done).toBe(true);
   });
 
-  test("a rejected write rolls back", async () => {
+  it("a rejected write rolls back", async () => {
     const transaction = notesCollection.insert({
       createdAt: "client-time",
       done: false,
@@ -279,7 +280,7 @@ describe("notesCollection", () => {
 
   // TanStack DB turns a handler's synchronous throw into a rollback; this
   // guards that (a lesson from prior art, where a throw skipped rollback).
-  test("a call that throws synchronously still rolls back", async () => {
+  it("a call that throws synchronously still rolls back", async () => {
     const transaction = notesCollection.insert({
       createdAt: "client-time",
       done: false,
@@ -292,7 +293,7 @@ describe("notesCollection", () => {
     expect(notesCollection.has(thrownId)).toBe(false);
   });
 
-  test("delete removes the row once synced", async () => {
+  it("delete removes the row once synced", async () => {
     const transaction = notesCollection.delete(existingId);
     expect(notesCollection.has(existingId)).toBe(false);
     await transaction.when("settled");
@@ -300,7 +301,7 @@ describe("notesCollection", () => {
     expect(server.notes.has(existingId)).toBe(false);
   });
 
-  test("a reconnect catches up on notifications missed while closed", async () => {
+  it("a reconnect catches up on notifications missed while closed", async () => {
     const [socket] = sockets;
     socket?.close();
     writeFromElsewhere({
@@ -311,7 +312,7 @@ describe("notesCollection", () => {
     });
     // Reconnect backoff is at most 500ms on the first attempt.
     // oxlint-disable-next-line landmines-testing/no-fixed-sleep -- end-to-end over real backoff timers; TestClock coverage is in notes-sync.test.ts.
-    await Bun.sleep(600);
+    await sleep(600);
     expect(sockets.size).toBe(1);
     expect(notesCollection.get(elsewhereId)?.title).toBe(
       "Edited while offline"
@@ -320,7 +321,7 @@ describe("notesCollection", () => {
 });
 
 describe("notes sync run", () => {
-  test("a write made before ready is pulled once the snapshot lands", async () => {
+  it("a write made before ready is pulled once the snapshot lands", async () => {
     const { promise: gate, resolve: openGate } = Promise.withResolvers();
     snapshotControl.gate = gate;
     const { outcome, params } = makeSyncParams();
@@ -335,19 +336,19 @@ describe("notes sync run", () => {
     run.stop();
   });
 
-  test("a failing snapshot is retried before giving up", async () => {
+  it("a failing snapshot is retried before giving up", async () => {
     snapshotControl.failuresLeft = 1;
     const { outcome, params } = makeSyncParams();
     const run = startNotesSyncRun(params);
     // The first retry waits at most the base delay (500ms).
     // oxlint-disable-next-line landmines-testing/no-fixed-sleep -- end-to-end over real backoff timers; TestClock coverage is in notes-sync.test.ts.
-    await Bun.sleep(600);
+    await sleep(600);
     expect(outcome.failure).toBeUndefined();
     expect(outcome.ready).toBe(true);
     run.stop();
   });
 
-  test("a stopped run never leaves a write waiting", async () => {
+  it("a stopped run never leaves a write waiting", async () => {
     const { params } = makeSyncParams();
     const run = startNotesSyncRun(params);
     run.stop();

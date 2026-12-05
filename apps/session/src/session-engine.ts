@@ -1,7 +1,7 @@
 // One live session's authority (#28): runs the #26 state machine over the
 // events in the session's SQLite, and keeps the replayed state in memory while
 // the object is awake. Transport-free: the Durable Object (`session-room.ts`)
-// turns sockets into calls here, and tests drive it on `bun:sqlite`.
+// turns sockets into calls here, and tests drive it on a test object's storage.
 //
 // "Accepted" means committed: an event row is written before any reply or
 // push. One command is one synchronous critical section (see `SessionSql`).
