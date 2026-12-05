@@ -80,6 +80,7 @@ Each is stated in full in the doc it links to. These stay here because breaking 
 | Effect Atom / non-synced UI state | [docs/agents/effect-atom.md](docs/agents/effect-atom.md) |
 | Web UI primitives (shadcn/ui, Tailwind, touch sizes) | [docs/agents/shadcn.md](docs/agents/shadcn.md) and the `design-system` skill |
 | Mobile | `apps/mobile/AGENTS.md` |
+| Reproducing a bug; which checks to run when | [docs/agents/debugging.md](docs/agents/debugging.md) |
 | Which `fallow` command for a task | [docs/agents/fallow-task-map.md](docs/agents/fallow-task-map.md) |
 
 ## Design system
