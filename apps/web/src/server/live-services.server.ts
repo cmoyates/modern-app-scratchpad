@@ -87,21 +87,34 @@ interface WebHandler {
 // An RPC endpoint on the live services: its handler is built on the first
 // call (inside a request, where bindings exist) on the shared memo map, and
 // every response flushes telemetry.
-export const serveRpc = (
-  makeHandler: (
-    services: typeof LiveServices,
-    options: { readonly memoMap: Layer.MemoMap }
-  ) => WebHandler
-) => {
-  let built: WebHandler | undefined;
+// Exported for tests, which pass their own services and a flush they can count.
+export const makeServeRpc =
+  <Services>(
+    services: Services,
+    memoMap: Layer.MemoMap,
+    flushAfterResponse: () => void
+  ) =>
+  (
+    makeHandler: (
+      services: Services,
+      options: { readonly memoMap: Layer.MemoMap }
+    ) => WebHandler
+  ) => {
+    let built: WebHandler | undefined;
 
-  return async (request: Request) => {
-    built ??= makeHandler(LiveServices, { memoMap: liveMemoMap });
+    return async (request: Request) => {
+      built ??= makeHandler(services, { memoMap });
 
-    try {
-      return await built.handler(request);
-    } finally {
-      flushTelemetryAfterResponse();
-    }
+      try {
+        return await built.handler(request);
+      } finally {
+        flushAfterResponse();
+      }
+    };
   };
-};
+
+export const serveRpc = makeServeRpc(
+  LiveServices,
+  liveMemoMap,
+  flushTelemetryAfterResponse
+);
