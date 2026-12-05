@@ -8,6 +8,7 @@ A user creates an account with name, email and password, signs in and signs out 
 - `account-sign-in` signs in with email and password. A wrong password shows `Invalid email or password`.
 - `account-sign-out` signs out, and the nav returns to `Sign in`.
 - `account-nav` shows the nav link's label: `Account` while loading, `Sign in` when anonymous, the user's name when signed in.
+- `account-return` sends the user, after sign-in or sign-up, to the same-site path in `?redirect=`; anything else lands on `/account`.
 - `account-google` offers the `Continue with Google` button (not drivable here).
 
 ## How to get to it (user POV)
@@ -27,6 +28,7 @@ Preconditions:
 - **Second view.** Run `reload`. The region `Your account` is still there, because the session cookie came back from `/api/me`.
 - **Wrong password.** While signed out, sign in with the test email and a wrong password. An alert `Invalid email or password` appears under the sign-in `Email` field, and no `Your account` region appears.
 - **Sign up.** Fill the second form's refs: `Name` `Verify`, `Email` `verify-<run-id>@example.test`, `Password` with 8 or more characters. Click `Create account`. You are signed in as `Verify`.
+- **Return trip.** While signed out, run `open "http://localhost:3000/account?redirect=/subjects"` and sign in as above. The page moves to `/subjects` (check with `get url`). Then sign out and open `/account?redirect=//evil.example` and `/account?redirect=https://evil.example`: after signing in, both stay on `/account`. A sign-up returns the same way. `Continue with Google` passes the same path as its callback (not drivable here).
 - **Sign out.** Run `find role button click --name "Sign out"`. The forms return, and the nav reads `Sign in`.
 - **Proof.** Capture a screenshot of the signed-in state and the ARIA snapshot after sign-out, under `.verify/evidence/<run-id>/account/`.
 

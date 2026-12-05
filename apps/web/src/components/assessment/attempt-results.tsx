@@ -13,6 +13,7 @@ import {
 } from "../../lib/attempt-results";
 import { failureOf, resultsViewOf } from "../../lib/attempt-results-view";
 import type { QuestionRow, TapView } from "../../lib/attempt-results-view";
+import { SignInLink } from "../account/sign-in-link";
 import { SessionNotice } from "./session-notice";
 import { StimulusStage } from "./stimulus-stage";
 import type { StageMarker } from "./stimulus-stage";
@@ -152,9 +153,7 @@ const FailureNotice = ({
   if (failure.kind === "signed-out") {
     return (
       <SessionNotice title="Sign in to see these results">
-        <Link className="text-sm" to="/account">
-          Sign in
-        </Link>
+        <SignInLink className="text-sm">Sign in</SignInLink>
       </SessionNotice>
     );
   }

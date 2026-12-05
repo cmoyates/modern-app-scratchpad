@@ -12,7 +12,7 @@ One subject at `/subjects/<id>`, signed in only: its name and reference, an `Edi
 - `subject-attempts` lists the attempts newest first, or `No attempts yet`.
 - `subject-attempt-links` links an ended attempt (`Completed`, `Incomplete`, `Discarded`) as `View results`, a `Not started` one as `Start session` and a `Live` one as `Resume session`.
 - `subject-not-found` shows `Subject not found` with a link `Subjects`.
-- `subject-signed-out` shows `Sign in to see this subject` with a link `Sign in` to `/account`.
+- `subject-signed-out` shows `Sign in to see this subject` with a link `Sign in` to `/account?redirect=/subjects/<id>`; signing in there returns to the subject.
 
 ## How to get to it (user POV)
 
@@ -35,7 +35,7 @@ Preconditions:
 - **Restore.** On the subject page click `Restore`. `Archived` disappears and `Archive` returns. After a reload it is still restored.
 - **Attempts.** With none: the text `No attempts yet`. With attempts: a list, newest first, each row showing the assessment's title, a status (`Not started`, `Live`, `Completed`, `Incomplete`, `Discarded` or `Cancelled`), the creation time, and one link (none for `Cancelled`, a never-started attempt that was cancelled; see new-attempt.md). Check each status you can reach: `Completed`, `Incomplete` and `Discarded` (one that started) link `View results` (href ends `/attempts/<id>/results`); `Not started` links `Start session` and `Live` links `Resume session` (href ends `/attempts/<id>/session`). Click one and check the page that opens.
 - **Not found.** Run `open http://localhost:3000/subjects/00000000-0000-4000-8000-000000000000`, then `wait 2000`. The heading `Subject not found` appears with the link `Subjects`. A second account opening the first account's subject id sees the same.
-- **Signed out.** Run `open http://localhost:3000/account`, click `Sign out`, then open the subject's URL. The heading `Sign in to see this subject` appears with a link `Sign in`. Sign back in for the next recipe.
+- **Signed out.** Run `open http://localhost:3000/account`, click `Sign out`, then open the subject's URL. The heading `Sign in to see this subject` appears with a link `Sign in`. Click it and sign in: the page returns to the subject. Otherwise sign back in for the next recipe.
 - **Proof.** Capture screenshots at 1280 and 390 wide of the header, the open archive dialog, the archived state, the attempts list and `Subject not found`, under `.verify/evidence/<run-id>/subject-detail/`. Check at 390 that nothing scrolls sideways and that `Edit`, `Archive`, `Restore`, `Save` and the dialog buttons are tap-sized.
 
 ## Gotchas

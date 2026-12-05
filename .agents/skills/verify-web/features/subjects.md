@@ -10,7 +10,7 @@ The signed-in assessor's subjects at `/subjects`: a list, newest first, with eac
 - `subjects-archived` shows archived subjects, marked `Archived`, only with `Show archived` on.
 - `subjects-create` adds a subject with `Name` and an optional `Reference`, through `Add subject`.
 - `subjects-refused` shows why under the field when the name or reference is empty or too long.
-- `subjects-signed-out` shows a sign-in notice with a link to `/account`.
+- `subjects-signed-out` shows a sign-in notice with a link to `/account?redirect=/subjects`; signing in there returns to `/subjects`.
 
 ## How to get to it (user POV)
 
@@ -31,7 +31,7 @@ Preconditions:
 - **Refused name.** Fill `Name` with three spaces (the browser accepts it) and click `Add subject`. Under `Name` the text `Enter a name.` appears and the field is marked invalid. Typing in the field clears it. Fill `Name` with 201 letters: `That name is too long. Shorten it.`
 - **Refused reference.** Fill `Name` with `x` and `Reference` with 101 letters, then click `Add subject`: under `Reference` the text `That reference is too long. Shorten it.` appears and nothing is added.
 - **Archived (if one exists).** With `Show archived` unchecked it isn't listed. Check `Show archived`: it appears with `Archived` beside it. Uncheck: it goes.
-- **Signed out.** Run `open http://localhost:3000/account`, click `Sign out`, then open `/subjects`. The text `Sign in to see your subjects.` appears with a link `Go to account`. Sign back in for the next recipe.
+- **Signed out.** Run `open http://localhost:3000/account`, click `Sign out`, then open `/subjects`. The text `Sign in to see your subjects.` appears with a link `Go to account`. Click it and sign in: the page returns to `/subjects`. Otherwise sign back in for the next recipe.
 - **Proof.** Capture screenshots at 1280 and 390 wide of the list with both rows, of the search with `No subjects match`, and of a refused field, under `.verify/evidence/<run-id>/subjects/`. Check at 390 that nothing scrolls sideways and that the `Show archived` row and `Add subject` are tap-sized.
 
 ## Gotchas

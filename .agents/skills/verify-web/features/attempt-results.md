@@ -31,7 +31,7 @@ Preconditions:
 
 ## Gotchas
 
-- The page is signed-in only and owner-scoped. Signed out, it shows `Sign in to see these results` with a link to `/account`.
+- The page is signed-in only and owner-scoped. Signed out, it shows `Sign in to see these results` with a link to `/account?redirect=/attempts/<id>/results`. Signing in there returns to the results.
 - Nothing is rendered on the server: wait for the data before reading the page.
 - The stimulus image is a signed URL that lasts 5 minutes. Never record it.
 - An attempt's results only exist once its session has saved them: right after ending, `This attempt hasn't ended` can show for a moment. Reload.
