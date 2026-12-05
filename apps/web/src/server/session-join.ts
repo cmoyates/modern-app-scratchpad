@@ -14,7 +14,7 @@ import {
   annotateWideEvent,
   withWideEvent,
 } from "@repo/observability/wide-event";
-import { Duration, Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 
 import type { ServiceBinding } from "./service-binding.server";
 import { SessionJoinError } from "./session-join-error";
@@ -22,10 +22,9 @@ import { SessionJoinError } from "./session-join-error";
 // The host is a placeholder: a service binding ignores it.
 const redeemUrl = "https://session/redeem";
 
-// Past this the forward is aborted and the guest is told to retry. A redeem
-// cut short may still have taken the seat; the retry then gets the same
-// browser's refusal or credential from the Session Worker.
-export const joinTimeout = Duration.seconds(10);
+// No timeout, on purpose: a redeem marks the seat used before it answers, so
+// a forward cut short after that would lock the guest out (`already_used`)
+// until the presenter issues a new link. A slow Join just waits.
 
 const decodeJoined = Schema.decodeUnknownOption(RedeemInvitationResponseSchema);
 const decodeRefused = Schema.decodeUnknownOption(RedeemRefusedResponseSchema);
@@ -34,8 +33,7 @@ const forward = Effect.fn("api.join")(
   function* forwardJoin(session: ServiceBinding, request: Request) {
     const response = yield* Effect.tryPromise({
       catch: (cause) => new SessionJoinError({ cause }),
-      try: async (signal) =>
-        await session.fetch(new Request(redeemUrl, request), { signal }),
+      try: async () => await session.fetch(new Request(redeemUrl, request)),
     });
 
     // A copy: the original goes to the browser unread.
@@ -56,11 +54,6 @@ const forward = Effect.fn("api.join")(
 
     return response;
   },
-  Effect.timeoutOrElse({
-    duration: joinTimeout,
-    orElse: () =>
-      Effect.fail(new SessionJoinError({ cause: "Join forward timed out" })),
-  }),
   withWideEvent("session.join"),
   (joined) => Effect.withErrorReporting(joined)
 );

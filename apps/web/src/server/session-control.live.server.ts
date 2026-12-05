@@ -34,14 +34,13 @@ const sessionEndedStatus = 410;
 // the call is aborted and fails like an unreachable Session Worker.
 export const sessionControlTimeout = Duration.seconds(10);
 
-const timedOut = () =>
-  Effect.timeoutOrElse({
-    duration: sessionControlTimeout,
-    orElse: () =>
-      Effect.fail(
-        new SessionControlError({ cause: "Session control call timed out" })
-      ),
-  });
+const withControlTimeout = Effect.timeoutOrElse({
+  duration: sessionControlTimeout,
+  orElse: () =>
+    Effect.fail(
+      new SessionControlError({ cause: "Session control call timed out" })
+    ),
+});
 
 // A 2xx body, decoded; anything else fails with the status as its cause.
 const decodeOk = <A>(
@@ -95,7 +94,7 @@ export const makeSessionControlLayer = (session: ServiceBinding) => {
     const response = yield* post(`/sessions/${sessionId}/start`, body);
 
     return yield* decodeOk(response, decodeStartedSession);
-  }, timedOut());
+  }, withControlTimeout);
 
   const invite = Effect.fn("SessionControl.invite")(function* inviteViewer(
     sessionId: string
@@ -107,7 +106,7 @@ export const makeSessionControlLayer = (session: ServiceBinding) => {
     }
 
     return Option.some(yield* decodeOk(response, decodeInvitation));
-  }, timedOut());
+  }, withControlTimeout);
 
   return Layer.succeed(SessionControl, { invite, start });
 };

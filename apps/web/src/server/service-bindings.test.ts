@@ -20,7 +20,7 @@ import {
   makeSessionControlLayer,
   sessionControlTimeout,
 } from "./session-control.live.server";
-import { joinResponse, joinTimeout } from "./session-join";
+import { joinResponse } from "./session-join";
 import { SyncNotifier } from "./sync-notifier";
 import {
   makeSyncNotifierLayer,
@@ -67,6 +67,13 @@ const hangingBinding = () => {
   };
 
   return { binding, signals };
+};
+
+// A binding that never answers and ignores the abort: the call must still
+// end at its timeout, so a Worker that never reads the signal can't hold the
+// request.
+const deafBinding: ServiceBinding = {
+  fetch: async () => await Promise.withResolvers<Response>().promise,
 };
 
 const unreachable: ServiceBinding = {
@@ -352,6 +359,20 @@ describe("binding call timeouts", () => {
       })
   );
 
+  it.effect(
+    "a call still ends at its timeout when the binding ignores the abort",
+    () =>
+      Effect.gen(function* ignoresAbort() {
+        const lookup = yield* Effect.forkChild(
+          Effect.flip(currentUser(deafBinding, pageRequest("s=1")))
+        );
+
+        yield* TestClock.adjust(authLookupTimeout);
+
+        expect((yield* Fiber.join(lookup))._tag).toBe("AuthSessionError");
+      })
+  );
+
   it.effect("a sync notify past its timeout is aborted and dropped", () =>
     Effect.gen(function* notifyTimeout() {
       const sync = hangingBinding();
@@ -427,22 +448,6 @@ describe("Join forward to the Session binding", () => {
       expect(yield* decodeJson(yield* bodyOf(response))).toEqual({
         _tag: "JoinUnavailable",
       });
-    })
-  );
-
-  it.effect("answers 503 and aborts the forward past its timeout", () =>
-    Effect.gen(function* slow() {
-      const session = hangingBinding();
-
-      const join = yield* Effect.forkChild(
-        joinResponse(session.binding, joinRequest())
-      );
-
-      yield* TestClock.adjust(joinTimeout);
-      const response = yield* Fiber.join(join);
-
-      expect(response.status).toBe(503);
-      expect(session.signals[0]?.aborted).toBe(true);
     })
   );
 });
