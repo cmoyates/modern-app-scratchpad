@@ -18,9 +18,9 @@ The factory owns the workflow; agents are replaceable workers.
 | --- | --- | --- | --- | --- |
 | S0 | Program docs, audit baseline moved | — | done (#66) | — |
 | S1 | Test-integrity enforcement | G3 (part G4) | done (#66) | — |
-| S2 | Supply-chain baseline | G12 | review (#68) | repo settings: Dependabot alerts |
-| S3 | Agent docs and context trim | G13 | next | — |
-| S4 | Unified `verify:*` commands | P.8 | todo | — |
+| S2 | Supply-chain baseline | G12 | done (#68) | repo settings: Dependabot alerts |
+| S3 | Agent docs and context trim | G13 | review | — |
+| S4 | Unified `verify:*` commands | P.8 | next | — |
 | S5 | Sandbox/patch-only governance, least privilege | G1, G2, G4, G5 | todo | sandbox repo, App scoping |
 | S6 | Harness isolation and evidence provenance | G7 | todo | — |
 | S7 | Hermetic / cloud live verification | G6 | todo | maybe isolated CF account |
@@ -69,7 +69,7 @@ A probe that plants each violation must fail the named gate. All probes are reve
 
 - Measure the always-loaded size first (audit: about 50 KB).
 - Move the generic Ultracite text and the Fallow task map into skills, and fix the stale RealtimeKit, layout, dependency-flow and ObservabilityDestination claims.
-- Add a debug/repro playbook, verify-tier guidance, and issue and PR templates. Fix the missing `docs/harness/claude-code.md` link without editing vendored skills.
+- Add a debug/repro playbook, verify-tier guidance, and issue and PR templates (templates in their own PR: `.github/` is protected). Fix the missing `docs/harness/claude-code.md` link without editing vendored skills.
 - Acceptance: measured reduction, and no constraint lost (a diff review checklist).
 
 ## S4 Verify commands
@@ -91,7 +91,7 @@ A probe that plants each violation must fail the named gate. All probes are reve
   - A protected asset can't silently become authoritative.
   - No deploy.
   - The verifier can't modify the candidate.
-- Limitation to record: canonical `main` has no branch protection.
+- `main` has a GitHub ruleset (PR only, squash, 7 required checks; admins bypass only through a PR). The remaining gap: the developer's account, which interactive agents use, can bypass it.
 
 ## Later slices
 
@@ -103,7 +103,7 @@ Each is specified when it becomes `next`, from the brief's section for it (§13�
 | --- | --- | --- |
 | X1 | S0, S1 | Done: merged in #66. |
 | X8 | D-011 | Done: repo public; `main` ruleset 28817272 (PR only, squash, six required checks, no force-push or deletion). |
-| X2 | S2 | Turn on Dependabot alerts, security updates and private vulnerability reporting (repo settings). Add `Supply chain` to the ruleset's required checks. |
+| X2 | S2 | Done: Dependabot alerts, security updates and private vulnerability reporting on; `Supply chain` required. |
 | X3 | S5 | Create a disposable private sandbox repo, and decide how the Claude GitHub App is installed (sandbox only). |
 | X4 | S5 | Remove `gh pr merge` from the local allow-list (`.claude/settings.local.json`) for unattended sessions; keep deploy credentials (Alchemy profile, `hog`) off agent hosts. |
 | X5 | S7 | If hermetic `alchemy dev` (local state) proves impossible: an isolated non-production Cloudflare account and a scoped API token. |

@@ -1,6 +1,6 @@
 ---
 name: verify-web
-description: "Launch this repo's web app locally (`bun run dev`: TanStack Start Website on :3000 plus the Sync, Auth and Session Workers) and drive it like a user with agent-browser to prove a change works: notes sync, account sign-in, the presenter's live session, a guest joining it. Use after any user-facing change in apps/web or the Workers behind it, or when asked to verify, smoke-test or screenshot the web app."
+description: "Launches this repo's web app locally and drives it in a real browser to prove a user-facing change works, with screenshots as evidence. Use after changing apps/web routes or UI, or the Sync, Auth or Session Workers behind them, or when asked to verify, smoke-test or screenshot the web app. Not for apps/mobile (use argent) or deployed stages."
 ---
 
 # Verify the web app
@@ -17,7 +17,7 @@ Scope: `apps/web` and the Workers it reaches through bindings. Not covered: `app
 
 - Starts `bun run dev -- --no-input` in the background, records the pid in `.verify/run/dev.pid`, logs to `.verify/run/dev.log`.
 - Ready = `GET /` renders the `Modern App Scratchpad` heading (SSR ran its D1 loader) and anonymous `GET /api/me` is `401` (the Auth Worker answers through the Website). It prints `launch: ready at http://localhost:3000`. Cold start takes 30-90 s.
-- From an empty data dir (a fresh clone), `alchemy dev` should apply the D1 and Auth migrations and seed the stimulus images into local R2 by itself (AGENTS.md: Infrastructure, Auth, Assessment library). This is unverified: the skill was proven only on an existing local stage. Journeys create the rest themselves: the account and attempt (see `features/`).
+- From an empty data dir (a fresh clone), `alchemy dev` should apply the D1 and Auth migrations and seed the stimulus images into local R2 by itself (AGENTS.md: Infrastructure; `docs/agents/auth.md`, `docs/agents/assessment-library.md`). This is unverified: the skill was proven only on an existing local stage. Journeys create the rest themselves: the account and attempt (see `features/`).
 - **No second instance.** The Website's port is strict (`:3000`, fixed for Google OAuth). If `:3000` is taken, launch refuses: that server isn't yours. Ask the user before driving it, and never stop it.
 - Data is the default stage's local data (`.alchemy/local`, shared with the user's own `bun run dev`). Never wipe it. Journeys create uniquely named data and remove what they create.
 - With `POSTHOG_PROJECT_TOKEN` in the root `.env`, dev exports wide events to PostHog as `dev_<user>`. That is expected, and dev traffic is filtered by stage.

@@ -2,9 +2,56 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0, S1 merged (#66); decisions D-011–D-013 merged (#67); repo public, `main` ruleset active (X8). S2 built in PR #68, awaiting the developer's merge. **Next:** S3 (agent docs) or S4 (verify commands). Developer: turn on Dependabot alerts and security updates and private vulnerability reporting (X2), and consider adding `Supply chain` to the ruleset's required checks.
+**Now:** S0–S2 merged (#66, #68); repo public; `main` ruleset requires 7 checks, Supply chain included; Dependabot alerts, security updates and private vulnerability reporting on (X2 done). S3 built in a PR, awaiting the developer's merge. **Next:** S3b (issue and PR templates, `.github/`, its own PR), then S4 (verify commands).
 
 ---
+
+## 2026-12-05 · S3 Agent docs and context trim (G13) · review
+
+**Problem:** root `AGENTS.md` was 52.4 KB, loaded into every session. About 40% was generic Ultracite text, and some claims were stale (audit H.4).
+
+**Change (three commits):**
+
+1. **Verbatim moves.** Observability, real-time sync, auth, live session, assessment library, Effect Atom, shadcn and the Fallow task map moved to `docs/agents/<area>.md` with headings one level up. Root gains:
+   - **Hard rules (always apply):** merging (D-013), logging and secrets, data, auth, Free plan, tests. Each is restated briefly and links to its doc.
+   - **"Before you touch an area, read its doc":** a routing table, following the existing `apps/mobile/AGENTS.md` pattern. No `@` imports: they would stay always-loaded in Claude Code and are invisible to Codex.
+   - The generic Ultracite block is replaced by a pointer to the vendored `ultracite` skill's `references/code-standards.md`, which holds the same text.
+   - The `fallow:setup-hooks` markers and the repo's Fallow policy stay in root.
+   - The repo-owned `verify-web` and `instrument-observability` skills now point to the moved sections.
+2. **Stale claims, each checked against code:**
+   - RealtimeKit: nothing outside `infra/` references it, so the main stack doesn't use it yet. The same stale line in `infra/realtimekit.run.ts`'s comment is left alone, because the file is protected.
+   - Dependency flow gains `@repo/observability` and `StimulusUrls` in contracts.
+   - Domain schemas are described as one module per area, not three.
+   - `ObservabilityDestination` is declared whenever the token is set, but exports nothing on Free.
+   - New precedence note: Effect idioms, then repo conventions, then Ultracite.
+3. **New content:**
+   - `docs/agents/debugging.md`: reproduce-first playbook and a when-to-run table, with measured times.
+   - `.agents/docs/harness/claude-code.md`: the Cursor-to-Claude Code adapter that the vendored pstack skills link to. The broken link is fixed without editing the vendored skills.
+
+**Verification:**
+
+- Size: root went from 52,362 to 25,531 bytes (−51%). The biggest task (live session) loads root plus 8.1 KB, 33.6 KB in all, −36% against the old always-loaded file.
+- Losslessness: a script checked all 292 non-blank lines of the old file against the new root, `docs/agents/*.md` and the vendored Ultracite reference, ignoring heading level, dash style and whitespace. 268 matched exactly. The 24 that didn't are all generic Ultracite lines, which the skill rewords or condenses ("your linter"; framework one-liners); none is a repo rule.
+- Constraint lines (never, don't, must, do not): root went from 52 to 23. Of the 35 that moved, 29 are in routed docs (live session 7, observability 5, real-time sync 5, auth 3, Effect Atom 2, assessment library 1, Fallow task map 1); the other 6 are generic Ultracite lines. The irreversible and security ones are repeated in Hard rules.
+- `bun run check` and `bunx fallow` pass. Nothing protected was changed.
+
+**Round 2 (developer review, same PR):**
+
+- The Fallow block moved out of root. The `fallow` skill (installed by `fallow agent install`, pointing at the version-matched skill in `node_modules/fallow`) has the task map word for word and the gate behaviour, so `docs/agents/fallow-task-map.md` was dropped. Root keeps only the `.fallowrc` policy. Re-installs pass `--without guide`.
+- Oxlint plugin and Effect language-service detail (troubleshooting, version lockstep, editor notes) moved to `docs/agents/linting.md`. Root keeps the code-writing rules: `SAFETY:` comments, the disable-comment format, `consistent-return` off, the unstable-API allow-list and the `nitro-ui-glass` boundary.
+- The Verification section was removed, since `verify-web` already states the feature-map rule and the audit cadence. Root keeps one line in Design system: a user-facing change updates `features/`, and a new surface gets its own `verify-<app>` skill.
+- Ref-as-prop was checked against Redact 0.3.1: its JSX runtime keeps `ref` in `props`, and the web app has no `forwardRef`. The rule is kept as one root line.
+- The notes routing row is marked as being retired (#33).
+- Agent skills section: vendored skills are never edited in place, and descriptions say what and when. The `verify-web` description was rewritten that way.
+- Root is now 21,982 bytes (−58% from 52,362). The losslessness check against round 1's file found 17 lines missing. Each is either an intended edit or covered by the `fallow` or `verify-web` skill. The one repo rule among them (vendored skills: `bunx skills update`) was restored in Agent skills.
+
+**Limitations:**
+
+- Routing depends on agents reading the table. Nothing enforces that a routed doc is read before its area is edited.
+- `docs/agents/*` can drift from code like the old sections did. `maintain-verification-skill` audits the harness, not these docs.
+- Root `lint` (`turbo run lint`) is still a no-op; S4 fixes it.
+
+**Maturity:** agent_instructions stays at 3. It is accurate and lighter now, but nothing enforces it.
 
 ## 2026-12-05 · S2 Supply-chain baseline (G12) · review (#68)
 
