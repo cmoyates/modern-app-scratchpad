@@ -78,6 +78,18 @@ describe("AuthSessions over the Auth binding", () => {
     })
   );
 
+  it.effect("sends the call's trace, so the Auth Worker's spans join it", () =>
+    Effect.gen(function* traced() {
+      const auth = fakeBinding(() => Response.json({ user }));
+
+      yield* currentUser(auth.binding, pageRequest("s=1"));
+
+      expect(auth.received[0]?.headers.get("traceparent")).toMatch(
+        /^00-[\da-f]{32}-[\da-f]{16}-0[01]$/u
+      );
+    })
+  );
+
   it.effect("reads a null session as signed out", () =>
     Effect.gen(function* signedOut() {
       const auth = fakeBinding(() => Response.json(null));

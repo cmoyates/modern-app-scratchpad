@@ -20,7 +20,6 @@ import {
 import { flushTelemetry } from "@repo/observability/tracing";
 import { waitUntil } from "cloudflare:workers";
 import { Effect, Layer, ManagedRuntime, Redacted } from "effect";
-import type { Effect as EffectType } from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import { AuthSessionsLive } from "./auth-sessions.live.server";
@@ -78,7 +77,7 @@ const flushTelemetryAfterResponse = () => {
 // Runs a request's work on the live services, then flushes its telemetry.
 // The caller owns its span, wide event and error reporting.
 export const runWithLiveServices = async <A, E>(
-  program: EffectType.Effect<A, E, Layer.Success<typeof LiveServices>>
+  program: Effect.Effect<A, E, Layer.Success<typeof LiveServices>>
 ) => await liveRuntime.runPromise(program).finally(flushTelemetryAfterResponse);
 
 interface WebHandler {

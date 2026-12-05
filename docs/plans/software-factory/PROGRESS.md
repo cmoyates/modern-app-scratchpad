@@ -8,7 +8,7 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ## 2026-12-05 · S8a Composition-root split, typed error classification, RPC bridge (G8: P1, P4, P5) · review
 
-**Change (no runtime behaviour change intended):**
+**Change (no runtime behaviour change intended, with one exception):** the `AUTH`, `SESSION`, `SYNC` and `STIMULI` bindings are now read once when the layer is first built, as `SqlLive` already does with `DB`, instead of on every call.
 
 - The old composition root, `notes.server.ts` (404 lines, imported by 6 files), is split into one adapter module per binding:
   - `auth-sessions.live.server.ts`, `session-control.live.server.ts`, `sync-notifier.live.server.ts`, `stimulus-store.live.server.ts`;
@@ -24,17 +24,22 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 **Verification:**
 
-- New `service-bindings.test.ts` (10 tests, Workers pool, fake bindings) pins today's behaviour:
+- New `service-bindings.test.ts` (11 tests, Workers pool, fake bindings) pins today's behaviour:
   - Auth: no cookie skips the hop; get-session goes to the request's origin with its cookie; a null session is signed out; non-2xx, a bad body or no answer is `AuthSessionError`.
   - Session control: start's request and decode; invite's 410 maps to `Option.none()`; non-2xx, a bad body or no answer is `SessionControlError`.
   - Sync notify: the post is scheduled after the response, and failures are dropped.
-- Classification probes: deleting a tag, or adding a misspelt one, both fail `bun run typecheck`.
-- Web tests 70/70; `bun run check`, `typecheck`, `bunx fallow`: pass.
+  - Trace: the binding call carries a well-formed `traceparent` (the new `bindingHeaders`).
+- Classification evidence:
+  - Deleting a tag, or adding a misspelt one, both fail `bun run typecheck`.
+  - The 7 outcome tags equal the old list plus `UnauthorizedError`, by inspection.
+  - The existing test that a signed-out call logs one Info event still passes.
+- Web tests 71/71; `bun run verify:pr` passes.
+- A forced web build raised no import-protection error, and the client bundle holds no `serveRpc`, `live-services` or secret name.
 - Live (`dev_cristopheryates`, evidence `s8a-20261205`):
   - `bun run smoke` 24/24 passed.
   - Notes add, then delete through the UI. SSR home showed the note while it existed. `/api/me` anonymous returned 401.
   - Wide events kept their names: `notes.rpc` 9, `notes.server_fn` 4, `sync.notify` 2 (204, success), `assessor.rpc` 15, `auth.me` 4, `session.join` 4.
-  - All 84 log lines were INFO, including the smoke script's deliberate refusals.
+  - All 84 log lines were INFO. No `assessor.rpc` expected error was exercised live, so this proves nothing about the classification.
 
 **Coupling, before → after:**
 
