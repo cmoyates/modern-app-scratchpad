@@ -82,10 +82,18 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 
 ## D-013 Agents branch, push and open PRs freely; the developer merges
 
-2026-12-05, the developer's decision. Status: in force. Supersedes D-010.
+2026-12-05, the developer's decision. Status: in force, amended by D-014. Supersedes D-010.
 
 - **Allowed without asking:** creating feature branches, committing, pushing to them, and opening, updating or closing PRs.
 - **The developer's call:** merging any PR, and the rare direct edit of `main`.
 - **Unchanged:** deploys (D-004), and D-007's protected changes, which an agent may commit and push on a branch but which reach `main` only by the developer's merge.
 - `main` gets GitHub rules (branch-rules slice) so that a merge to `main` needs a PR and passing required checks, enforced by GitHub. An interactive agent here acts as the developer's account, so a rule the developer can bypass, the agent technically can too. Rules stop mistakes and other identities, not this agent; its restraint is this decision. Unattended agents get their own identity with no bypass and no merge right (S5).
 - Consistent with the brief: §41's "no push without human authorization" is now standing authorization for feature branches. D-001's "no canonical write credentials" concerns unattended workers (S5), not interactive sessions.
+
+## D-014 Agents may merge stacked PRs between feature branches
+
+2026-12-05, the developer's decision. Status: in force. Amends D-013.
+
+- **Allowed without asking:** opening a PR whose base is another feature branch, reviewing it, and merging it. This lets related slices stack and move without waiting.
+- **Still the developer's call:** any PR whose base is `main`, which is where a stack lands. Questions still go to the developer.
+- Merging a stack's tip into its base branch is not a merge into `main`; `main`'s ruleset (PR only, required checks) is unaffected. Unattended agents (S5) get no merge right at all.
