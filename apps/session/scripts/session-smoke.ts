@@ -5,6 +5,12 @@ import { NodeRuntime } from "@effect/platform-node";
 // outcomes and timings only (never a credential, invitation or URL).
 //
 //   bun run smoke [baseUrl] [--taps N --every SECONDS] [--end save|discard|complete] [--await-timeout]
+//   bun run smoke [baseUrl] --create-attempt
+//
+// `--create-attempt` only makes a `created` attempt and prints
+// `attempt <id>`, for opening its presenter screen in a browser (the web app
+// has no screen that creates one yet). It creates the account first if the
+// database has none (a fresh `alchemy dev` stage).
 //
 // Defaults: http://localhost:3000 (`bun run dev`) and the local test account
 // (SMOKE_EMAIL / SMOKE_PASSWORD override it). With `--taps`, the viewer then
@@ -84,6 +90,8 @@ const expectedStatus = {
 // Also wait out the resume window of a session nobody joined (10+ min).
 const awaitTimeout = process.argv.includes("--await-timeout");
 
+const createAttemptOnly = process.argv.includes("--create-attempt");
+
 const encodeClientMessage = Schema.encodeEffect(SessionClientMessageJson);
 
 const decodeServerMessage = Schema.decodeUnknownEffect(
@@ -104,7 +112,7 @@ const check = (name: string, passed: boolean, detail = "") => {
 
 const isOk = (status: number) => status >= 200 && status < 300;
 
-const signIn = Effect.gen(function* signIn() {
+const smokeAccount = Effect.gen(function* smokeAccount() {
   const email = yield* Config.String("SMOKE_EMAIL").pipe(
     Config.withDefault("subjects-check@example.test")
   );
@@ -113,12 +121,36 @@ const signIn = Effect.gen(function* signIn() {
     Config.withDefault("local-only-check-1")
   );
 
-  const response = yield* HttpClient.execute(
-    HttpClientRequest.post(`${baseUrl}/api/auth/sign-in/email`).pipe(
+  return { email, password };
+});
+
+// Better Auth's email sign-in and sign-up bodies (sign-up adds `name`).
+interface EmailAuthBody {
+  readonly email: string;
+  readonly password: string;
+  readonly name?: string;
+}
+
+const postAuth = (
+  path: "sign-in/email" | "sign-up/email",
+  body: EmailAuthBody
+) =>
+  HttpClient.execute(
+    HttpClientRequest.post(`${baseUrl}/api/auth/${path}`).pipe(
       HttpClientRequest.setHeader("origin", baseUrl),
-      HttpClientRequest.bodyJsonUnsafe({ email, password })
+      HttpClientRequest.bodyJsonUnsafe(body)
     )
   );
+
+const signIn = Effect.gen(function* signIn() {
+  const { email, password } = yield* smokeAccount;
+  const firstTry = yield* postAuth("sign-in/email", { email, password });
+
+  // An unknown account on a fresh local database: create it (signs in too).
+  const response =
+    createAttemptOnly && firstTry.status === 401
+      ? yield* postAuth("sign-up/email", { email, name: "Smoke", password })
+      : firstTry;
 
   if (!isOk(response.status)) {
     return yield* Effect.die(new Error(`Sign-in answered ${response.status}`));
@@ -142,8 +174,8 @@ const makeAssessor = (cookie: string) => {
 type Assessor = Effect.Success<ReturnType<typeof makeAssessor>>;
 
 // A new attempt on the account's first subject (made if there is none), on
-// the first library assessment, then its session.
-const startSession = Effect.fn("startSession")(function* startSession(
+// the first library assessment.
+const newAttempt = Effect.fn("newAttempt")(function* newAttempt(
   client: Assessor
 ) {
   const [listed] = yield* client.listSubjects({});
@@ -163,9 +195,17 @@ const startSession = Effect.fn("startSession")(function* startSession(
     subjectId: subject.id,
   });
 
-  const session = yield* client.startAttemptSession({ id: attempt.id });
+  return attempt.id;
+});
 
-  return { ...session, attemptId: attempt.id };
+// A new attempt's session.
+const startSession = Effect.fn("startSession")(function* startSession(
+  client: Assessor
+) {
+  const attemptId = yield* newAttempt(client);
+  const session = yield* client.startAttemptSession({ id: attemptId });
+
+  return { ...session, attemptId };
 });
 
 const decodeJoined = Schema.decodeUnknownEffect(RedeemInvitationResponseSchema);
@@ -391,6 +431,11 @@ const checkTimedOut = Effect.fn("checkTimedOut")(function* checkTimedOut(
 
 const program = Effect.gen(function* smoke() {
   const assessor = yield* makeAssessor(yield* signIn);
+
+  if (createAttemptOnly) {
+    return yield* Console.log(`attempt ${yield* newAttempt(assessor)}`);
+  }
+
   const session = yield* startSession(assessor);
   const url = `${baseUrl.replace(/^http/u, "ws")}/api/session/${session.sessionId}`;
 
