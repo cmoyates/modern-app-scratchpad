@@ -4,7 +4,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Layer, Queue } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import * as Socket from "effect/socket/Socket";
 
 import {
@@ -112,7 +112,16 @@ describe("session atoms", () => {
       const unmountState = registry.mount(atoms.state);
       const unmountCommand = registry.mount(atoms.command);
 
-      yield* eventually(() => sockets.opened === 1 && sockets.writes > 0);
+      // The screen sees the client's state.
+      yield* eventually(() => {
+        const state = registry.get(atoms.state);
+
+        return (
+          state._tag === "Success" &&
+          state.value.connection._tag === "Connected"
+        );
+      });
+      expect(sockets.opened).toBe(1);
       const writesBefore = sockets.writes;
 
       expect(yield* sendTap(registry, atoms.command)).toBe(true);
@@ -136,6 +145,9 @@ describe("session atoms", () => {
       expect(yield* AtomRegistry.getResult(registry, atoms.client)).toBeNull();
       expect(yield* sendTap(registry, atoms.command)).toBe(false);
       expect(sockets.opened).toBe(0);
+      // No state to show: the screens read anything but a success as
+      // "Connecting…". (An empty stream ends its atom in `NoSuchElementError`.)
+      expect(AsyncResult.isSuccess(registry.get(atoms.state))).toBe(false);
 
       unmountState();
       unmountCommand();
