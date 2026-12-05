@@ -5,7 +5,9 @@
 import { BetterAuth } from "@alchemy.run/better-auth";
 import { CloudflareD1 } from "@alchemy.run/better-auth/CloudflareD1";
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { sendException } from "@repo/observability/errors";
 import {
+  postHogProjectToken,
   postHogTelemetry,
   serviceVersion,
   workerObservability,
@@ -15,12 +17,32 @@ import {
   withWideEvent,
 } from "@repo/observability/wide-event";
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
-import { Effect, Layer } from "effect";
+import { Config, Data, Effect, Layer } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { AuthDatabase } from "./auth-database.resource";
 import { authBasePath, authOptions } from "./auth-options";
+
+// A 5xx from Better Auth. Content-free on purpose: Better Auth's own error can
+// carry an email address or OAuth state, so only the path (never the query)
+// and the status leave. The trace id on the `$exception` leads to the
+// request's span and wide event. `response` stays in memory: it is what the
+// caller still gets.
+class AuthServerError extends Data.TaggedError("AuthServerError")<{
+  readonly path: string;
+  readonly status: number;
+  readonly response: HttpServerResponse.HttpServerResponse;
+}> {
+  override get message() {
+    return `Auth answered ${this.status} on ${this.path}`;
+  }
+}
+
+// What a rejected Better Auth handler answers: its error's content never
+// reaches the wide event (`error.message`) or PostHog.
+const internalError = () =>
+  Effect.succeed(HttpServerResponse.empty({ status: 500 }));
 
 const isAuthPath = (url: string) => {
   const [path = ""] = url.split("?");
@@ -44,6 +66,26 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
   Effect.gen(function* makeAuth() {
     const auth = yield* BetterAuth(yield* authOptions);
 
+    // Bound at deploy, served back at runtime, like the OTLP export's token.
+    const token = yield* postHogProjectToken;
+    const version = yield* serviceVersion;
+
+    // The stage is read per event, as `withWorkerEnvironment` does.
+    const reportServerError = (error: AuthServerError) =>
+      Effect.gen(function* report() {
+        const environment = yield* Config.String("ALCHEMY_STAGE").pipe(
+          Config.withDefault("unknown"),
+          Effect.orDie
+        );
+
+        yield* Cloudflare.waitUntil(
+          sendException(
+            { environment, serviceName: "auth", token, version },
+            error
+          )
+        );
+      });
+
     return {
       fetch: Effect.gen(function* handleRequest() {
         const request = yield* HttpServerRequest;
@@ -55,17 +97,31 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
           "url.path": path,
         });
 
-        if (isAuthPath(request.url)) {
-          return yield* auth.fetch;
+        const response = isAuthPath(request.url)
+          ? yield* auth.fetch.pipe(Effect.catchDefect(internalError))
+          : HttpServerResponse.text("Not found", { status: 404 });
+
+        yield* annotateWideEvent({
+          "http.response.status_code": response.status,
+        });
+
+        // Fails the unit so its wide event is `Error`; recovered below with
+        // the same response.
+        if (response.status >= 500) {
+          return yield* new AuthServerError({
+            path: path ?? "",
+            response,
+            status: response.status,
+          });
         }
 
-        return HttpServerResponse.text("Not found", { status: 404 });
+        return response;
       }).pipe(
-        Effect.tap((response) =>
-          annotateWideEvent({ "http.response.status_code": response.status })
-        ),
         // One wide event per request, inside Alchemy's request span.
         withWideEvent("auth.request"),
+        Effect.catchTag("AuthServerError", (error) =>
+          reportServerError(error).pipe(Effect.as(error.response))
+        ),
         withWorkerEnvironment
       ),
     };

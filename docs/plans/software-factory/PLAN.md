@@ -31,7 +31,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S12 | Protected acceptance scenarios | G21 | done (#97, #98; store: this repo's `main`, D-016) | — |
 | S13 | Independent verifier role | — | todo | S5, S12 |
 | S14 | First GitHub-driven implementer loop (sandbox) | — | todo | S5, S13 |
-| S15 | Trigger-ready observability | G9 | in progress (S15a: release on exceptions) | alerts/webhook: developer's setup |
+| S15 | Trigger-ready observability | G9 | in progress (S15a #99 release on exceptions; S15b Auth exceptions) | alerts/webhook: developer's setup |
 | S16 | PostHog-driven investigation intake | — | todo | S15; webhook setup |
 | S17 | Scheduled verification maintenance | — | todo | S14 |
 | S18 | Backpressure improvement loop | — | todo | — |
