@@ -21,7 +21,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S2 | Supply-chain baseline | G12 | done (#68) | repo settings: Dependabot alerts |
 | S3 | Agent docs and context trim | G13 | done (#73, #75, #77) | — |
 | S4 | Unified `verify:*` commands | P.8 | done (#78) | — |
-| S5 | Sandbox/patch-only governance, least privilege | G1, G2, G4, G5 | todo | sandbox repo, App scoping |
+| S5 | Governance under D-017 (this repo is the sandbox) | G1, G2, G4, G5 | todo | Claude App on this repo |
 | S6 | Harness isolation and evidence provenance | G7 | S6a done (#79); S6b deferred (revisit with S5/S7 or first need for overlapping runs) | — |
 | S7 | Hermetic / cloud live verification | G6 | todo | maybe isolated CF account |
 | S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | done (#80, #81) | — |
@@ -30,7 +30,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S11 | Coverage and mutation (advisory) | G15, G16 | done (#95; Node-pool mutation and V8 coverage work; Workers-pool mutation untried) | — |
 | S12 | Protected acceptance scenarios | G21 | done (#97, #98; store: this repo's `main`, D-016) | — |
 | S13 | Independent verifier role | — | todo | S5, S12 |
-| S14 | First GitHub-driven implementer loop (sandbox) | — | todo | S5, S13 |
+| S14 | First GitHub-driven implementer loop (in this repo, D-017) | — | todo | S5, S13 |
 | S15 | Trigger-ready observability | G9 | in progress (S15a #99 release; S15b #100 Auth; S15c alert → GitHub issues, set up in PostHog) | Session error path (measure CPU first) |
 | S16 | PostHog-driven investigation intake | — | todo | S15; webhook setup |
 | S17 | Scheduled verification maintenance | — | todo | S14 |
@@ -80,8 +80,8 @@ A probe that plants each violation must fail the named gate. All probes are reve
 
 ## S5 Governance (Phase 1)
 
-- Design the sandbox repo (no canonical credential) and the patch-only path (read-only clone, patch and evidence as artifacts).
-- Least-privilege identities: the Claude GitHub App installed on the sandbox only, and a verifier without write access to the implementation.
+- D-017: agents act through the developer's account with write access here, cloud only; this repo is the sandbox. No separate repo, bot account or patch hand-off.
+- Least privilege within that: the narrowest token or Claude App permissions that work, no deploy credentials, and a verifier that is told not to modify the candidate (a rule, not enforced).
 - Trusted checks run from a human-approved base, so D-007 becomes authoritative.
 - Deploy capability out of every agent environment.
 - Acceptance (each proven in an isolated test, brief §12):
@@ -104,7 +104,7 @@ Each is specified when it becomes `next`, from the brief's section for it (§13�
 | X1 | S0, S1 | Done: merged in #66. |
 | X8 | D-011 | Done: repo public; `main` ruleset 28817272 (PR only, squash, six required checks, no force-push or deletion). |
 | X2 | S2 | Done: Dependabot alerts, security updates and private vulnerability reporting on; `Supply chain` required. |
-| X3 | S5 | Done: sandbox `cmoyates/modern-app-scratchpad-sandbox` (private, from `main` a9f6842). Left: install the Claude GitHub App on it when S14 starts. |
+| X3 | S5 | Dropped by D-017: no sandbox repo. Left: install the Claude GitHub App on this repo when S14 starts. |
 | X4 | S5 | Resolved by D-017: unattended agents run in the cloud only, so the local allow-list stays for interactive sessions. Deploy credentials (Alchemy profile, `hog`) stay off cloud agent hosts. |
 | X5 | S7 | If hermetic `alchemy dev` (local state) proves impossible: an isolated non-production Cloudflare account and a scoped API token. |
 | X6 | S9 | ~~Intended semantics of `canTransition(x, x)` vs the D1 trigger (audit P10).~~ Resolved 2026-12-05: the developer left it to the agent. Keep D1 as is (no migration); see PROGRESS S9a. |
