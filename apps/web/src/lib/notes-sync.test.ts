@@ -231,26 +231,26 @@ describe("notes sync run", () => {
         const { fiber } = yield* startRun(server);
         lastSocket(server).open();
 
-        // First drop: 250–500ms.
+        // First drop: 125–250ms.
         lastSocket(server).drop();
-        yield* advance(249);
+        yield* advance(124);
         expect(server.sockets).toHaveLength(1);
-        yield* advance(251);
+        yield* advance(126);
         expect(server.sockets).toHaveLength(2);
 
-        // Accepted and dropped at once: 500–1000ms.
+        // Accepted and dropped at once: 250–500ms.
         lastSocket(server).open();
         lastSocket(server).drop();
-        yield* advance(499);
+        yield* advance(249);
         expect(server.sockets).toHaveLength(2);
-        yield* advance(501);
+        yield* advance(251);
         expect(server.sockets).toHaveLength(3);
 
-        // Open for 5s counts as stable: back to 250–500ms.
+        // Open for 5s counts as stable: back to 125–250ms.
         lastSocket(server).open();
         yield* advance(5000);
         lastSocket(server).drop();
-        yield* advance(500);
+        yield* advance(250);
         expect(server.sockets).toHaveLength(4);
         yield* Fiber.interrupt(fiber);
       })
