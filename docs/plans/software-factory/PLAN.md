@@ -30,8 +30,8 @@ The factory owns the workflow; agents are replaceable workers.
 | S11 | Coverage and mutation (advisory) | G15, G16 | done (#95; Node-pool mutation and V8 coverage work; Workers-pool mutation untried) | — |
 | S12 | Protected acceptance scenarios | G21 | done (#97, #98; store: this repo's `main`, D-016) | — |
 | S13 | Independent verifier role | — | done (#133; probes #137–#139) | — |
-| S14 | First GitHub-driven implementer loop (in this repo, D-017) | — | todo | S5, S13 |
-| S15 | Trigger-ready observability | G9 | in progress (S15a #99 release; S15b #100 Auth; S15c alert → GitHub issues, set up in PostHog) | Session error path (measure CPU first) |
+| S14 | First GitHub-driven implementer loop (in this repo, D-017) | — | in progress (#141 → #142 merged; #145 → #150) | — |
+| S15 | Trigger-ready observability | G9 | in progress (S15a #99 release; S15b #100 Auth; S15c alert → GitHub issues, set up in PostHog) | Session error path: CPU measured 2026-12-05, first and cold wakes over budget (#151); no per-wake exporter |
 | S16 | PostHog-driven investigation intake | — | todo | S15; webhook setup |
 | S17 | Scheduled verification maintenance | — | todo | S14 |
 | S18 | Backpressure improvement loop | — | in place (ledger `docs/agents/backpressure.md`; #102) | — |
