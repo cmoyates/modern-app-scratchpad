@@ -14,12 +14,15 @@ Routed from the root `AGENTS.md` (see its "Before you touch" table). The hard ru
 
 ## What to run, and when
 
-| When | Run | Rough time (local) |
-| --- | --- | --- |
-| While editing | `bunx vitest run <file>` in the package; the edit hook lints | seconds |
-| Before each commit | `bun run check`, `bun run typecheck`, the package's `bun run test`; the commit gate runs `fallow audit` | under 30 s |
-| Before opening a PR | `bun run check`, `bun run typecheck`, `bun run build`, `bun run test` (all packages, cached by Turbo), `bunx fallow` | about 25 s uncached (measured 2026-12-05: test 17, check 3, build 2, typecheck 1) |
-| User-facing change | the `verify-web` skill at 390 and 1280 wide (web), argent (mobile) | minutes |
-| Live session change | `bun run smoke` in `apps/session` against `bun run dev` | minutes |
+`bun run verify:<tier>` (`tools/verify.ts`) runs every step of a tier, even after a failure, and prints a pass/FAIL summary with times. `Protected paths` shows as `note`: it means the change needs the developer's review and admin merge, not that it's broken.
 
-CI runs the PR row plus `Supply chain`, `Integrity` and `Protected paths`. Report what you ran and what you didn't: a change nobody ran is "unverified".
+| When | Run | Steps | Time (local, 2026-12-05) |
+| --- | --- | --- | --- |
+| While editing | `bun run verify:fast` (or `bunx vitest run <file>` in a package) | lint; types and tests of packages your uncommitted changes touch, plus dependents | 2–5 s |
+| Before a commit | `bun run verify:commit` | lint, all types, changed packages' tests, `fallow audit`, added-suppressions scan | 3–20 s |
+| Before a PR | `git fetch`, then `bun run verify:pr` | everything CI's `Check` runs against the merge-base with `origin/main`: lint, types, build, test, `fallow`, `fallow audit`, added suppressions, `bun audit`, protected paths | about 6 s cached, 15 s uncached |
+| Unsure the cache is honest | `bun run verify:deep` | `pr` with `--force` (no Turbo cache), plus gitleaks when installed | about 15 s |
+| User-facing change | the `verify-web` skill at 390 and 1280 wide (web), argent (mobile) |  | minutes |
+| Live session change | `bun run smoke` in `apps/session` against `bun run dev` |  | minutes |
+
+CI also runs gitleaks with a self-test. Report what you ran and what you didn't: a change nobody ran is "unverified".

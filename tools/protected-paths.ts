@@ -4,11 +4,11 @@
 // `weakened-tests` compares only its own config and coverage thresholds; this
 // covers the rest by path, since any edit there can weaken a gate.
 //
-// A failure is a flag for human review, not a verdict on the change: on
-// private GitHub Free no check is required, so the human who merges reads the
-// list and decides. It is not access control: a change can edit this file or
-// the workflow that runs it. Run from a trusted base (Phase 1) to make it
-// authoritative.
+// A failure is a flag for human review, not a verdict on the change: it is
+// deliberately not a required check, and the developer merges a deliberate
+// safeguard change with the admin bypass after reading the list. It is not
+// access control: a change can edit this file or the workflow that runs it.
+// Run from a trusted base (Phase 1) to make it authoritative.
 //
 // Usage: bun tools/protected-paths.ts <base-ref>   (exit 1: protected change,
 // exit 2: usage; a git failure such as a missing base throws, also non-zero)

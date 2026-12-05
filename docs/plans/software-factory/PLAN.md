@@ -19,10 +19,10 @@ The factory owns the workflow; agents are replaceable workers.
 | S0 | Program docs, audit baseline moved | — | done (#66) | — |
 | S1 | Test-integrity enforcement | G3 (part G4) | done (#66) | — |
 | S2 | Supply-chain baseline | G12 | done (#68) | repo settings: Dependabot alerts |
-| S3 | Agent docs and context trim | G13 | review | — |
-| S4 | Unified `verify:*` commands | P.8 | next | — |
+| S3 | Agent docs and context trim | G13 | done (#73, #75); templates in review (#77) | — |
+| S4 | Unified `verify:*` commands | P.8 | review | — |
 | S5 | Sandbox/patch-only governance, least privilege | G1, G2, G4, G5 | todo | sandbox repo, App scoping |
-| S6 | Harness isolation and evidence provenance | G7 | todo | — |
+| S6 | Harness isolation and evidence provenance | G7 | next | — |
 | S7 | Hermetic / cloud live verification | G6 | todo | maybe isolated CF account |
 | S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | todo | — |
 | S9 | High-value missing tests, `OwnerId` brand | G10, G11 | todo | decision: P10 self-transition |

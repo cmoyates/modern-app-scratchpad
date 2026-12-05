@@ -33,10 +33,13 @@
     "destroy": "alchemy destroy",
     "dev": "alchemy dev",
     "fix": "ultracite fix",
-    "lint": "turbo run lint",
     "prepare": "effect-tsgo patch --oxlint --typescript",
     "test": "turbo run test",
-    "typecheck": "turbo run typecheck && bun check --no-script -p tsconfig.json"
+    "typecheck": "turbo run typecheck && bun check --no-script -p tsconfig.json",
+    "verify:commit": "bun tools/verify.ts commit",
+    "verify:deep": "bun tools/verify.ts deep",
+    "verify:fast": "bun tools/verify.ts fast",
+    "verify:pr": "bun tools/verify.ts pr"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "catalog:",
