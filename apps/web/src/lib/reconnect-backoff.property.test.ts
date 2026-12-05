@@ -1,17 +1,17 @@
 // The reconnect backoff's delays for any random sequence: the nth delay is
-// between half and all of 500 ms × 2ⁿ, capped at 30 s.
+// between half and all of 250 ms × 2ⁿ, capped.
 import { describe, expect, it } from "@effect/vitest";
 import { Duration, Effect, Random, Schedule, Schema } from "effect";
 
 import { backoff } from "./reconnect-backoff";
 
-const ceilingMs = (attempt: number) => Math.min(500 * 2 ** attempt, 30_000);
+const ceilingMs = (attempt: number) => Math.min(250 * 2 ** attempt, 3000);
 
 describe("reconnect backoff", () => {
   it.effect.prop(
-    "the nth delay is within 50–100% of min(500 ms × 2ⁿ, 30 s)",
+    "the nth delay is within 50–100% of min(250 ms × 2ⁿ, cap)",
     {
-      // Deep enough to pass the 30 s cap (reached at the 7th delay).
+      // Deep enough to pass the cap.
       attempts: Schema.Int.check(Schema.isBetween({ maximum: 20, minimum: 8 })),
       seed: Schema.String,
     },

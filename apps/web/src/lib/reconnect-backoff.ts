@@ -2,8 +2,8 @@
 // (notes sync, live session).
 import { Duration, Effect, Random, Schedule } from "effect";
 
-const baseRetryDelay = Duration.millis(500);
-const maxRetryDelayMs = 30_000;
+const baseRetryDelay = Duration.millis(250);
+const maxRetryDelayMs = 3000;
 
 // Exponential backoff, capped, with 50–100% jitter so reconnecting tabs
 // spread out. The first delay is at most `baseRetryDelay`.
