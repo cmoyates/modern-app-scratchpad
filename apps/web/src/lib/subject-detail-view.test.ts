@@ -98,11 +98,59 @@ describe("attemptRows", () => {
 
   it("keeps an attempt whose definition isn't in the library", () => {
     const [row] = attemptRows(
-      [attempt("a", "discarded", "2026-01-01T00:00:00.000Z")],
+      [attempt("a", "created", "2026-01-01T00:00:00.000Z")],
       []
     );
 
     expect(row?.title).toBe("Unknown assessment");
+  });
+
+  it("labels a discarded attempt that never started Cancelled, with no link", () => {
+    const [row] = attemptRows(
+      [attempt("a", "discarded", "2026-01-01T00:00:00.000Z")],
+      library
+    );
+
+    expect(row).toMatchObject({
+      canCancel: false,
+      link: null,
+      statusLabel: "Cancelled",
+    });
+  });
+
+  it("keeps a discarded attempt that started as Discarded, with results", () => {
+    const [row] = attemptRows(
+      [
+        {
+          ...attempt("a", "discarded", "2026-01-01T00:00:00.000Z"),
+          endedAt: "2026-01-01T01:00:00.000Z",
+          startedAt: "2026-01-01T00:30:00.000Z",
+        },
+      ],
+      library
+    );
+
+    expect(row).toMatchObject({
+      link: { label: "View results", to: "results" },
+      statusLabel: "Discarded",
+    });
+  });
+
+  it("offers cancelling only on a created attempt", () => {
+    const rows = attemptRows(
+      [
+        attempt("a", "created", "2026-01-01T00:00:00.000Z"),
+        attempt("b", "live", "2026-01-02T00:00:00.000Z"),
+        attempt("c", "completed", "2026-01-03T00:00:00.000Z"),
+      ],
+      library
+    );
+
+    expect(rows.map((row) => [row.id, row.canCancel])).toEqual([
+      ["c", false],
+      ["b", false],
+      ["a", true],
+    ]);
   });
 
   it("is empty without attempts", () => {

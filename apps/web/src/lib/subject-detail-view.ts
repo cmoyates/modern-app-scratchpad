@@ -59,10 +59,18 @@ export interface AttemptRow {
   readonly statusLabel: string;
   // ISO timestamp; the component formats it for the reader.
   readonly createdAt: string;
-  readonly link: AttemptLink;
+  // Null for a cancelled attempt: there is nothing to open.
+  readonly link: AttemptLink | null;
+  // Only an attempt that never started can be cancelled.
+  readonly canCancel: boolean;
 }
 
 const unknownTitle = "Unknown assessment";
+
+// Cancelled: discarded before it ever started. A discarded attempt that
+// started was ended in its session and has results.
+const isCancelled = (attempt: Attempt) =>
+  attempt.status === "discarded" && attempt.startedAt === null;
 
 // Newest first, whatever order they arrive in (ties keep their order). A
 // definition missing from the library keeps its row, with a stand-in title.
@@ -79,11 +87,14 @@ export const attemptRows = (
     .map(
       (attempt) =>
         ({
+          canCancel: attempt.status === "created",
           createdAt: attempt.createdAt,
           id: attempt.id,
-          link: attemptLink(attempt.status),
+          link: isCancelled(attempt) ? null : attemptLink(attempt.status),
           status: attempt.status,
-          statusLabel: statusLabels[attempt.status],
+          statusLabel: isCancelled(attempt)
+            ? "Cancelled"
+            : statusLabels[attempt.status],
           title: titles.get(attempt.definitionId) ?? unknownTitle,
         }) satisfies AttemptRow
     );
