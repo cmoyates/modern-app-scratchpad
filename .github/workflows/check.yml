@@ -4,9 +4,13 @@ on:
   pull_request:
     branches:
       - main
+      # Umbrella branch of the software factory plan: its slice PRs merge
+      # here and get the same checks (DECISIONS.md D-015).
+      - software-factory
   push:
     branches:
       - main
+      - software-factory
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

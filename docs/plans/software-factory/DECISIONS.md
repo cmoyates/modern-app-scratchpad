@@ -97,3 +97,12 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 - **Allowed without asking:** opening a PR whose base is another feature branch, reviewing it, and merging it. This lets related slices stack and move without waiting.
 - **Still the developer's call:** any PR whose base is `main`, which is where a stack lands. Questions still go to the developer.
 - Merging a stack's tip into its base branch is not a merge into `main`; `main`'s ruleset (PR only, required checks) is unaffected. Unattended agents (S5) get no merge right at all.
+
+## D-015 The plan runs through one umbrella branch
+
+2026-12-05, the developer's decision. Status: in force. Builds on D-014.
+
+- **Umbrella:** plan work from S11 on goes into `software-factory`, cut from `main`. Each slice is its own branch and PR into the umbrella; the agent reviews (advisor idiom check included) and merges it, then goes on. `software-factory` → `main` is one PR the developer merges.
+- **CI:** `check.yml` runs on PRs into, and pushes to, `software-factory` as it does for `main`, so every slice has real checks before it merges.
+- **Protected slices (D-007):** each stays its own PR. The agent merges it into the umbrella only if it purely adds or tightens a check. Anything that loosens, removes or bypasses one waits for the developer's merge. The umbrella → `main` PR lists every protected slice.
+- **Questions:** the agent asks the advisor first and decides when one option is clearly right. Decisions recorded here, ADRs, anything the brief reserves for humans, and close calls still go to the developer.
