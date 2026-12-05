@@ -25,10 +25,10 @@ Preconditions:
 - **Open.** Run `agent-browser --session verify-web open http://localhost:3000/notes`, then `wait 'input[aria-label="New note title"]'`. The heading `Notes`, the textbox `New note title`, the button `Add`, the textbox `Filter notes` and the combobox `Sort notes` are present.
 - **Add.** Run `find label "New note title" fill "verify-<run-id>"`, then `find role button click --name "Add"`. A checkbox `verify-<run-id>` (unchecked) and a button `Delete verify-<run-id>` appear, and the title box clears. `dev.log` gains a `notes.rpc` event with `"rpc.method":"create"`.
 - **Second view.** Run `curl -fsS http://localhost:3000/` and look for `<li>verify-<run-id></li>`. The SSR home page lists it under Recent notes, which means it came from D1.
-- **Done.** Run `find role checkbox check --name "verify-<run-id>"`, then `reload` and wait for the title box. After the reload, the snapshot shows `checkbox "verify-<run-id>" [checked=true]`, and a screenshot shows the title struck through.
+- **Done.** Run `find role checkbox check --name "verify-<run-id>"`, then `reload` and wait for the title box. After the reload, the snapshot shows `checkbox "verify-<run-id>" [checked=true]`, and a screenshot shows the title struck through. `dev.log` gains `"rpc.method":"update"`.
 - **Filter and sort.** Run `find label "Filter notes" fill "verify-"`. Only matching notes remain, and the URL gains `?q=verify-`. Run `select 'select[aria-label="Sort notes"]' oldest`. The order flips, and the URL gains `sort=oldest`.
-- **Live.** Open the list in a second session (`--session verify-web-guest open http://localhost:3000/notes`), then add a note in the first. The second shows it within about 2 s without a reload.
-- **Delete.** Run `find role button click --name "Delete verify-<run-id>"`, then `reload`. The note is gone from the snapshot and from `curl -fsS http://localhost:3000/`. `dev.log` gains `"rpc.method":"remove"`.
+- **Live.** Open the list in a second session (`--session verify-web-guest open http://localhost:3000/notes`), then add `verify-<run-id>-live` in the first. The second shows it within about 2 s without a reload.
+- **Delete.** Run `find role button click --name "Delete verify-<run-id>" --exact` and `find role button click --name "Delete verify-<run-id>-live"`, then `reload`. The note is gone from the snapshot and from `curl -fsS http://localhost:3000/`. `dev.log` gains `"rpc.method":"remove"`.
 - **Proof.** Capture screenshots after add and after done (1280 and 390 wide) and the ARIA snapshot after delete, under `.verify/evidence/<run-id>/notes/`.
 
 ## Gotchas

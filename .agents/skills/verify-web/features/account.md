@@ -1,6 +1,6 @@
 # Account
 
-A user creates an account with name, email and password, signs in and signs out on the Account page. The top nav's last link shows the signed-in user's name, or `Sign in` when nobody is. Google sign-in is offered when the server has Google credentials.
+A user creates an account with name, email and password, signs in and signs out on the Account page. The top nav's last link shows the signed-in user's name, or `Sign in` when nobody is. The `Continue with Google` button is always shown; it works only when the server has Google credentials.
 
 ## Sub-features
 
@@ -25,7 +25,7 @@ Preconditions:
 - **Open.** Run `open http://localhost:3000/account` and `wait 1500`, then `snapshot -i -c`. You see the heading `Account`, the button `Continue with Google`, a sign-in form (`Email`, `Password`, button `Sign in`) and a sign-up form (`Name`, `Email`, `Password`, button `Create account`). The nav link reads `Sign in`.
 - **Sign in.** Fill the first `Email` and `Password` refs from the snapshot with `subjects-check@example.test` / `local-only-check-1`, then click `Sign in`. The region `Your account` shows `Signed in as Check (subjects-check@example.test).`, and the nav link reads `Check`.
 - **Second view.** Run `reload`. The region `Your account` is still there, because the session cookie came back from `/api/me`.
-- **Wrong password.** While signed out, sign in with the test email and a wrong password. An alert `Invalid email or password` appears under the field, and no `Your account` region appears.
+- **Wrong password.** While signed out, sign in with the test email and a wrong password. An alert `Invalid email or password` appears under the sign-in `Email` field, and no `Your account` region appears.
 - **Sign up.** Fill the second form's refs: `Name` `Verify`, `Email` `verify-<run-id>@example.test`, `Password` with 8 or more characters. Click `Create account`. You are signed in as `Verify`.
 - **Sign out.** Run `find role button click --name "Sign out"`. The forms return, and the nav reads `Sign in`.
 - **Proof.** Capture a screenshot of the signed-in state and the ARIA snapshot after sign-out, under `.verify/evidence/<run-id>/account/`.
