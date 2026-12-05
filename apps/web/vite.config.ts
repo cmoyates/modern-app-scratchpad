@@ -88,14 +88,9 @@ export default defineConfig(({ command }) => ({
   // The root `.env` holds the PostHog project token (write-only, safe to ship
   // to browsers); exposing it here lets browser error tracking read it.
   envDir: "../..",
-  envPrefix: ["VITE_", "POSTHOG_PROJECT_TOKEN"],
-  // The release on browser `$exception`s: the same commit the source maps are
-  // uploaded under, so PostHog matches an error to its maps and its deploy.
-  define: {
-    "import.meta.env.SERVICE_VERSION": JSON.stringify(
-      process.env.SERVICE_VERSION ?? "unknown"
-    ),
-  },
+  // `SERVICE_VERSION`: the commit `alchemy.run.ts` stamps, for browser
+  // `$exception`s; the release the source maps are uploaded under.
+  envPrefix: ["VITE_", "POSTHOG_PROJECT_TOKEN", "SERVICE_VERSION"],
   server: { port: 3000 },
   // `@/*` (shadcn components) from tsconfig `paths`.
   resolve: { tsconfigPaths: true },
