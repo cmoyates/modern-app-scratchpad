@@ -1,0 +1,11 @@
+# Assessment library (stimuli)
+
+Routed from the root `AGENTS.md` (see its "Before you touch" table). The hard rules there still apply.
+
+Global, seeded and read-only (#27). Plan and trade-offs: `docs/plans/remote-assessment.md` ("Stimulus storage").
+
+- **Images**: R2 bucket `StimuliBucket` (`@repo/db/stimuli-resources`), keys `stimuli/<sha256>`, bound to the Website as `STIMULI`. The `StimuliSeed` action uploads `packages/db/seed/stimuli/*.webp` at deploy and under `alchemy dev`. To add one: drop the WebP there, record its source and licence in `SOURCES.md`, and add a new migration with its `stimulus_assets` row (a test checks rows against files).
+- **Records**: `stimulus_assets` and `assessment_definition_versions` (JSON `{ options, questions }`) are immutable (triggers). A change is a new version in a new migration. `AssessmentLibraryRepo` decodes through `PublishedAssessmentDefinitionSchema` (at least 2 regions per question, unique ids, the correct region among them) and checks that every stimulus has a row.
+- **Teardown**: the bucket has no `forceDestroy`, so `bun run destroy` on a stage stops at `BucketNotEmpty`. Empty it first (dashboard or `wrangler r2 object delete`) on a throwaway stage only.
+- **Attempts** (`AttemptsRepo`, `AttemptsRpc`): owner-scoped like subjects; pin a subject (not archived: restore it first, `SubjectArchivedError`) and a definition version. Status `created` → `live` → `completed` | `incomplete` | `discarded` (`created` → `discarded` = cancel). The table lives in `canTransition` (`@repo/domain/attempts`) and again in D1 triggers, which also freeze a finished attempt and the pinned fields. Clients can create, read, list, cancel, fetch the pinned version (`getAttemptAssessment`, signed URLs for the owner) and start its session (`startAttemptSession`, which calls `start`); ending is the session's (`AttemptResultsRepo.finalize`, #40), which also writes `attempt_taps`, `attempt_answers` and `attempts.session_outcome`.
+- **Delivery**: never hand out a raw key or bucket URL. Issue `StimulusUrls.issue(assetId)` (`@repo/contracts/stimulus-urls`, 5-minute HMAC URLs; secret `StimulusUrlSecret`, shared by the Website and the Session Worker) after an access check; `/api/stimuli/$assetId` only checks signature and expiry. Never log a stimulus URL or signature.
