@@ -18,7 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun run check
   fallow:
@@ -26,7 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       # Whole project, not `fallow audit`: the backlog is clean, so any
       # finding fails, and no git history is needed for a base.
@@ -44,9 +48,10 @@ jobs:
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - name: Fallow audit
         run: bunx fallow audit --base "$BASE_SHA"
@@ -62,9 +67,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun tools/protected-paths.ts "$BASE_SHA"
         env:
@@ -74,7 +80,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun run typecheck
   build:
@@ -82,7 +90,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       # Standalone Vite build: catches server-only code leaking into the
       # client bundle without deploying.
@@ -92,6 +102,51 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
       - run: bun run test
+  # Supply chain (software factory S2). Gitleaks over the whole history,
+  # pinned by version and by the SHA-256 GitHub records for the release
+  # asset; a self-test first proves the scanner flags a synthetic,
+  # non-functional token made at run time (never committed). Then `bun audit`
+  # for known-vulnerable packages in the lockfile.
+  supply-chain:
+    name: Supply chain
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Gitleaks self-test (must flag a synthetic token)
+        run: |
+          canary="$RUNNER_TEMP/canary"
+          mkdir -p "$canary"
+          body=$(head -c 256 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 36)
+          printf 'token = "ghp_%s"\n' "$body" > "$canary/config.txt"
+          if gitleaks dir "$canary" --no-banner --redact --exit-code 7; then
+            echo "gitleaks found nothing in the canary: the scanner is not working" >&2
+            exit 1
+          elif [ $? -ne 7 ]; then
+            echo "gitleaks errored on the canary" >&2
+            exit 1
+          fi
+          echo "self-test ok: synthetic token flagged"
+      - name: Gitleaks (full history)
+        run: gitleaks git --no-banner --redact --verbose .
+      - uses: ./.github/actions/setup
+      - name: Bun audit
+        run: bun audit
