@@ -57,8 +57,10 @@ describe("useCurrentUser", () => {
   });
 
   it("is unavailable when /api/me answers 500", async () => {
+    // A body shaped like a user: only the status check keeps it from being
+    // read as one (an empty body would fail to parse either way).
     server.use(
-      http.get("*/api/me", () => new HttpResponse(null, { status: 500 }))
+      http.get("*/api/me", () => HttpResponse.json(ada, { status: 500 }))
     );
 
     const { result } = renderHook(() => useCurrentUser());
