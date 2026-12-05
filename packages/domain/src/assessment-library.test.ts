@@ -65,6 +65,20 @@ describe("PublishedAssessmentDefinitionSchema", () => {
     expect(Result.isSuccess(decode(validDefinition))).toBe(true);
   });
 
+  test("accepts a question with more than the minimum of regions", () => {
+    const result = decode(
+      withFirstQuestion({
+        regions: [
+          { id: "q1-cat", rect: { height: 1, width: 0.3, x: 0, y: 0 } },
+          { id: "q1-dog", rect: { height: 1, width: 0.3, x: 0.3, y: 0 } },
+          { id: "q1-cow", rect: { height: 1, width: 0.3, x: 0.6, y: 0 } },
+        ],
+      })
+    );
+
+    expect(Result.isSuccess(result)).toBe(true);
+  });
+
   test("rejects a question whose only region is the answer", () => {
     const message = failureMessage(
       withFirstQuestion({ regions: [{ id: "q1-dog", rect: right }] })
