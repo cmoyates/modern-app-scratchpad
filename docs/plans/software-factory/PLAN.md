@@ -21,7 +21,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S2 | Supply-chain baseline | G12 | done (#68) | repo settings: Dependabot alerts |
 | S3 | Agent docs and context trim | G13 | done (#73, #75, #77) | — |
 | S4 | Unified `verify:*` commands | P.8 | done (#78) | — |
-| S5 | Governance under D-017 (this repo is the sandbox) | G1, G2, G4, G5 | todo | Claude App on this repo |
+| S5 | Governance under D-017 (this repo is the sandbox) | G1, G2, G4, G5 | done (agent runs on `ready-for-agent`; #114–#123) | — |
 | S6 | Harness isolation and evidence provenance | G7 | S6a done (#79); S6b deferred (revisit with S5/S7 or first need for overlapping runs) | — |
 | S7 | Hermetic / cloud live verification | G6 | todo | maybe isolated CF account |
 | S8 | Composition-root split, typed expected errors, one entry bridge | G8 (P1–P5) | done (#80, #81) | — |
@@ -78,7 +78,7 @@ A probe that plants each violation must fail the named gate. All probes are reve
 - Fix the no-op root `lint`.
 - Acceptance: each command is documented with scope, prerequisites, duration and failure behaviour. A fresh agent runs them from the docs alone.
 
-## S5 Governance (Phase 1): design, awaiting the developer
+## S5 Governance (Phase 1): built and running (#114–#122)
 
 Under D-017 the agent works in this repo with write access. What's left is choosing its GitHub identity and the job setup so that as many of the brief's checks as possible are enforced by GitHub, not just by instructions.
 
@@ -97,12 +97,12 @@ Under D-017 the agent works in this repo with write access. What's left is choos
 | No direct push to `main` | E (ruleset) | E (bypass is PR only) | E |
 | A merge needs your review | R (0 approvals) | R | R |
 | A failed check can't merge | **E** (not a bypass actor) | R (admin bypass) | E, but checks never start |
-| Workflow files unchanged | R (has Workflows write) | **E** (no Workflows permission) | **E** |
+| Workflow files unchanged | **E** (probe #123: GitHub refused the App's push) | **E** (no Workflows permission) | **E** |
 | Other protected paths unchanged | R (`Protected paths` flags it) | R | R |
 | No deploy | E (no credentials anywhere) | E | E |
 | Verifier can't change the candidate | E (its own job, `contents: read`) | E | E |
 
-**Recommended: the Claude GitHub App** for the implementer. It's installed from your account, with no second account. It's the only identity that both runs CI and can't merge past failing checks. Its PRs and commits show as `claude[bot]`. Its write access to workflow files stays a rule, and `Protected paths` flags it.
+**Recommended: the Claude GitHub App** for the implementer. It's installed from your account, with no second account. It's the only identity that both runs CI and can't merge past failing checks. Its PRs and commits show as `claude[bot]`. Probe #123 showed workflow files are out of its reach after all: its token has no `workflows` permission.
 
 **The job (one workflow, protected path, your merge):**
 
