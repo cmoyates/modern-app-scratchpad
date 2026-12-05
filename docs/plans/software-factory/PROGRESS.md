@@ -2,9 +2,33 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a and S8 merged (#66–#81). S9a (attempt transition table) in a PR. **Next:** the rest of S9 (credential gate tests, `OwnerId` brand). S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8 and S9a merged (#66–#82). S9b (credential gate tests) in a PR. **Next:** `OwnerId` brand (S9c). S6b deferred. S5 needs decisions X3/X4.
 
 ---
+
+## 2026-12-05 · S9b Session credential gate: expired and other-session credentials in CI (G10; audit test gap) · review
+
+**Gap:** CI never presented an expired credential, or one for another session, at the connect gate (audit: removing those checks would pass `bun run test`). Only `bun run smoke` covered it.
+
+**Finding:** two layers check both things, the Worker's gate (`session.ts` `connect`) and the session object again (`session-room.ts` `acceptable`). So no single removal could be caught by an end-to-end status alone.
+
+**Change:** one test in `apps/session/test/session-room.test.ts`, the file that imports the Session Worker (no second such file). It starts two real sessions and signs credentials with the tests' real key: the other session's presenter credential, and this presenter's own claims re-signed under a `TestClock` at the epoch. It upgrades through both layers:
+
+| Layer | Fresh | Other session | Expired |
+| --- | --- | --- | --- |
+| Worker gate | 101 | 403 | 403 |
+| Session object, called directly | — | 403 | 101 closed at once, 4401 |
+
+`test/env.d.ts` gains the type of `SESSION_CREDENTIAL_SECRET`, a binding `vitest.config.ts` already sets.
+
+**Verification:**
+
+- Session tests 6/6.
+- Removal probes, each run alone and then restored (the source tree was clean after):
+  - the gate's expiry check: the test fails;
+  - the object's session check: the test fails;
+  - the object's expiry check: the test fails;
+  - the gate's session check: the test still passes. The object refuses with the same 403, so dropping it changes no outcome; it only refuses before the object wakes. Recorded, not pinned.
 
 ## 2026-12-05 · S9a Attempt status transitions: domain vs D1, every pair (G10; audit P10; X6) · review
 
