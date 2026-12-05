@@ -32,6 +32,13 @@ updates:
     ignore:
       - dependency-name: alchemy
       - dependency-name: "@alchemy.run/*"
+      # Loaded through Ultracite's `landmines` preset, which (8.3.2) is written
+      # for landmines 0.1.x: 0.3 and 0.4 drop the `./structure` plugin it
+      # imports (#70). Move with the Ultracite release that supports them.
+      - dependency-name: "@interfere/landmines"
+        update-types:
+          - version-update:semver-minor
+          - version-update:semver-major
     groups:
       minor-and-patch:
         update-types:
