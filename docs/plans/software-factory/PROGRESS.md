@@ -2,11 +2,46 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9a–S9c merged (#66–#84). S9d (viewer commands, finalize contents, notes sleeps) in a PR. **Next:** S10. S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a, S8, S9 merged (#66–#85). S10a (session domain property tests) in a PR. **Next:** S10b (geometry, backoff, wire round trips, credentials, stimulus URLs). S6b deferred. S5 needs decisions X3/X4.
 
 ---
 
-## 2026-12-05 · S9d Remaining S9 test gaps: viewer commands, finalize contents, fixed sleeps (G10) · review
+## 2026-12-05 · S10a Property tests: the session state machine (G14; audit P.2 #2–#4) · review
+
+**Change:** new file `packages/domain/src/assessment-session.property.test.ts` (Node pool) with six `it.prop` properties and one example test. The domain package gains `@effect/vitest` as a devDependency (catalog).
+
+- **Inputs:** random command streams against a fixed three-question definition. q1 has overlapping regions and admin notes; q3 has no correct region; there are gaps between regions; both viewer-feedback options are covered.
+- **Generators:** Schemas only. `effect/Arbitrary` is not imported, so `allowedUnstableApis` is unchanged (that change would need its own protected PR).
+- **Steps:** each step is drawn as indices into weighted tables (actor, command kind, target question: on screen, another or missing) and resolved against the state it lands on.
+
+**Generator reach (measured with a throwaway tally, 1,000 streams):**
+
+| Generator | Stayed on q1 | Reached q3 | Completed | Answers with no correct region | `Previous` accepted |
+| --- | --- | --- | --- | --- | --- |
+| First draft: uniform picks, ids from literals | 970 | 3 | 0 | 0 | 1 |
+| Weighted tables, at least 25 steps (shipped) | 350 | 297 | 98 | 68 | 268 |
+
+Generated arrays sit at their minimum length (the first draft averaged 2.5 steps), so the minimum sets the depth.
+
+| Property | Planted bug it caught |
+| --- | --- |
+| Replaying the stored events, through JSON, rebuilds the same state; `revision` = number of events; applied ids = the events' ids | `QuestionShown` not counted in `revision` |
+| A command id that already applied gets no new events, during the run and when retried at the end by anyone | duplicate check removed |
+| At most one `SessionEnded`, and it is last; once ended, every new command is `session_ended` | ended check removed |
+| Each role causes only what it may: viewer → its own taps, system → expiry, presenter never expiry | `Next` allowed for viewer |
+| The viewer view's JSON never contains a region id, the correct region or admin notes, at any reachable state; it round-trips through `ViewerViewSchema`; with `none` feedback there is no selection | correct region in the viewer's `assetId` |
+| Results: none while active; discarded has no taps or answers; otherwise taps in order (ordinals 0..n-1) and one answer per answered question, which is its latest tap, scored (null with no correct region) | score inverted; a question with no correct region scored `false` (q3 only) |
+
+Every planted bug was tested alone, in two rounds, and in each round failed exactly its property. The source was restored afterwards (tree clean).
+
+**Finding:** the first draft's replay property failed in 2 of about 5 file runs. The shrunk input was a single tap at (0, 0). The cause is confirmed by an example test kept in the file: a tap at `x: -0` replays through JSON as `0`, with the same region and the same viewer view. This is benign: a woken session object replays `0` where the live one held `-0`. The generator now excludes `-0`. No source change.
+
+**Verification:**
+
+- 30 consecutive runs of the final file were clean (default 100 inputs per property, `runner.ts`; about 0.6 s for the file).
+- `verify:pr` green. Fallow had flagged the role property's cognitive complexity (18), so it was rewritten as a per-role allow-table.
+
+## 2026-12-05 · S9d Remaining S9 test gaps: viewer commands, finalize contents, fixed sleeps (G10) · merged #85
 
 **Viewer commands over the socket.** The round-trip test in `apps/session/test/session-room.test.ts` now has the redeemed viewer send `SaveAndExit` and `Next` (each `Rejected`, `not_permitted`) and a `Tap` (`Accepted`). The domain table (`permittedRoles`) was unit-tested, but nothing checked that the session object passes the seat's role as the actor. Probe `engine.handle("presenter", command)` in `session-room.ts`: `main`'s session suite passes 36/36; this branch's fails.
 
