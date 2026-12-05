@@ -89,6 +89,13 @@ export default defineConfig(({ command }) => ({
   // to browsers); exposing it here lets browser error tracking read it.
   envDir: "../..",
   envPrefix: ["VITE_", "POSTHOG_PROJECT_TOKEN"],
+  // The release on browser `$exception`s: the same commit the source maps are
+  // uploaded under, so PostHog matches an error to its maps and its deploy.
+  define: {
+    "import.meta.env.SERVICE_VERSION": JSON.stringify(
+      process.env.SERVICE_VERSION ?? "unknown"
+    ),
+  },
   server: { port: 3000 },
   // `@/*` (shadcn components) from tsconfig `paths`.
   resolve: { tsconfigPaths: true },

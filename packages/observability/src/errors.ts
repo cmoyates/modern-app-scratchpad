@@ -19,6 +19,8 @@ interface ErrorReportingOptions {
   /** PostHog project token (`phc_...`); none disables reporting. */
   readonly token: Option.Option<Redacted.Redacted>;
   readonly environment?: string | undefined;
+  /** `service.version`: the deployed release (`SERVICE_VERSION`). */
+  readonly version?: string | undefined;
   /** Keeps the invocation alive until the send settles (`waitUntil`). */
   readonly schedule: (pending: Promise<unknown>) => void;
   /** Where to send events; PostHog unless a test points it elsewhere. */
@@ -44,6 +46,7 @@ const makePostHogReporter = (
             ...attributes,
             "deployment.environment.name": options.environment ?? "unknown",
             "service.name": options.serviceName,
+            "service.version": options.version ?? "unknown",
             ...traceContextOf(fiber.cache.span),
           },
         });

@@ -33,6 +33,8 @@ interface TelemetryOptions {
   readonly token: Option.Option<Redacted.Redacted>;
   /** `deployment.environment.name`, e.g. the Alchemy stage. */
   readonly environment?: string | undefined;
+  /** `service.version`: the deployed release (`SERVICE_VERSION`). */
+  readonly version?: string | undefined;
   /** OTLP base URL; PostHog unless a test points it elsewhere. */
   readonly url?: string | undefined;
 }
@@ -60,6 +62,7 @@ const makeExportingLayer = (
         "deployment.environment.name": options.environment ?? "unknown",
       },
       serviceName: options.serviceName,
+      serviceVersion: options.version,
     },
     shutdownTimeout: flushTimeout,
   };

@@ -68,6 +68,7 @@ const loadPostHog = async () => {
     // prefixes (`dev_<user>`, `live_<user>`) on server events.
     "deployment.environment.name": import.meta.env.DEV ? "dev" : "live",
     "service.name": "web-browser",
+    "service.version": import.meta.env.SERVICE_VERSION ?? "unknown",
   });
 
   return posthog;
