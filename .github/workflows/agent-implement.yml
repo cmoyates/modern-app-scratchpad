@@ -63,7 +63,7 @@ jobs:
           # With a prompt, a command no rule allows is denied: no one is
           # there to approve it. These are the steps the prompt asks for.
           claude_args: |
-            --allowedTools "Bash(bun run verify:pr:*),Bash(bun run verify:fast:*),Bash(bun run verify:commit:*),Bash(bun run test:*),Bash(bun run check:*),Bash(bun run typecheck:*),Bash(bun run build:*),Bash(bunx fallow:*),Bash(bunx ultracite:*),Bash(bunx vitest run:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git switch:*),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr create:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(gh issue view:*)"
+            --allowedTools "Bash(bun run verify:pr:*),Bash(bun run verify:fast:*),Bash(bun run verify:commit:*),Bash(bun run test:*),Bash(bun run check:*),Bash(bun run typecheck:*),Bash(bun run build:*),Bash(bunx fallow:*),Bash(bunx ultracite:*),Bash(bunx vitest run:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git switch:*),Bash(git fetch origin main),Bash(git rebase origin/main),Bash(git checkout -b:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr create:*),Bash(gh pr list:*),Bash(gh pr view:*),Bash(gh issue view:*)"
             --disallowedTools "Bash(gh pr merge:*)"
           prompt: |
             Implement issue #${{ github.event.issue.number }} in ${{ github.repository }}.
@@ -77,6 +77,9 @@ jobs:
             tools, never `sed`, `python` or a shell heredoc. Only the allowed
             commands run; others are refused, since no one is here to approve
             them.
+
+            Edit skills under `.agents/skills/`; `.claude/skills/` only links
+            there, and writes through it are refused.
 
             1. Read AGENTS.md and the docs it points to for the area you change.
             2. Work on a new branch from `main`. Keep the change to what the
@@ -92,7 +95,11 @@ jobs:
                  `bun run build`, `bun run test`, `bunx fallow`.
                - Fix a Fallow complexity finding by splitting the function,
                  not by suppressing it.
-            4. Push the branch. Write the PR body to `agent-pr-body.md` in the
+            4. Before pushing, run `git fetch origin main` then
+               `git rebase origin/main`, and fix any conflict. GitHub refuses
+               the App a branch that is behind `main` on a workflow file, even
+               one you never touched. If the rebase changed anything, run
+               `bun run verify:pr` again. Then push the branch. Write the PR body to `agent-pr-body.md` in the
                repo root (git ignores it; never commit it), using the headings of
                .github/pull_request_template.md in order: Problem, Change,
                `Closes #<issue>`, Verified, Unverified, Ledger, Protected paths.
