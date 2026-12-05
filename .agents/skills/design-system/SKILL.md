@@ -77,6 +77,6 @@ const theme = useTheme();
 
 - Index: `apps/web/src/design-system/INDEX.md`, `apps/mobile/src/design-system/INDEX.md`. One line per primitive, with "use X instead" for overlapping ones.
 - Tokens and variables: `packages/design-tokens/src/{tokens,variables,theme}.ts`; web CSS: `packages/design-tokens/tokens.css` (generated), imported by `apps/web/src/design-system/theme.css`.
-- Lint: `outtrue` (`design-system/*`) in `apps/web/oxlint.config.ts` and `apps/mobile/oxlint.config.ts`, run by `bun run check` and on every edit by the Claude Code hook. Web also runs `@shadcn/lint`.
+- Lint: `outtrue` (`design-system/*`) in `apps/web/oxlint.config.ts` and `apps/mobile/oxlint.config.ts`, run by `bun run check` and on every edit by the Claude Code hook. Web also runs `@shadcn/lint`. Web's import direction is also a fallow boundary (`web-routes` → `web-components` → `web-design-system` in `.fallowrc.json`), checked by `bunx fallow` in CI and on commit.
 - Nitro UI docs via the `nitro-ui` skill.
 - Verification: web with `agent-browser` at 390 and 1280 wide, mobile with argent on the iOS simulator. Report unverified work as "unverified".
