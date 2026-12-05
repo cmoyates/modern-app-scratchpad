@@ -174,7 +174,7 @@ const makeHarness = (options?: {
 };
 
 describe("SubjectsRpc handler", () => {
-  it.live(
+  it.effect(
     "a signed-out call is rejected with UnauthorizedError and one Info event",
     () =>
       Effect.gen(function* test() {
@@ -200,7 +200,7 @@ describe("SubjectsRpc handler", () => {
       })
   );
 
-  it.live("an unknown session cookie is rejected too", () =>
+  it.effect("an unknown session cookie is rejected too", () =>
     Effect.gen(function* test() {
       const { runAs } = makeHarness();
 
@@ -212,7 +212,7 @@ describe("SubjectsRpc handler", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "the session lookup gets the call's own request (public URL, cookies)",
     () =>
       Effect.gen(function* test() {
@@ -224,7 +224,7 @@ describe("SubjectsRpc handler", () => {
       })
   );
 
-  it.live(
+  it.effect(
     "auth down → AuthUnavailableError to the client, the cause reported once",
     () =>
       Effect.gen(function* test() {
@@ -243,7 +243,7 @@ describe("SubjectsRpc handler", () => {
       })
   );
 
-  it.live(
+  it.effect(
     "another assessor's subject is not found, and lists stay separate",
     () =>
       Effect.gen(function* test() {
@@ -277,7 +277,7 @@ describe("SubjectsRpc handler", () => {
       })
   );
 
-  it.live("archive hides from the default list until restored", () =>
+  it.effect("archive hides from the default list until restored", () =>
     Effect.gen(function* test() {
       const { runAs } = makeHarness();
 
@@ -302,7 +302,7 @@ describe("SubjectsRpc handler", () => {
     })
   );
 
-  it.live("blank names are rejected by the contract before sending", () =>
+  it.effect("blank names are rejected by the contract before sending", () =>
     Effect.gen(function* test() {
       const { logged, runAs } = makeHarness();
 
@@ -317,7 +317,7 @@ describe("SubjectsRpc handler", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "one wide event per call, with ids and counts but no personal data",
     () =>
       Effect.gen(function* test() {
@@ -366,7 +366,7 @@ describe("SubjectsRpc handler", () => {
 describe("LibraryRpc handler", () => {
   const sample = { definitionId: "everyday-objects", version: 1 };
 
-  it.live("signed out, the library is closed", () =>
+  it.effect("signed out, the library is closed", () =>
     Effect.gen(function* test() {
       const { runAs } = makeHarness();
 
@@ -387,7 +387,7 @@ describe("LibraryRpc handler", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "any assessor reads the seeded library, with a signed URL per stimulus",
     () =>
       Effect.gen(function* test() {
@@ -417,7 +417,7 @@ describe("LibraryRpc handler", () => {
       })
   );
 
-  it.live("an unknown version is an expected NotFound, at Info", () =>
+  it.effect("an unknown version is an expected NotFound, at Info", () =>
     Effect.gen(function* test() {
       const { logged, reported, runAs } = makeHarness();
 
@@ -442,7 +442,7 @@ describe("LibraryRpc handler", () => {
     })
   );
 
-  it.live("the wide event counts URLs but never carries one", () =>
+  it.effect("the wide event counts URLs but never carries one", () =>
     Effect.gen(function* test() {
       const { logged, runAs } = makeHarness();
 
@@ -475,7 +475,7 @@ describe("AttemptsRpc handler", () => {
       })
     );
 
-  it.live("an assessor pins a subject and a version, and lists it", () =>
+  it.effect("an assessor pins a subject and a version, and lists it", () =>
     Effect.gen(function* test() {
       const { runAs } = makeHarness();
       const { attempt, subject } = yield* aliceWithAttempt(runAs);
@@ -494,7 +494,7 @@ describe("AttemptsRpc handler", () => {
     })
   );
 
-  it.live("another assessor's attempt and subject are not found", () =>
+  it.effect("another assessor's attempt and subject are not found", () =>
     Effect.gen(function* test() {
       const { runAs } = makeHarness();
       const { attempt, subject } = yield* aliceWithAttempt(runAs);
@@ -532,7 +532,7 @@ describe("AttemptsRpc handler", () => {
     })
   );
 
-  it.live("an archived subject must be restored before a new attempt", () =>
+  it.effect("an archived subject must be restored before a new attempt", () =>
     Effect.gen(function* test() {
       const { reported, runAs } = makeHarness();
 
@@ -559,7 +559,7 @@ describe("AttemptsRpc handler", () => {
     })
   );
 
-  it.live("an unknown version can't be pinned", () =>
+  it.effect("an unknown version can't be pinned", () =>
     Effect.gen(function* test() {
       const { runAs } = makeHarness();
 
@@ -584,7 +584,7 @@ describe("AttemptsRpc handler", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "cancel discards once; a second cancel is rejected with the status",
     () =>
       Effect.gen(function* test() {
@@ -618,7 +618,7 @@ describe("AttemptsRpc handler", () => {
       })
   );
 
-  it.live("the owner gets the pinned version with signed stimulus URLs", () =>
+  it.effect("the owner gets the pinned version with signed stimulus URLs", () =>
     Effect.gen(function* test() {
       const { logged, runAs } = makeHarness();
       const { attempt } = yield* aliceWithAttempt(runAs);
@@ -640,38 +640,40 @@ describe("AttemptsRpc handler", () => {
       expect(encodeJson(logged)).not.toContain("sig=");
     })
   );
-  it.live("starting a session takes the attempt live; again re-enters it", () =>
-    Effect.gen(function* test() {
-      const { logged, runAs, sessionStarts } = makeHarness();
-      const { attempt } = yield* aliceWithAttempt(runAs);
+  it.effect(
+    "starting a session takes the attempt live; again re-enters it",
+    () =>
+      Effect.gen(function* test() {
+        const { logged, runAs, sessionStarts } = makeHarness();
+        const { attempt } = yield* aliceWithAttempt(runAs);
 
-      const [first, again, live] = yield* runAs("session=alice", (client) =>
-        Effect.all(
-          [
-            client.startAttemptSession({ id: attempt.id }),
-            client.startAttemptSession({ id: attempt.id }),
-            client.getAttempt({ id: attempt.id }),
-          ],
-          { concurrency: 1 }
-        )
-      );
+        const [first, again, live] = yield* runAs("session=alice", (client) =>
+          Effect.all(
+            [
+              client.startAttemptSession({ id: attempt.id }),
+              client.startAttemptSession({ id: attempt.id }),
+              client.getAttempt({ id: attempt.id }),
+            ],
+            { concurrency: 1 }
+          )
+        );
 
-      expect(first.presenterCredential).toBe(`presenter-${first.sessionId}`);
-      expect(again.sessionId).toBe(first.sessionId);
-      expect(live).toMatchObject({
-        sessionId: first.sessionId,
-        status: "live",
-      });
-      expect(sessionStarts).toEqual([
-        { attemptId: attempt.id, sessionId: first.sessionId },
-        { attemptId: attempt.id, sessionId: first.sessionId },
-      ]);
-      // Ids only: a credential never reaches a log line.
-      expect(encodeJson(logged)).not.toContain("presenter-");
-    })
+        expect(first.presenterCredential).toBe(`presenter-${first.sessionId}`);
+        expect(again.sessionId).toBe(first.sessionId);
+        expect(live).toMatchObject({
+          sessionId: first.sessionId,
+          status: "live",
+        });
+        expect(sessionStarts).toEqual([
+          { attemptId: attempt.id, sessionId: first.sessionId },
+          { attemptId: attempt.id, sessionId: first.sessionId },
+        ]);
+        // Ids only: a credential never reaches a log line.
+        expect(encodeJson(logged)).not.toContain("presenter-");
+      })
   );
 
-  it.live("an ended or foreign attempt gets no session", () =>
+  it.effect("an ended or foreign attempt gets no session", () =>
     Effect.gen(function* test() {
       const { runAs, sessionStarts } = makeHarness();
       const { attempt } = yield* aliceWithAttempt(runAs);
@@ -694,7 +696,7 @@ describe("AttemptsRpc handler", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "a Session Worker failure is unavailable and reported; a retry re-enters",
     () =>
       Effect.gen(function* test() {
@@ -721,7 +723,7 @@ describe("AttemptsRpc handler", () => {
       })
   );
 
-  it.live(
+  it.effect(
     "a live attempt's assessor gets a viewer invitation; it never reaches a log line",
     () =>
       Effect.gen(function* test() {
@@ -754,7 +756,7 @@ describe("AttemptsRpc handler", () => {
       })
   );
 
-  it.live(
+  it.effect(
     "no invitation for an attempt that isn't live, another assessor's, or an ended session",
     () =>
       Effect.gen(function* test() {

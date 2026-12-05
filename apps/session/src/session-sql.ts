@@ -8,6 +8,7 @@
 // statement, which would put yield points inside that critical section, and
 // there is no Effect `SqlClient` for DO storage. So this is a narrow port over
 // the native synchronous API instead.
+import type * as cf from "@cloudflare/workers-types";
 import { Context, Layer } from "effect";
 
 // Matches the DO runtime's `SqlStorageValue`; the session stores no blobs.
@@ -27,7 +28,9 @@ export class SessionSql extends Context.Service<
   }
 >()("@repo/session/SessionSql") {
   // Over a Durable Object's own SQLite storage, through the native API.
-  static readonly layerStorage = (storage: DurableObjectStorage) =>
+  // Typed from the module (as `session-room.ts` does), so the stack's Node
+  // typecheck (root tsconfig) sees it too.
+  static readonly layerStorage = (storage: cf.DurableObjectStorage) =>
     Layer.succeed(
       SessionSql,
       SessionSql.of({

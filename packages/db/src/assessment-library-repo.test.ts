@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import type { StimulusAsset } from "@repo/domain/assessment-library";
 import { env } from "cloudflare:workers";
 import { Effect, Option } from "effect";
@@ -13,21 +13,14 @@ const runWithRepo = <A, E>(
   program: (
     repo: AssessmentLibraryRepo["Service"],
     sql: SqlClient.SqlClient
-  ) => Effect.Effect<A, E>,
-  options?: { readonly migrate?: boolean }
+  ) => Effect.Effect<A, E>
 ) =>
   Effect.gen(function* withLibraryRepo() {
     const repo = yield* AssessmentLibraryRepo;
     const sql = yield* SqlClient.SqlClient;
 
     return yield* program(repo, sql);
-  }).pipe(
-    Effect.provide(
-      makeTestAssessmentLibraryRepo(
-        options?.migrate === false ? env.EMPTY_DB : env.DB
-      )
-    )
-  );
+  });
 
 // Lossy WebP (`VP8 `) keeps 14-bit dimensions (2 scale bits above them) at
 // bytes 26..29; extended (`VP8X`) keeps 24-bit width-1 and height-1 at bytes
@@ -109,8 +102,8 @@ const missingAssetContent = JSON.stringify({
   ],
 });
 
-describe("AssessmentLibraryRepo", () => {
-  it.live("lists the seeded definition at its newest version", () =>
+layer(makeTestAssessmentLibraryRepo(env.DB))("AssessmentLibraryRepo", (it) => {
+  it.effect("lists the seeded definition at its newest version", () =>
     Effect.gen(function* test() {
       const summaries = yield* runWithRepo((repo) => repo.list);
 
@@ -125,7 +118,7 @@ describe("AssessmentLibraryRepo", () => {
     })
   );
 
-  it.live("reads a pinned version back, validated, with its assets", () =>
+  it.effect("reads a pinned version back, validated, with its assets", () =>
     Effect.gen(function* test() {
       const assessment = yield* runWithRepo((repo) => repo.get(sample));
 
@@ -144,7 +137,7 @@ describe("AssessmentLibraryRepo", () => {
     })
   );
 
-  it.live("seeded asset rows match the image files byte for byte", () =>
+  it.effect("seeded asset rows match the image files byte for byte", () =>
     Effect.gen(function* test() {
       const rows = yield* runWithRepo((repo) =>
         Effect.forEach(seedFiles, ({ id }) => repo.getAsset(id), {
@@ -165,7 +158,7 @@ describe("AssessmentLibraryRepo", () => {
     })
   );
 
-  it.live("an unknown definition or version is not found", () =>
+  it.effect("an unknown definition or version is not found", () =>
     Effect.gen(function* test() {
       const failures = yield* runWithRepo((repo) =>
         Effect.all(
@@ -184,7 +177,7 @@ describe("AssessmentLibraryRepo", () => {
     })
   );
 
-  it.live("published versions and assets can't be changed or deleted", () =>
+  it.effect("published versions and assets can't be changed or deleted", () =>
     Effect.gen(function* test() {
       const assetId = seedFiles[0]?.id ?? "";
 
@@ -220,7 +213,7 @@ describe("AssessmentLibraryRepo", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "a new version is listed as newest, and the old one still reads",
     () =>
       Effect.gen(function* test() {
@@ -254,24 +247,26 @@ describe("AssessmentLibraryRepo", () => {
       })
   );
 
-  it.live("a stored version that breaks the rules fails as a store fault", () =>
-    Effect.gen(function* test() {
-      const error = yield* runWithRepo((repo, sql) =>
-        Effect.gen(function* storeBadVersion() {
-          yield* sql`
+  it.effect(
+    "a stored version that breaks the rules fails as a store fault",
+    () =>
+      Effect.gen(function* test() {
+        const error = yield* runWithRepo((repo, sql) =>
+          Effect.gen(function* storeBadVersion() {
+            yield* sql`
           INSERT INTO assessment_definition_versions (definition_id, version, content)
           VALUES (${sample.definitionId}, 2, ${singleRegionContent})
         `;
 
-          return yield* repo.get({ ...sample, version: 2 }).pipe(Effect.flip);
-        })
-      );
+            return yield* repo.get({ ...sample, version: 2 }).pipe(Effect.flip);
+          })
+        );
 
-      expect(error._tag).toBe("AssessmentLibraryRepoError");
-    })
+        expect(error._tag).toBe("AssessmentLibraryRepoError");
+      })
   );
 
-  it.live("a version naming a missing asset fails as a store fault", () =>
+  it.effect("a version naming a missing asset fails as a store fault", () =>
     Effect.gen(function* test() {
       const error = yield* runWithRepo((repo, sql) =>
         Effect.gen(function* storeVersionWithMissingAsset() {
@@ -289,11 +284,17 @@ describe("AssessmentLibraryRepo", () => {
     })
   );
 
-  it.live("a failing store is a repo error", () =>
+  it.effect("a failing store is a repo error", () =>
     Effect.gen(function* test() {
-      const error = yield* runWithRepo((repo) => repo.list.pipe(Effect.flip), {
-        migrate: false,
-      });
+      const error = yield* (
+        runWithRepo((repo) => repo.list.pipe(Effect.flip))
+          // `local`: its own build, not the shared layer's memoized repo.
+          .pipe(
+            Effect.provide(makeTestAssessmentLibraryRepo(env.EMPTY_DB), {
+              local: true,
+            })
+          )
+      );
 
       expect(error._tag).toBe("AssessmentLibraryRepoError");
     })

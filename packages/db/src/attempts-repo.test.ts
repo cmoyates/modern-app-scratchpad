@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -29,10 +29,10 @@ const runWithRepos = <A, E>(
     });
 
     return yield* program({ attempts, sql, subjectId });
-  }).pipe(Effect.provide(makeTestAttemptsServices(env.DB)));
+  });
 
-describe("AttemptsRepo", () => {
-  it.live(
+layer(makeTestAttemptsServices(env.DB))("AttemptsRepo", (it) => {
+  it.effect(
     "an attempt pins its subject and version, and starts out created",
     () =>
       Effect.gen(function* test() {
@@ -64,7 +64,7 @@ describe("AttemptsRepo", () => {
       })
   );
 
-  it.live("lists a subject's attempts newest first", () =>
+  it.effect("lists a subject's attempts newest first", () =>
     Effect.gen(function* test() {
       const [first, second, listed] = yield* runWithRepos(
         ({ attempts, subjectId }) =>
@@ -91,7 +91,7 @@ describe("AttemptsRepo", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "a foreign or missing subject, or an unknown version, can't be pinned",
     () =>
       Effect.gen(function* test() {
@@ -121,7 +121,7 @@ describe("AttemptsRepo", () => {
       })
   );
 
-  it.live("another owner's attempt is not found, for every operation", () =>
+  it.effect("another owner's attempt is not found, for every operation", () =>
     Effect.gen(function* test() {
       const failures = yield* runWithRepos(({ attempts, subjectId }) =>
         Effect.gen(function* crossOwner() {
@@ -154,37 +154,40 @@ describe("AttemptsRepo", () => {
     })
   );
 
-  it.live("created → live → completed records the session and the times", () =>
-    Effect.gen(function* test() {
-      const [live, completed] = yield* runWithRepos(({ attempts, subjectId }) =>
-        Effect.gen(function* runToCompletion() {
-          const { id } = yield* attempts.create(alice, {
-            ...sample,
-            subjectId,
-          });
+  it.effect(
+    "created → live → completed records the session and the times",
+    () =>
+      Effect.gen(function* test() {
+        const [live, completed] = yield* runWithRepos(
+          ({ attempts, subjectId }) =>
+            Effect.gen(function* runToCompletion() {
+              const { id } = yield* attempts.create(alice, {
+                ...sample,
+                subjectId,
+              });
 
-          const started = yield* attempts.start(alice, id, "session-1");
+              const started = yield* attempts.start(alice, id, "session-1");
 
-          return [
-            started,
-            yield* attempts.finish(alice, id, "completed"),
-          ] as const;
-        })
-      );
+              return [
+                started,
+                yield* attempts.finish(alice, id, "completed"),
+              ] as const;
+            })
+        );
 
-      expect(live).toMatchObject({ sessionId: "session-1", status: "live" });
-      expect(live.startedAt).not.toBeNull();
-      expect(live.endedAt).toBeNull();
-      expect(completed).toMatchObject({
-        sessionId: "session-1",
-        startedAt: live.startedAt,
-        status: "completed",
-      });
-      expect(completed.endedAt).not.toBeNull();
-    })
+        expect(live).toMatchObject({ sessionId: "session-1", status: "live" });
+        expect(live.startedAt).not.toBeNull();
+        expect(live.endedAt).toBeNull();
+        expect(completed).toMatchObject({
+          sessionId: "session-1",
+          startedAt: live.startedAt,
+          status: "completed",
+        });
+        expect(completed.endedAt).not.toBeNull();
+      })
   );
 
-  it.live("illegal moves are rejected with the attempt's actual status", () =>
+  it.effect("illegal moves are rejected with the attempt's actual status", () =>
     Effect.gen(function* test() {
       const rejections = yield* runWithRepos(({ attempts, subjectId }) =>
         Effect.gen(function* tryIllegalMoves() {
@@ -247,7 +250,7 @@ describe("AttemptsRepo", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "an archived subject can't get a new attempt; its old ones stay readable",
     () =>
       Effect.gen(function* test() {
@@ -281,7 +284,7 @@ describe("AttemptsRepo", () => {
       })
   );
 
-  it.live("cancel discards an attempt that never started", () =>
+  it.effect("cancel discards an attempt that never started", () =>
     Effect.gen(function* test() {
       const cancelled = yield* runWithRepos(({ attempts, subjectId }) =>
         Effect.flatMap(
@@ -296,43 +299,54 @@ describe("AttemptsRepo", () => {
     })
   );
 
-  it.live("D1 refuses illegal moves and re-pinning even without the repo", () =>
-    Effect.gen(function* test() {
-      const errors = yield* runWithRepos(({ attempts, sql, subjectId }) =>
-        Effect.gen(function* writeAroundTheRepo() {
-          const open = yield* attempts.create(alice, { ...sample, subjectId });
-          const done = yield* attempts.create(alice, { ...sample, subjectId });
+  it.effect(
+    "D1 refuses illegal moves and re-pinning even without the repo",
+    () =>
+      Effect.gen(function* test() {
+        const errors = yield* runWithRepos(({ attempts, sql, subjectId }) =>
+          Effect.gen(function* writeAroundTheRepo() {
+            const open = yield* attempts.create(alice, {
+              ...sample,
+              subjectId,
+            });
 
-          yield* attempts.start(alice, done.id, "session-1");
-          yield* attempts.finish(alice, done.id, "completed");
+            const done = yield* attempts.create(alice, {
+              ...sample,
+              subjectId,
+            });
 
-          return yield* Effect.all(
-            [
-              sql`UPDATE attempts SET status = 'completed' WHERE id = ${open.id}`.pipe(
-                Effect.flip
-              ),
-              sql`UPDATE attempts SET status = 'live' WHERE id = ${done.id}`.pipe(
-                Effect.flip
-              ),
-              sql`UPDATE attempts SET session_id = 'x' WHERE id = ${done.id}`.pipe(
-                Effect.flip
-              ),
-              sql`UPDATE attempts SET definition_version = 2 WHERE id = ${open.id}`.pipe(
-                Effect.flip
-              ),
-            ],
-            { concurrency: 1 }
-          );
-        })
-      );
+            yield* attempts.start(alice, done.id, "session-1");
+            yield* attempts.finish(alice, done.id, "completed");
 
-      // D1 reports a trigger's RAISE by its message (SQLITE_CONSTRAINT_TRIGGER).
-      expect(errors.map(({ reason }) => String(reason.cause))).toEqual([
-        expect.stringContaining("illegal attempt status transition"),
-        expect.stringContaining("illegal attempt status transition"),
-        expect.stringContaining("a finished attempt is immutable"),
-        expect.stringContaining("an attempt's subject and version are pinned"),
-      ]);
-    })
+            return yield* Effect.all(
+              [
+                sql`UPDATE attempts SET status = 'completed' WHERE id = ${open.id}`.pipe(
+                  Effect.flip
+                ),
+                sql`UPDATE attempts SET status = 'live' WHERE id = ${done.id}`.pipe(
+                  Effect.flip
+                ),
+                sql`UPDATE attempts SET session_id = 'x' WHERE id = ${done.id}`.pipe(
+                  Effect.flip
+                ),
+                sql`UPDATE attempts SET definition_version = 2 WHERE id = ${open.id}`.pipe(
+                  Effect.flip
+                ),
+              ],
+              { concurrency: 1 }
+            );
+          })
+        );
+
+        // D1 reports a trigger's RAISE by its message (SQLITE_CONSTRAINT_TRIGGER).
+        expect(errors.map(({ reason }) => String(reason.cause))).toEqual([
+          expect.stringContaining("illegal attempt status transition"),
+          expect.stringContaining("illegal attempt status transition"),
+          expect.stringContaining("a finished attempt is immutable"),
+          expect.stringContaining(
+            "an attempt's subject and version are pinned"
+          ),
+        ]);
+      })
   );
 });

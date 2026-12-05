@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import type { AttemptResults } from "@repo/domain/attempt-results";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
@@ -88,7 +88,7 @@ const runWithLiveAttempt = <A, E>(
       repo: yield* AttemptResultsRepo,
       sql: yield* SqlClient.SqlClient,
     });
-  }).pipe(Effect.provide(makeTestAttemptsServices(env.DB)));
+  });
 
 // The refusal, or "written" if the write went through.
 const refusedMessage = <A>(write: Effect.Effect<A, SqlError>) =>
@@ -111,8 +111,8 @@ const countRows = (sql: SqlClient.SqlClient, attemptId: string) =>
     return { answers: answers?.count, taps: taps?.count };
   });
 
-describe("AttemptResultsRepo", () => {
-  it.live(
+layer(makeTestAttemptsServices(env.DB))("AttemptResultsRepo", (it) => {
+  it.effect(
     "completed: every tap, the answers with scores, and the status, at the ending's time",
     () =>
       Effect.gen(function* test() {
@@ -176,7 +176,7 @@ describe("AttemptResultsRepo", () => {
       })
   );
 
-  it.live(
+  it.effect(
     "save and exit and a timeout both end incomplete, and say which",
     () =>
       Effect.gen(function* test() {
@@ -203,7 +203,7 @@ describe("AttemptResultsRepo", () => {
       })
   );
 
-  it.live("exit without saving writes the status only", () =>
+  it.effect("exit without saving writes the status only", () =>
     Effect.gen(function* test() {
       const [attempt, counts] = yield* runWithLiveAttempt(
         ({ attemptId, attempts, repo, sql }) =>
@@ -222,7 +222,7 @@ describe("AttemptResultsRepo", () => {
     })
   );
 
-  it.live("a second finalize writes nothing twice", () =>
+  it.effect("a second finalize writes nothing twice", () =>
     Effect.gen(function* test() {
       const [first, second, counts] = yield* runWithLiveAttempt(
         ({ attemptId, repo, sql }) =>
@@ -241,31 +241,33 @@ describe("AttemptResultsRepo", () => {
     })
   );
 
-  it.live("another session's results are refused, and nothing is written", () =>
-    Effect.gen(function* test() {
-      const [failure, counts, status] = yield* runWithLiveAttempt(
-        ({ attemptId, attempts, repo, sql }) =>
-          Effect.gen(function* finalizeAsOther() {
-            return [
-              yield* repo
-                .finalize({
-                  ...results(attemptId, "completed"),
-                  sessionId: "session-2",
-                })
-                .pipe(Effect.flip),
-              yield* countRows(sql, attemptId),
-              (yield* attempts.get(alice, attemptId)).status,
-            ] as const;
-          })
-      );
+  it.effect(
+    "another session's results are refused, and nothing is written",
+    () =>
+      Effect.gen(function* test() {
+        const [failure, counts, status] = yield* runWithLiveAttempt(
+          ({ attemptId, attempts, repo, sql }) =>
+            Effect.gen(function* finalizeAsOther() {
+              return [
+                yield* repo
+                  .finalize({
+                    ...results(attemptId, "completed"),
+                    sessionId: "session-2",
+                  })
+                  .pipe(Effect.flip),
+                yield* countRows(sql, attemptId),
+                (yield* attempts.get(alice, attemptId)).status,
+              ] as const;
+            })
+        );
 
-      expect(failure._tag).toBe("AttemptNotFoundError");
-      expect(counts).toEqual({ answers: 0, taps: 0 });
-      expect(status).toBe("live");
-    })
+        expect(failure._tag).toBe("AttemptNotFoundError");
+        expect(counts).toEqual({ answers: 0, taps: 0 });
+        expect(status).toBe("live");
+      })
   );
 
-  it.live(
+  it.effect(
     "D1 refuses results for a finished attempt, and any change to them",
     () =>
       Effect.gen(function* test() {
@@ -292,7 +294,7 @@ describe("AttemptResultsRepo", () => {
       })
   );
 
-  it.live("a refused insert rolls the whole batch back", () =>
+  it.effect("a refused insert rolls the whole batch back", () =>
     Effect.gen(function* test() {
       const outcome = yield* runWithLiveAttempt(
         ({ attemptId, attempts, repo }) =>

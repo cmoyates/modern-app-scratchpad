@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import { env } from "cloudflare:workers";
 import { Effect } from "effect";
 
@@ -9,21 +9,16 @@ const alice = "user-alice";
 const bob = "user-bob";
 
 const runWithRepo = <A, E>(
-  program: (repo: SubjectsRepo["Service"]) => Effect.Effect<A, E>,
-  options?: { readonly migrate?: boolean }
+  program: (repo: SubjectsRepo["Service"]) => Effect.Effect<A, E>
 ) =>
   Effect.gen(function* withSubjectsRepo() {
     const repo = yield* SubjectsRepo;
 
     return yield* program(repo);
-  }).pipe(
-    Effect.provide(
-      makeTestSubjectsRepo(options?.migrate === false ? env.EMPTY_DB : env.DB)
-    )
-  );
+  });
 
-describe("SubjectsRepo", () => {
-  it.live("creates with a server id and reads it back", () =>
+layer(makeTestSubjectsRepo(env.DB))("SubjectsRepo", (it) => {
+  it.effect("creates with a server id and reads it back", () =>
     Effect.gen(function* test() {
       const [created, fetched] = yield* runWithRepo((repo) =>
         Effect.gen(function* createAndGet() {
@@ -46,7 +41,7 @@ describe("SubjectsRepo", () => {
     })
   );
 
-  it.live("another owner's subject is not found, for every operation", () =>
+  it.effect("another owner's subject is not found, for every operation", () =>
     Effect.gen(function* test() {
       const failures = yield* runWithRepo((repo) =>
         Effect.gen(function* crossOwner() {
@@ -75,7 +70,7 @@ describe("SubjectsRepo", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "lists only the owner's subjects, newest first; search is scoped too",
     () =>
       Effect.gen(function* test() {
@@ -109,7 +104,7 @@ describe("SubjectsRepo", () => {
       })
   );
 
-  it.live("search treats % and _ as literal characters", () =>
+  it.effect("search treats % and _ as literal characters", () =>
     Effect.gen(function* test() {
       const found = yield* runWithRepo((repo) =>
         Effect.gen(function* wildcards() {
@@ -126,7 +121,7 @@ describe("SubjectsRepo", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "archive hides from the default list; restore brings it back; both idempotent",
     () =>
       Effect.gen(function* test() {
@@ -166,7 +161,7 @@ describe("SubjectsRepo", () => {
       })
   );
 
-  it.live("update keeps omitted fields and clears reference on null", () =>
+  it.effect("update keeps omitted fields and clears reference on null", () =>
     Effect.gen(function* test() {
       const [renamed, cleared] = yield* runWithRepo((repo) =>
         Effect.gen(function* updating() {
@@ -190,14 +185,32 @@ describe("SubjectsRepo", () => {
     })
   );
 
-  it.live("a store failure is a SubjectsRepoError", () =>
+  it.effect("a store failure is a SubjectsRepoError", () =>
     Effect.gen(function* test() {
-      const failure = yield* runWithRepo(
-        (repo) => repo.list(alice, {}).pipe(Effect.flip),
-        { migrate: false }
+      const failure = yield* (
+        runWithRepo((repo) => repo.list(alice, {}).pipe(Effect.flip))
+          // `local`: its own build, not the shared layer's memoized repo.
+          .pipe(
+            Effect.provide(makeTestSubjectsRepo(env.EMPTY_DB), { local: true })
+          )
       );
 
       expect(failure).toMatchObject({ _tag: "SubjectsRepoError" });
+    })
+  );
+
+  // D1 runs each migration file its own way; a trigger it dropped would
+  // silently stop guarding its table.
+  it.effect("D1 has every migration's trigger", () =>
+    Effect.gen(function* test() {
+      const triggers = yield* Effect.promise(
+        async () =>
+          await env.DB.prepare(
+            "SELECT name FROM sqlite_master WHERE type = 'trigger'"
+          ).all()
+      );
+
+      expect(triggers.results).toHaveLength(16);
     })
   );
 });

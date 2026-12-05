@@ -1,6 +1,6 @@
 // Tests only: `vite.config.ts` carries the app's build (Start, Redact,
 // Alchemy), none of which a test needs. Two projects: the browser-side code
-// (`src/lib`) on Node, the server code (`src/server`) in workerd on a pool D1
+// (everything outside `src/server`) on Node, the server code (`src/server`) in workerd on a pool D1
 // with the real migrations, fresh for each test (`test/reset-database.ts`).
 import path from "node:path";
 
@@ -21,7 +21,11 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { include: ["src/lib/**/*.test.ts"], name: "browser-code" },
+        test: {
+          exclude: ["src/server/**"],
+          include: ["src/**/*.test.{ts,tsx}"],
+          name: "browser-code",
+        },
       },
       {
         extends: true,

@@ -92,7 +92,7 @@ const makeHarness = (options?: { readonly migrate?: boolean }) => {
 };
 
 describe("NotesRpc handler", () => {
-  it.live("writes answer with their seq and notify sync clients", () =>
+  it.effect("writes answer with their seq and notify sync clients", () =>
     Effect.gen(function* test() {
       const { logged, notified, run } = makeHarness();
 
@@ -140,7 +140,7 @@ describe("NotesRpc handler", () => {
     })
   );
 
-  it.live(
+  it.effect(
     "a missing note fails with NoteNotFoundError, not reported as an error",
     () =>
       Effect.gen(function* test() {
@@ -167,7 +167,7 @@ describe("NotesRpc handler", () => {
       })
   );
 
-  it.live(
+  it.effect(
     "a store failure reaches clients as NotesUnavailableError, without its cause, and is reported once",
     () =>
       Effect.gen(function* test() {
