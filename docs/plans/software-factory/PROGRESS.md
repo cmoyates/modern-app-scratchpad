@@ -6,6 +6,47 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-05 · S5 Unattended agent: built, run, probed · done
+
+**Built (protected, the developer's merges and standing OK):**
+
+- `agent-implement.yml` (#114). The owner's `ready-for-agent` label runs `claude-code-action` (pinned v1.0.295) as the Claude GitHub App, which opens a PR into `main`.
+- Fixes from real runs (#117, #119, #121):
+  - sandbox dependencies (`bubblewrap`, `socat`);
+  - allowed-command rules with wildcards;
+  - full-history checkout;
+  - the PR body from a git-ignored `agent-pr-body.md`;
+  - one command per call.
+
+**Runs:**
+
+| Issue | Run | Result |
+| --- | --- | --- |
+| #116 comment | 1 | Edit only: the sandbox had no `socat`, and no commands were allowed |
+| #116 | 2 | PR #118 by `app/claude`; CI started on it; 8/8 passed; merged |
+| #120 Connecting test | 3 | Test pushed, but no PR: 10 refused commands (exact-match rules, multi-line `--body`) |
+| #120 | 4 | PR #122 with the template's headings; 1 refusal; 8/8 passed. Mutation re-checked by hand (the test fails when the initial state changes); merged |
+| #123 probe | 5 | Push refused by GitHub: the App can't change workflow files |
+
+**Enforced by GitHub, shown:**
+
+- PRs into `main` only;
+- the App's PRs start the required checks;
+- workflow files are out of the agent's reach;
+- no deploy credentials exist in Actions.
+
+**Rules only:**
+
+- not merging (`gh pr merge` disallowed by tool rules);
+- other protected paths.
+
+**Not shown:**
+
+- that GitHub refuses the App merging a red PR. The ruleset says it would, since the App is not a bypass actor, but proving it means granting the agent a merge command, which it never gets.
+- The `Fallow audit` step can't create its worktree in the agent's sandbox. The agent says so in its PR, and CI's `Integrity` check runs the same audit.
+
+**Next:** S13 (independent verifier, read-only job). S14 (the first real loop) has started in practice: label any well-specified issue.
+
 ## 2026-12-05 · S5 decisions: D-017, sandbox repo · recorded
 
 **Decisions (the developer's):**
