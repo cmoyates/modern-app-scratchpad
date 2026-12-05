@@ -149,6 +149,39 @@ describe("tap geometry, over random screens and images", () => {
   );
 });
 
+// The round trip's worst corner within the generated ranges: a 4000×1 image
+// in a 1×4000 container (and the reverse) squeezes the box to a sliver, so
+// float error is largest relative to it. Pinned so a fresh seed reaching it
+// can't turn an unrelated change red.
+describe("round trip at the extreme shapes", () => {
+  it.each([
+    {
+      container: { height: 4000, width: 1 },
+      image: { height: 1, width: 4000 },
+    },
+    {
+      container: { height: 1, width: 4000 },
+      image: { height: 4000, width: 1 },
+    },
+  ])("$container.width×$container.height container", ({ container, image }) => {
+    const box = boxOf(container, image, "contain");
+
+    for (const point of [
+      { x: 0, y: 0 },
+      { x: 1, y: 1 },
+      { x: 0.123456789, y: 0.987654321 },
+      { x: 0.999999999, y: 0.000000001 },
+    ]) {
+      const back = Option.getOrThrow(
+        toNormalizedPoint(toScreenPoint(point, box), box)
+      );
+
+      expect(back.x).toBeCloseTo(point.x, 9);
+      expect(back.y).toBeCloseTo(point.y, 9);
+    }
+  });
+});
+
 // Regions big enough to overlap, so the drawn-on-top rule is exercised: with
 // the tap aimed inside one of them, 529 of 1,000 taps land in two or more
 // (measured). Schema-generated rects are mostly too small to meet.

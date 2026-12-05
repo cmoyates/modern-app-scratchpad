@@ -12,12 +12,12 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 - `packages/domain/src/assessment-geometry.property.test.ts`, six properties:
   - the image box fits the container, is centred, and keeps the image's shape (`contain`);
-  - screen → normalized → screen round trip within 1e-9;
+  - normalized → screen → normalized round trip within 1e-9 (plus an example test pinning the worst corner, a 4000×1 image in a 1×4000 container and the reverse);
   - a tap off the image is refused, never clamped;
   - a region's border on screen matches its rect;
   - two hit-test properties against an oracle, "the last region containing the tap".
 - `apps/web/src/lib/reconnect-backoff.property.test.ts`: for any seed (`Random.withSeed`) and 8–20 attempts, the nth delay lies within 50–100% of min(500 ms × 2ⁿ, 30 s), stepped with `Schedule.toStep`.
-- `apps/web/src/lib/wire.property.test.ts`: nine live-session wire formats (socket messages both ways, stored events, the session-control requests and responses). For each, encoding a generated value, decoding it and encoding again gives the same text. It lives in web because `@repo/contracts` has no test script, and adding one is a protected change.
+- `apps/web/src/lib/wire.property.test.ts`: nine live-session wire formats (socket messages both ways, stored events, the session-control requests and responses). For each, encoding a generated value, decoding it and encoding again gives the same text. It lives in web because `@repo/contracts` has no test script, and adding one is a protected change. `NotesRpc` payloads (audit #9) are left out: notes sync is being retired (#33).
 
 **Generator reach (measured, 1,000 inputs):** Schema-generated region rects are tiny. With taps anywhere, 905 of 1,000 hit nothing and 9 landed on an overlap. The hit tests therefore use 0.15–0.4 sized regions (2–6 of them) and a tap aimed inside one, giving 529 of 1,000 on an overlap. One property keeps fully random taps to cover "no hit". Aimed taps are often exactly on an edge, to cover inclusive borders.
 
@@ -32,9 +32,19 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 | Borders exclusive | aimed hit test (3/3). Missed before taps were put on edges. |
 | Jitter 0–100% | backoff |
 | No 30 s cap | backoff |
-| Start response's `expiresAt` as `Schema.Number` (NaN/±Infinity write as `null`, which its decoder refuses) | wire property, **in about 9 runs of 10**: caught 9/10 at the default 100 inputs, 19/20 at 500. Recorded in the file; a miss is possible on any one run. |
+| Start response's `expiresAt` as `Schema.Number` (NaN/±Infinity write as `null`, which its decoder refuses) | wire property, 20/20 |
+| `Accepted.revision` as `Schema.Number` (one of 8 server message types) | wire property, 20/20 |
 
-**Verification:** 20 consecutive runs of each file were clean. `verify:pr` green.
+**Wire input counts (measured):**
+
+- Non-finite numbers are drawn about 1 input in 200. Over 40 fixed seeds, 19 drew none in 100 inputs and 1 drew none in 500. Caught rates were 9/10 at 100 inputs and 19/20 at 500.
+- Union members are drawn evenly: 1,000 server messages split 117–132 per type, and every client message and event type was drawn too.
+- At 1,000 inputs for the whole union, the bug in `Accepted` was caught 13/20. Each format therefore runs 1,000 inputs per message type (server messages 8,000), and both planted bugs were then caught 20/20.
+- The file takes about 0.7 s.
+
+**Verification:** 20 consecutive runs of the geometry and backoff files were clean. `verify:pr` green.
+
+**Audit P.2 #5 and #11** (the model-based session engine and the `NotesRepo` change log, both scheduled tier) are not in S10. #5 needs workerd storage per run and belongs with S11/S17's scheduled checks; #11 is moot under #33.
 
 ## 2026-12-05 · S10a Property tests: the session state machine (G14; audit P.2 #2–#4) · merged #86
 

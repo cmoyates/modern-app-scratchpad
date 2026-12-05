@@ -172,8 +172,8 @@ const StepSchema = Schema.Struct({
 
 type Step = typeof StepSchema.Type;
 
-// Generated arrays sit at their minimum length, so the minimum is what sets
-// depth. At 25 steps, of 1,000 streams: 30% reach q3, 10% complete, 68
+// Generated arrays skew toward their minimum length (here, every stream
+// came out at it), so the minimum is what sets depth. At 25 steps, of 1,000 streams: 30% reach q3, 10% complete, 68
 // answers have no correct region, 268 `Previous` are accepted.
 const StepsSchema = Schema.Array(StepSchema).check(
   Schema.isBetweenLength(25, 60)
