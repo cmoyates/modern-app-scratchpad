@@ -13,6 +13,8 @@ import * as D1Client from "@effect/sql-d1/D1Client";
 import { StimulusUrls } from "@repo/contracts/stimulus-urls";
 import {
   AssessmentLibraryRepo,
+  AtomicWrites,
+  AttemptResultsRepo,
   AttemptsRepo,
   NotesRepo,
   SubjectsRepo,
@@ -48,6 +50,11 @@ const LiveServices = Layer.mergeAll(
   SubjectsRepo.layer.pipe(Layer.provide(SqlLive)),
   AssessmentLibraryRepo.layer.pipe(Layer.provide(SqlLive)),
   AttemptsRepo.layer.pipe(Layer.provide(SqlLive)),
+  // `read` only; `finalize` is the Session Worker's, but the layer needs both.
+  AttemptResultsRepo.layer.pipe(
+    Layer.provide(AtomicWrites.layerD1),
+    Layer.provide(SqlLive)
+  ),
   StimulusStoreLive,
   StimulusUrlsLive,
   SyncNotifierLive,

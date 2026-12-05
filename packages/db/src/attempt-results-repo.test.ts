@@ -12,6 +12,7 @@ import { SubjectsRepo } from "./subjects-repo";
 import { makeTestAttemptsServices } from "./testing";
 
 const alice = OwnerIdSchema.make("user-alice");
+const bob = OwnerIdSchema.make("user-bob");
 const sessionId = "session-1";
 const sample = { definitionId: "everyday-objects", definitionVersion: 1 };
 const endedAt = Date.UTC(2026, 11, 4, 12, 30);
@@ -293,6 +294,125 @@ layer(makeTestAttemptsServices(env.DB))("AttemptResultsRepo", (it) => {
         expect(changedTap).toContain("immutable");
         expect(deletedAnswer).toContain("immutable");
       })
+  );
+
+  // Fails if `read` takes the first tap on a question as its answer, or
+  // leaves the earlier taps out of `replaced`, or loses their order.
+  it.effect(
+    "read: a completed attempt returns its answers, the later tap as the answer and the earlier in its history",
+    () =>
+      Effect.gen(function* test() {
+        const result = yield* runWithLiveAttempt(({ attemptId, repo }) =>
+          Effect.gen(function* finalizeThenRead() {
+            yield* repo.finalize(results(attemptId, "completed"));
+
+            return yield* repo.read(alice, attemptId);
+          })
+        );
+
+        expect(result).toEqual({
+          answers: [
+            {
+              ...tap(1, "q1", "q1-a"),
+              correct: true,
+              questionIndex: 0,
+              replaced: [tap(0, "q1", "q1-b")],
+            },
+            {
+              ...tap(2, "q2", null),
+              correct: null,
+              questionIndex: 1,
+              replaced: [],
+            },
+          ],
+          outcome: "completed",
+          status: "completed",
+        });
+      })
+  );
+
+  // Fails if `read` reports the status without the session outcome, so a
+  // timeout can't be told from save and exit.
+  it.effect("read: an incomplete attempt says how it ended", () =>
+    Effect.gen(function* test() {
+      const result = yield* runWithLiveAttempt(({ attemptId, repo }) =>
+        Effect.gen(function* finalizeThenRead() {
+          yield* repo.finalize(results(attemptId, "expired_incomplete"));
+
+          return yield* repo.read(alice, attemptId);
+        })
+      );
+
+      expect(result).toMatchObject({
+        outcome: "expired_incomplete",
+        status: "incomplete",
+      });
+      expect(result).toHaveProperty("answers.length", 2);
+    })
+  );
+
+  // Fails if `read` returns taps or answers for a discarded attempt.
+  it.effect("read: a discarded attempt is its status alone", () =>
+    Effect.gen(function* test() {
+      const result = yield* runWithLiveAttempt(({ attemptId, repo }) =>
+        Effect.gen(function* finalizeThenRead() {
+          yield* repo.finalize(discardedResults(attemptId));
+
+          return yield* repo.read(alice, attemptId);
+        })
+      );
+
+      expect(result).toEqual({ status: "discarded" });
+    })
+  );
+
+  // Fails if the owner check leaves the query (or the join to `attempts`
+  // goes), so another owner reads the results.
+  it.effect("read: another owner's attempt is not found", () =>
+    Effect.gen(function* test() {
+      const failure = yield* runWithLiveAttempt(({ attemptId, repo }) =>
+        Effect.gen(function* finalizeThenReadAsBob() {
+          yield* repo.finalize(results(attemptId, "completed"));
+
+          return yield* repo.read(bob, attemptId).pipe(Effect.flip);
+        })
+      );
+
+      expect(failure).toMatchObject({ _tag: "AttemptNotFoundError" });
+    })
+  );
+
+  // Fails if `read` returns an empty result for an attempt without a
+  // session ending: live, never started, or cancelled.
+  it.effect("read: an attempt that hasn't ended is reported, not empty", () =>
+    Effect.gen(function* test() {
+      const subjects = yield* SubjectsRepo;
+      const attempts = yield* AttemptsRepo;
+      const repo = yield* AttemptResultsRepo;
+
+      const { id: subjectId } = yield* subjects.create(alice, {
+        displayName: "Sam",
+      });
+
+      const created = yield* attempts.create(alice, { ...sample, subjectId });
+      const live = yield* attempts.create(alice, { ...sample, subjectId });
+      const cancelled = yield* attempts.create(alice, { ...sample, subjectId });
+
+      yield* attempts.start(alice, live.id, sessionId);
+      yield* attempts.cancel(alice, cancelled.id);
+
+      const failures = yield* Effect.forEach(
+        [created, live, cancelled],
+        (attempt) => repo.read(alice, attempt.id).pipe(Effect.flip),
+        { concurrency: 1 }
+      );
+
+      expect(failures).toMatchObject([
+        { _tag: "AttemptNotEndedError", status: "created" },
+        { _tag: "AttemptNotEndedError", status: "live" },
+        { _tag: "AttemptNotEndedError", status: "discarded" },
+      ]);
+    })
   );
 
   it.effect("a refused insert rolls the whole batch back", () =>

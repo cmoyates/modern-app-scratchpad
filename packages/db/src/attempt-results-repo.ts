@@ -1,6 +1,13 @@
+import { SessionOutcomeSchema } from "@repo/domain/assessment-session";
 import { attemptEndingOf } from "@repo/domain/attempt-results";
-import type { AttemptResults } from "@repo/domain/attempt-results";
+import type {
+  AttemptResultView,
+  AttemptResults,
+} from "@repo/domain/attempt-results";
 import { AttemptStatusSchema } from "@repo/domain/attempts";
+import { OwnerIdSchema } from "@repo/domain/auth";
+import type { OwnerId } from "@repo/domain/auth";
+import { AttemptNotEndedError } from "@repo/domain/errors/attempt-not-ended-error";
 import { AttemptNotFoundError } from "@repo/domain/errors/attempt-not-found-error";
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -22,6 +29,36 @@ const SessionAttemptSchema = Schema.Struct({
 });
 
 const StatusRowSchema = Schema.Struct({ status: AttemptStatusSchema });
+
+// The read side (#38): scoped to the attempt's owner, not to a session.
+const OwnedAttemptSchema = Schema.Struct({
+  attemptId: Schema.String,
+  ownerId: OwnerIdSchema,
+});
+
+const EndingRowSchema = Schema.Struct({
+  outcome: Schema.NullOr(SessionOutcomeSchema),
+  status: AttemptStatusSchema,
+});
+
+const TapRowSchema = Schema.Struct({
+  at: Schema.String,
+  by: Schema.Literals(["presenter", "viewer"]),
+  commandId: Schema.String,
+  ordinal: Schema.Int,
+  questionId: Schema.String,
+  regionId: Schema.NullOr(Schema.String),
+  x: Schema.Finite,
+  y: Schema.Finite,
+});
+
+const AnswerRowSchema = Schema.Struct({
+  commandId: Schema.String,
+  correct: Schema.NullOr(Schema.Int),
+  questionId: Schema.String,
+  questionIndex: Schema.Int,
+  regionId: Schema.NullOr(Schema.String),
+});
 
 // Rows go to D1 as one JSON parameter per table, expanded with `json_each`:
 // three statements whatever the tap count (D1 limits statements per
@@ -80,6 +117,16 @@ export class AttemptResultsRepo extends Context.Service<
     ) => Effect.Effect<
       FinalizeOutcome,
       AttemptsRepoError | AttemptNotFoundError
+    >;
+    // An ended attempt's results for its owner (#38). Another owner's attempt
+    // is `AttemptNotFoundError`; one that hasn't ended (created, live, or
+    // cancelled before it started) is `AttemptNotEndedError`.
+    readonly read: (
+      ownerId: OwnerId,
+      attemptId: string
+    ) => Effect.Effect<
+      AttemptResultView,
+      AttemptsRepoError | AttemptNotFoundError | AttemptNotEndedError
     >;
   }
 >()("@repo/db/AttemptResultsRepo") {
@@ -192,7 +239,113 @@ export class AttemptResultsRepo extends Context.Service<
         }
       );
 
-      return AttemptResultsRepo.of({ finalize });
+      // Owner-scoped in each query, by joining the attempt: a foreign attempt
+      // matches no row, whatever its tap and answer rows hold.
+      const findEnding = SqlSchema.findOneOption({
+        Request: OwnedAttemptSchema,
+        Result: EndingRowSchema,
+        execute: ({ attemptId, ownerId }) => sql`
+          SELECT status, session_outcome AS outcome FROM attempts
+          WHERE id = ${attemptId} AND owner_id = ${ownerId}
+        `,
+      });
+
+      const findTaps = SqlSchema.findAll({
+        Request: OwnedAttemptSchema,
+        Result: TapRowSchema,
+        execute: ({ attemptId, ownerId }) => sql`
+          SELECT t.command_id AS commandId, t.ordinal, t.question_id AS questionId,
+                 t.entered_by AS "by", t.x, t.y, t.region_id AS regionId, t.tapped_at AS at
+          FROM attempt_taps t JOIN attempts a ON a.id = t.attempt_id
+          WHERE t.attempt_id = ${attemptId} AND a.owner_id = ${ownerId}
+          ORDER BY t.ordinal
+        `,
+      });
+
+      const findAnswers = SqlSchema.findAll({
+        Request: OwnedAttemptSchema,
+        Result: AnswerRowSchema,
+        execute: ({ attemptId, ownerId }) => sql`
+          SELECT n.command_id AS commandId, n.question_id AS questionId,
+                 n.question_index AS questionIndex, n.region_id AS regionId, n.correct
+          FROM attempt_answers n JOIN attempts a ON a.id = n.attempt_id
+          WHERE n.attempt_id = ${attemptId} AND a.owner_id = ${ownerId}
+          ORDER BY n.question_index
+        `,
+      });
+
+      const read = Effect.fn("AttemptResultsRepo.read")(function* read(
+        ownerId: OwnerId,
+        attemptId: string
+      ) {
+        const request = { attemptId, ownerId };
+
+        const ending = yield* findEnding(request).pipe(
+          Effect.mapError(toAttemptsRepoError)
+        );
+
+        if (Option.isNone(ending)) {
+          return yield* new AttemptNotFoundError({ id: attemptId });
+        }
+
+        const { outcome, status } = ending.value;
+
+        // A cancelled attempt is `discarded` with no session outcome.
+        if (status === "created" || status === "live" || outcome === null) {
+          return yield* new AttemptNotEndedError({ id: attemptId, status });
+        }
+
+        if (status === "discarded") {
+          return { status } satisfies AttemptResultView;
+        }
+
+        const [taps, answers] = yield* Effect.all(
+          [findTaps(request), findAnswers(request)],
+          { concurrency: 1 }
+        ).pipe(Effect.mapError(toAttemptsRepoError));
+
+        const tapOf = (row: (typeof taps)[number]) => ({
+          at: DateTime.toEpochMillis(DateTime.makeUnsafe(row.at)),
+          by: row.by,
+          commandId: row.commandId,
+          ordinal: row.ordinal,
+          point: { x: row.x, y: row.y },
+          questionId: row.questionId,
+          regionId: row.regionId,
+        });
+
+        return {
+          answers: answers.flatMap((answer) => {
+            const answerTap = taps.find(
+              (row) => row.commandId === answer.commandId
+            );
+
+            // The foreign key rules this out.
+            if (answerTap === undefined) {
+              return [];
+            }
+
+            return [
+              {
+                ...tapOf(answerTap),
+                correct: answer.correct === null ? null : answer.correct === 1,
+                questionIndex: answer.questionIndex,
+                replaced: taps
+                  .filter(
+                    (row) =>
+                      row.questionId === answer.questionId &&
+                      row.commandId !== answer.commandId
+                  )
+                  .map(tapOf),
+              },
+            ];
+          }),
+          outcome,
+          status,
+        } satisfies AttemptResultView;
+      });
+
+      return AttemptResultsRepo.of({ finalize, read });
     })
   );
 }

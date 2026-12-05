@@ -46,6 +46,31 @@ const AttemptResultsSchema = Schema.Struct({
 
 export type AttemptResults = typeof AttemptResultsSchema.Type;
 
+// What an assessor reads back (`getAttemptResults`): the answer tap's fields
+// and the answer's score, with the earlier taps on the same question (its
+// replacement history, oldest first). Question wording isn't here: join on
+// `questionId` with the attempt's assessment.
+const AnsweredQuestionSchema = Schema.Struct({
+  ...AttemptTapSchema.fields,
+  ...AttemptAnswerSchema.fields,
+  replaced: Schema.Array(AttemptTapSchema),
+});
+
+// Only an ended attempt has a result: completed, or incomplete (saved early
+// or timed out, which `outcome` says). Exit without saving keeps nothing, so a
+// discarded result is its status alone. Never an empty `answers` standing in
+// for an attempt that hasn't ended: that's `AttemptNotEndedError`.
+export const AttemptResultViewSchema = Schema.Union([
+  Schema.Struct({
+    answers: Schema.Array(AnsweredQuestionSchema),
+    outcome: SessionOutcomeSchema,
+    status: Schema.Literals(["completed", "incomplete"]),
+  }),
+  Schema.Struct({ status: Schema.Literal("discarded") }),
+]);
+
+export type AttemptResultView = typeof AttemptResultViewSchema.Type;
+
 const endings: Record<SessionOutcome, AttemptEnding> = {
   completed: "completed",
   discarded: "discarded",
