@@ -1,73 +1,85 @@
-import { describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-
+import { describe, expect, it } from "@effect/vitest";
 import type { StimulusAsset } from "@repo/domain/assessment-library";
+import { env } from "cloudflare:workers";
 import { Effect, Option } from "effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { AssessmentLibraryRepo } from "./assessment-library-repo";
 import { makeTestAssessmentLibraryRepo } from "./testing";
 
-const seedDir = path.join(import.meta.dir, "../seed/stimuli");
 const sample = { definitionId: "everyday-objects", version: 1 };
 
-const runWithRepo = async <A, E>(
+const runWithRepo = <A, E>(
   program: (
     repo: AssessmentLibraryRepo["Service"],
     sql: SqlClient.SqlClient
   ) => Effect.Effect<A, E>,
   options?: { readonly migrate?: boolean }
 ) =>
-  await Effect.runPromise(
-    Effect.gen(function* withLibraryRepo() {
-      const repo = yield* AssessmentLibraryRepo;
-      const sql = yield* SqlClient.SqlClient;
+  Effect.gen(function* withLibraryRepo() {
+    const repo = yield* AssessmentLibraryRepo;
+    const sql = yield* SqlClient.SqlClient;
 
-      return yield* program(repo, sql);
-    }).pipe(Effect.provide(makeTestAssessmentLibraryRepo(options)))
+    return yield* program(repo, sql);
+  }).pipe(
+    Effect.provide(
+      makeTestAssessmentLibraryRepo(
+        options?.migrate === false ? env.EMPTY_DB : env.DB
+      )
+    )
   );
 
 // Lossy WebP (`VP8 `) keeps 14-bit dimensions (2 scale bits above them) at
-// bytes 26..29; extended
-// (`VP8X`) keeps 24-bit width-1 and height-1 at bytes 24..29.
+// bytes 26..29; extended (`VP8X`) keeps 24-bit width-1 and height-1 at bytes
+// 24..29.
 const dimensionLimit = 2 ** 14;
+const uint16Range = 2 ** 16;
 
-const webpSize = (bytes: Buffer) => {
-  const chunk = bytes.toString("ascii", 12, 16);
+const webpSize = (bytes: Uint8Array) => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const chunk = new TextDecoder("ascii").decode(bytes.subarray(12, 16));
+
+  const uint24At = (offset: number) =>
+    view.getUint16(offset, true) + view.getUint8(offset + 2) * uint16Range;
 
   if (chunk === "VP8X") {
-    return {
-      height: bytes.readUIntLE(27, 3) + 1,
-      width: bytes.readUIntLE(24, 3) + 1,
-    };
+    return { height: uint24At(27) + 1, width: uint24At(24) + 1 };
   }
 
   if (chunk === "VP8 ") {
     return {
-      height: bytes.readUInt16LE(28) % dimensionLimit,
-      width: bytes.readUInt16LE(26) % dimensionLimit,
+      height: view.getUint16(28, true) % dimensionLimit,
+      width: view.getUint16(26, true) % dimensionLimit,
     };
   }
 
   throw new Error(`unexpected WebP chunk ${chunk}`);
 };
 
+const sha256Hex = async (bytes: Uint8Array) =>
+  Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+    (byte) => byte.toString(16).padStart(2, "0")
+  ).join("");
+
 const webpContentType: StimulusAsset["contentType"] = "image/webp";
 
-const seedFiles = readdirSync(seedDir)
-  .filter((file) => file.endsWith(".webp"))
-  .map((file) => {
-    const bytes = readFileSync(path.join(seedDir, file));
+// The seed images, from the pool binding (`vitest.config.ts`).
+const seedFiles = await Promise.all(
+  Object.values(env.TEST_SEED_STIMULI).map(async (base64) => {
+    const bytes = Uint8Array.from(
+      atob(base64),
+      (char) => char.codePointAt(0) ?? 0
+    );
 
     return {
-      byteSize: bytes.length,
+      byteSize: bytes.byteLength,
       contentType: webpContentType,
-      id: createHash("sha256").update(bytes).digest("hex"),
+      id: await sha256Hex(bytes),
       ...webpSize(bytes),
     };
-  });
+  })
+);
 
 const singleRegionQuestion = {
   _tag: "ImageHotspot",
@@ -98,167 +110,192 @@ const missingAssetContent = JSON.stringify({
 });
 
 describe("AssessmentLibraryRepo", () => {
-  test("lists the seeded definition at its newest version", async () => {
-    const summaries = await runWithRepo((repo) => repo.list);
+  it.live("lists the seeded definition at its newest version", () =>
+    Effect.gen(function* test() {
+      const summaries = yield* runWithRepo((repo) => repo.list);
 
-    expect(summaries).toEqual([
-      {
+      expect(summaries).toEqual([
+        {
+          id: "everyday-objects",
+          latestVersion: 1,
+          questionCount: 6,
+          title: "Everyday objects (sample)",
+        },
+      ]);
+    })
+  );
+
+  it.live("reads a pinned version back, validated, with its assets", () =>
+    Effect.gen(function* test() {
+      const assessment = yield* runWithRepo((repo) => repo.get(sample));
+
+      expect(assessment.definition).toMatchObject({
         id: "everyday-objects",
-        latestVersion: 1,
-        questionCount: 6,
-        title: "Everyday objects (sample)",
-      },
-    ]);
-  });
+        options: { viewerFeedback: "selection" },
+        version: 1,
+      });
+      expect(assessment.definition.questions).toHaveLength(6);
 
-  test("reads a pinned version back, validated, with its assets", async () => {
-    const assessment = await runWithRepo((repo) => repo.get(sample));
+      const shown = new Set(
+        assessment.definition.questions.map(({ stimulus }) => stimulus.assetId)
+      );
 
-    expect(assessment.definition).toMatchObject({
-      id: "everyday-objects",
-      options: { viewerFeedback: "selection" },
-      version: 1,
-    });
-    expect(assessment.definition.questions).toHaveLength(6);
+      expect(new Set(assessment.assets.map(({ id }) => id))).toEqual(shown);
+    })
+  );
 
-    const shown = new Set(
-      assessment.definition.questions.map(({ stimulus }) => stimulus.assetId)
-    );
+  it.live("seeded asset rows match the image files byte for byte", () =>
+    Effect.gen(function* test() {
+      const rows = yield* runWithRepo((repo) =>
+        Effect.forEach(seedFiles, ({ id }) => repo.getAsset(id), {
+          concurrency: 1,
+        })
+      );
 
-    expect(new Set(assessment.assets.map(({ id }) => id))).toEqual(shown);
-  });
+      expect(rows.map((row) => Option.getOrNull(row))).toEqual(seedFiles);
 
-  test("seeded asset rows match the image files byte for byte", async () => {
-    const rows = await runWithRepo((repo) =>
-      Effect.forEach(seedFiles, ({ id }) => repo.getAsset(id), {
-        concurrency: 1,
-      })
-    );
+      const tableIds = yield* runWithRepo(
+        (_repo, sql) =>
+          sql<{ id: string }>`SELECT id FROM stimulus_assets ORDER BY id`
+      );
 
-    expect(rows.map((row) => Option.getOrNull(row))).toEqual(seedFiles);
+      expect(tableIds.map(({ id }) => id)).toEqual(
+        seedFiles.map(({ id }) => id).toSorted()
+      );
+    })
+  );
 
-    const tableIds = await runWithRepo(
-      (_repo, sql) =>
-        sql<{ id: string }>`SELECT id FROM stimulus_assets ORDER BY id`
-    );
+  it.live("an unknown definition or version is not found", () =>
+    Effect.gen(function* test() {
+      const failures = yield* runWithRepo((repo) =>
+        Effect.all(
+          [
+            repo.get({ definitionId: "nope", version: 1 }).pipe(Effect.flip),
+            repo.get({ ...sample, version: 2 }).pipe(Effect.flip),
+          ],
+          { concurrency: 1 }
+        )
+      );
 
-    expect(tableIds.map(({ id }) => id)).toEqual(
-      seedFiles.map(({ id }) => id).toSorted()
-    );
-  });
+      expect(failures.map(({ _tag }) => _tag)).toEqual([
+        "AssessmentNotFoundError",
+        "AssessmentNotFoundError",
+      ]);
+    })
+  );
 
-  test("an unknown definition or version is not found", async () => {
-    const failures = await runWithRepo((repo) =>
-      Effect.all(
-        [
-          repo.get({ definitionId: "nope", version: 1 }).pipe(Effect.flip),
-          repo.get({ ...sample, version: 2 }).pipe(Effect.flip),
-        ],
-        { concurrency: 1 }
-      )
-    );
+  it.live("published versions and assets can't be changed or deleted", () =>
+    Effect.gen(function* test() {
+      const assetId = seedFiles[0]?.id ?? "";
 
-    expect(failures.map(({ _tag }) => _tag)).toEqual([
-      "AssessmentNotFoundError",
-      "AssessmentNotFoundError",
-    ]);
-  });
+      const errors = yield* runWithRepo((_repo, sql) =>
+        Effect.all(
+          [
+            sql`UPDATE assessment_definition_versions SET content = '{}'`.pipe(
+              Effect.flip
+            ),
+            sql`DELETE FROM assessment_definition_versions`.pipe(Effect.flip),
+            sql`UPDATE stimulus_assets SET width = 1 WHERE id = ${assetId}`.pipe(
+              Effect.flip
+            ),
+            sql`DELETE FROM stimulus_assets WHERE id = ${assetId}`.pipe(
+              Effect.flip
+            ),
+          ],
+          { concurrency: 1 }
+        )
+      );
 
-  test("published versions and assets can't be changed or deleted", async () => {
-    const assetId = seedFiles[0]?.id ?? "";
+      // D1 reports a trigger's RAISE by its message (SQLITE_CONSTRAINT_TRIGGER).
+      expect(errors.map(({ reason }) => String(reason.cause))).toEqual([
+        expect.stringContaining("assessment versions are immutable"),
+        expect.stringContaining("assessment versions are immutable"),
+        expect.stringContaining("stimulus assets are immutable"),
+        expect.stringContaining("stimulus assets are immutable"),
+      ]);
 
-    const errors = await runWithRepo((_repo, sql) =>
-      Effect.all(
-        [
-          sql`UPDATE assessment_definition_versions SET content = '{}'`.pipe(
-            Effect.flip
-          ),
-          sql`DELETE FROM assessment_definition_versions`.pipe(Effect.flip),
-          sql`UPDATE stimulus_assets SET width = 1 WHERE id = ${assetId}`.pipe(
-            Effect.flip
-          ),
-          sql`DELETE FROM stimulus_assets WHERE id = ${assetId}`.pipe(
-            Effect.flip
-          ),
-        ],
-        { concurrency: 1 }
-      )
-    );
+      const unchanged = yield* runWithRepo((repo) => repo.get(sample));
 
-    expect(errors.map(({ reason }) => reason._tag)).toEqual([
-      "ConstraintError",
-      "ConstraintError",
-      "ConstraintError",
-      "ConstraintError",
-    ]);
+      expect(unchanged.definition.questions).toHaveLength(6);
+    })
+  );
 
-    const unchanged = await runWithRepo((repo) => repo.get(sample));
-
-    expect(unchanged.definition.questions).toHaveLength(6);
-  });
-
-  test("a new version is listed as newest, and the old one still reads", async () => {
-    const [summaries, first, second] = await runWithRepo((repo, sql) =>
-      Effect.gen(function* publishSecondVersion() {
-        const original = yield* sql<{ content: string }>`
+  it.live(
+    "a new version is listed as newest, and the old one still reads",
+    () =>
+      Effect.gen(function* test() {
+        const [summaries, first, second] = yield* runWithRepo((repo, sql) =>
+          Effect.gen(function* publishSecondVersion() {
+            const original = yield* sql<{ content: string }>`
           SELECT content FROM assessment_definition_versions
           WHERE definition_id = ${sample.definitionId} AND version = 1
         `;
 
-        yield* sql`
+            yield* sql`
           INSERT INTO assessment_definition_versions (definition_id, version, content)
           VALUES (${sample.definitionId}, 2, ${original[0]?.content ?? ""})
         `;
 
-        return yield* Effect.all(
-          [repo.list, repo.get(sample), repo.get({ ...sample, version: 2 })],
-          { concurrency: 1 }
+            return yield* Effect.all(
+              [
+                repo.list,
+                repo.get(sample),
+                repo.get({ ...sample, version: 2 }),
+              ],
+              { concurrency: 1 }
+            );
+          })
         );
+
+        expect(summaries[0]?.latestVersion).toBe(2);
+        expect(first.definition.version).toBe(1);
+        expect(second.definition.version).toBe(2);
+        expect(second.definition.questions).toEqual(first.definition.questions);
       })
-    );
+  );
 
-    expect(summaries[0]?.latestVersion).toBe(2);
-    expect(first.definition.version).toBe(1);
-    expect(second.definition.version).toBe(2);
-    expect(second.definition.questions).toEqual(first.definition.questions);
-  });
-
-  test("a stored version that breaks the rules fails as a store fault", async () => {
-    const error = await runWithRepo((repo, sql) =>
-      Effect.gen(function* storeBadVersion() {
-        yield* sql`
+  it.live("a stored version that breaks the rules fails as a store fault", () =>
+    Effect.gen(function* test() {
+      const error = yield* runWithRepo((repo, sql) =>
+        Effect.gen(function* storeBadVersion() {
+          yield* sql`
           INSERT INTO assessment_definition_versions (definition_id, version, content)
           VALUES (${sample.definitionId}, 2, ${singleRegionContent})
         `;
 
-        return yield* repo.get({ ...sample, version: 2 }).pipe(Effect.flip);
-      })
-    );
+          return yield* repo.get({ ...sample, version: 2 }).pipe(Effect.flip);
+        })
+      );
 
-    expect(error._tag).toBe("AssessmentLibraryRepoError");
-  });
+      expect(error._tag).toBe("AssessmentLibraryRepoError");
+    })
+  );
 
-  test("a version naming a missing asset fails as a store fault", async () => {
-    const error = await runWithRepo((repo, sql) =>
-      Effect.gen(function* storeVersionWithMissingAsset() {
-        yield* sql`
+  it.live("a version naming a missing asset fails as a store fault", () =>
+    Effect.gen(function* test() {
+      const error = yield* runWithRepo((repo, sql) =>
+        Effect.gen(function* storeVersionWithMissingAsset() {
+          yield* sql`
           INSERT INTO assessment_definition_versions (definition_id, version, content)
           VALUES (${sample.definitionId}, 2, ${missingAssetContent})
         `;
 
-        return yield* repo.get({ ...sample, version: 2 }).pipe(Effect.flip);
-      })
-    );
+          return yield* repo.get({ ...sample, version: 2 }).pipe(Effect.flip);
+        })
+      );
 
-    expect(error._tag).toBe("AssessmentLibraryRepoError");
-    expect(String(error.cause)).toContain("1 stimulus asset(s) missing");
-  });
+      expect(error._tag).toBe("AssessmentLibraryRepoError");
+      expect(String(error.cause)).toContain("1 stimulus asset(s) missing");
+    })
+  );
 
-  test("a failing store is a repo error", async () => {
-    const error = await runWithRepo((repo) => repo.list.pipe(Effect.flip), {
-      migrate: false,
-    });
+  it.live("a failing store is a repo error", () =>
+    Effect.gen(function* test() {
+      const error = yield* runWithRepo((repo) => repo.list.pipe(Effect.flip), {
+        migrate: false,
+      });
 
-    expect(error._tag).toBe("AssessmentLibraryRepoError");
-  });
+      expect(error._tag).toBe("AssessmentLibraryRepoError");
+    })
+  );
 });

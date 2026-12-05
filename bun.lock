@@ -174,9 +174,8 @@
         "@alchemy.run/cloudflare-runtime": "catalog:",
         "@cloudflare/vitest-plugin": "catalog:",
         "@cloudflare/workers-types": "catalog:",
-        "@effect/sql-sqlite-bun": "catalog:",
         "@effect/vitest": "catalog:",
-        "@types/bun": "catalog:",
+        "@types/node": "^26.6.11",
         "vitest": "catalog:",
       },
     },
@@ -383,8 +382,6 @@
     "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.0", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.0" } }, "sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg=="],
 
     "@effect/sql-d1": ["@effect/sql-d1@4.2.0", "", { "dependencies": { "@cloudflare/workers-types": "^5.20261128.1" }, "peerDependencies": { "effect": "^4.2.0" } }, "sha512-qsmn9m34NF6hSIlYTxQMtKd7Fe4MD3BRx9vNZjTWXeokaZ2HPY+7ej5u14YfiB8sE2xU+l3R9qG93cbsoP4dYA=="],
-
-    "@effect/sql-sqlite-bun": ["@effect/sql-sqlite-bun@4.2.0", "", { "peerDependencies": { "effect": "^4.2.0" } }, "sha512-f7xiJa0w5nz7bWCd0fgbHhDjf6Pa9Hd+BCJg9j4J5KPVZR9uk4hgyPVFlyJk6OJeIwRT9Ao/XieF0Xpi6nfMqg=="],
 
     "@effect/tsgo": ["@effect/tsgo@0.74.4", "", { "optionalDependencies": { "@effect/tsgo-darwin-arm64": "0.74.4", "@effect/tsgo-darwin-x64": "0.74.4", "@effect/tsgo-linux-arm": "0.74.4", "@effect/tsgo-linux-arm64": "0.74.4", "@effect/tsgo-linux-x64": "0.74.4", "@effect/tsgo-win32-arm64": "0.74.4", "@effect/tsgo-win32-x64": "0.74.4" }, "bin": { "effect-tsgo": "dist/effect-tsgo.cjs" } }, "sha512-9z1FnAE+opu3XRHOF0f79/4ajdUTdXGimOfKS18YJnEMfXngykp5tZpBkS3T4JcDIO8Jt0ouoZ4ZFlbuLrlqog=="],
 
