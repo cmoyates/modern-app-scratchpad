@@ -1,18 +1,31 @@
 // The live adapters over service bindings, against fake bindings: what each
 // sends to its Worker and how it reads every kind of answer. Pins today's
-// behaviour, including the Session Worker's 410 for an ended session.
+// behaviour, including the Session Worker's 410 for an ended session, and
+// bounds each call: past its timeout the fetch is aborted and the call fails
+// with the adapter's own error.
 import { describe, expect, it } from "@effect/vitest";
 import type { AssessmentDefinition } from "@repo/domain/assessment-session";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Fiber, Layer, Option, Schema } from "effect";
 import { OtlpExporter } from "effect/observability";
+import { TestClock } from "effect/testing";
 
 import { AuthSessions } from "./auth-sessions";
-import { makeAuthSessionsLayer } from "./auth-sessions.live.server";
+import {
+  authLookupTimeout,
+  makeAuthSessionsLayer,
+} from "./auth-sessions.live.server";
 import type { ServiceBinding } from "./service-binding.server";
 import { SessionControl } from "./session-control";
-import { makeSessionControlLayer } from "./session-control.live.server";
+import {
+  makeSessionControlLayer,
+  sessionControlTimeout,
+} from "./session-control.live.server";
+import { joinResponse, joinTimeout } from "./session-join";
 import { SyncNotifier } from "./sync-notifier";
-import { makeSyncNotifierLayer } from "./sync-notifier.live.server";
+import {
+  makeSyncNotifierLayer,
+  syncNotifyTimeout,
+} from "./sync-notifier.live.server";
 
 // A binding that records each request and answers with `answer`.
 const fakeBinding = (
@@ -30,6 +43,30 @@ const fakeBinding = (
   };
 
   return { binding, received };
+};
+
+// A binding that never answers until its call is aborted, and records the
+// abort signal it was given.
+const hangingBinding = () => {
+  const signals: AbortSignal[] = [];
+
+  const binding: ServiceBinding = {
+    fetch: async (_input, init) => {
+      const pending = Promise.withResolvers<Response>();
+      const signal = init?.signal;
+
+      if (signal !== undefined && signal !== null) {
+        signals.push(signal);
+        signal.addEventListener("abort", () => {
+          pending.reject(new Error("aborted"));
+        });
+      }
+
+      return await pending.promise;
+    },
+  };
+
+  return { binding, signals };
 };
 
 const unreachable: ServiceBinding = {
@@ -151,8 +188,8 @@ const decodeJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown)
 );
 
-const bodyOf = (request: Request | undefined) =>
-  Effect.promise(async () => (await request?.text()) ?? "");
+const bodyOf = (message: Pick<Response, "text"> | undefined) =>
+  Effect.promise(async () => (await message?.text()) ?? "");
 
 describe("SessionControl over the Session binding", () => {
   it.effect("start posts the definition and decodes the credential", () =>
@@ -270,6 +307,142 @@ describe("SyncNotifier over the Sync binding", () => {
       yield* notify(
         fakeBinding(() => new Response("nope", { status: 500 })).binding
       );
+    })
+  );
+});
+
+describe("binding call timeouts", () => {
+  it.effect(
+    "an Auth lookup past its timeout is aborted, as AuthSessionError",
+    () =>
+      Effect.gen(function* authTimeout() {
+        const auth = hangingBinding();
+
+        const lookup = yield* Effect.forkChild(
+          Effect.flip(currentUser(auth.binding, pageRequest("s=1")))
+        );
+
+        yield* TestClock.adjust(authLookupTimeout);
+        const error = yield* Fiber.join(lookup);
+
+        expect(error._tag).toBe("AuthSessionError");
+        expect(auth.signals[0]?.aborted).toBe(true);
+      })
+  );
+
+  it.effect(
+    "a session control call past its timeout is aborted, as SessionControlError",
+    () =>
+      Effect.gen(function* controlTimeout() {
+        const session = hangingBinding();
+
+        const call = yield* Effect.forkChild(
+          Effect.flip(
+            withControl(session.binding, (control) =>
+              control.invite("session-1")
+            )
+          )
+        );
+
+        yield* TestClock.adjust(sessionControlTimeout);
+        const error = yield* Fiber.join(call);
+
+        expect(error._tag).toBe("SessionControlError");
+        expect(session.signals[0]?.aborted).toBe(true);
+      })
+  );
+
+  it.effect("a sync notify past its timeout is aborted and dropped", () =>
+    Effect.gen(function* notifyTimeout() {
+      const sync = hangingBinding();
+      const scheduled: Promise<unknown>[] = [];
+
+      const layer = makeSyncNotifierLayer(sync.binding, (work) => {
+        scheduled.push(work);
+      }).pipe(Layer.provide(OtlpExporter.layerFlusher));
+
+      yield* Effect.gen(function* notifyOnce() {
+        const notifier = yield* SyncNotifier;
+
+        yield* notifier.notify(7);
+      }).pipe(Effect.provide(layer));
+
+      yield* TestClock.adjust(syncNotifyTimeout);
+      yield* Effect.promise(async () => await Promise.all(scheduled));
+
+      expect(sync.signals[0]?.aborted).toBe(true);
+    })
+  );
+});
+
+const joinRequest = () =>
+  new Request("https://web.test/api/join", {
+    body: '{"invitation":"secret-invitation"}',
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+
+describe("Join forward to the Session binding", () => {
+  it.effect("forwards the body untouched and returns the answer as is", () =>
+    Effect.gen(function* joined() {
+      const session = fakeBinding(() =>
+        Response.json(
+          { credential: "viewer", expiresAt: 300, sessionId: "session-1" },
+          { status: 200 }
+        )
+      );
+
+      const response = yield* joinResponse(session.binding, joinRequest());
+
+      expect(response.status).toBe(200);
+      expect(session.received[0]?.url).toBe("https://session/redeem");
+      expect(yield* bodyOf(session.received[0])).toBe(
+        '{"invitation":"secret-invitation"}'
+      );
+      expect(yield* decodeJson(yield* bodyOf(response))).toEqual({
+        credential: "viewer",
+        expiresAt: 300,
+        sessionId: "session-1",
+      });
+    })
+  );
+
+  it.effect("passes a refusal through", () =>
+    Effect.gen(function* refused() {
+      const session = fakeBinding(() =>
+        Response.json({ refusal: "already_used" }, { status: 403 })
+      );
+
+      const response = yield* joinResponse(session.binding, joinRequest());
+
+      expect(response.status).toBe(403);
+    })
+  );
+
+  it.effect("answers 503 when the Session Worker is unreachable", () =>
+    Effect.gen(function* down() {
+      const response = yield* joinResponse(unreachable, joinRequest());
+
+      expect(response.status).toBe(503);
+      expect(yield* decodeJson(yield* bodyOf(response))).toEqual({
+        _tag: "JoinUnavailable",
+      });
+    })
+  );
+
+  it.effect("answers 503 and aborts the forward past its timeout", () =>
+    Effect.gen(function* slow() {
+      const session = hangingBinding();
+
+      const join = yield* Effect.forkChild(
+        joinResponse(session.binding, joinRequest())
+      );
+
+      yield* TestClock.adjust(joinTimeout);
+      const response = yield* Fiber.join(join);
+
+      expect(response.status).toBe(503);
+      expect(session.signals[0]?.aborted).toBe(true);
     })
   );
 });

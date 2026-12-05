@@ -2,9 +2,32 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4 and S6a merged (#66–#79). S8a (composition-root split) in a PR. **Next:** S8b (binding timeouts, `/api/join` typed failure), then S9. S6b deferred. S5 needs decisions X3/X4.
+**Now:** S0–S4, S6a and S8a merged (#66–#80). S8b (binding timeouts, typed join failure) in a PR. **Next:** S9 (high-value missing tests, `OwnerId` brand; needs decision X6). S6b deferred. S5 needs decisions X3/X4.
 
 ---
+
+## 2026-12-05 · S8b Binding timeouts, typed join failure (G8: P2) · review
+
+**Change (runtime behaviour):**
+
+- Every call over a service binding is now bounded with `Effect.timeoutOrElse`. `tryPromise`'s abort signal is passed to `fetch`, so a timeout cancels the request, and the call fails with the adapter's existing error. Service interfaces are unchanged.
+  - Auth `get-session`: 5 s. It is on the path of every assessor call and `/api/me`, and its failure becomes `AuthUnavailable` (503, retried by the client).
+  - Session control `start` and `invite`: 10 s. Kept generous because an invite revokes the previous link.
+  - Sync notify: 5 s, after the response, so a stuck Sync Worker can't hold `waitUntil` open.
+- `/api/join` moved its logic to `server/session-join.ts`, taking the binding as an argument.
+  - The forward now uses `tryPromise`: a rejection used to be a defect, giving an unhandled 500. It now has a 10 s timeout and a typed `SessionJoinError` with error reporting, and answers 503 `{ _tag: "JoinUnavailable" }`.
+  - The join page already treated any non-403 failure as retryable (`guest-seat.ts`), so the visible flow is unchanged.
+  - The reported cause is a fetch rejection or the timeout string, never the body: the Website still never reads the invitation.
+
+**Verification:**
+
+- `service-bindings.test.ts` now has 18 tests (was 11). New ones, with `TestClock` and a binding that hangs until aborted:
+  - Auth, session control, sync notify and join each time out, fail with their own error (join with 503), and leave the fetch's signal aborted.
+  - Join forwards the body untouched and returns the answer as is; a 403 refusal passes through; an unreachable Session Worker gives 503.
+- Probe: with `signal` dropped from the auth fetch, the abort test fails (1 of 18); restored, all pass.
+- Web tests 78/78; `verify:pr` passes.
+- Live (`dev_cristopheryates`, evidence `s8b-20261205`): `bun run smoke` 24/24. Notes add and delete fired `sync.notify` twice, both success. Anonymous `/api/me` returned 401, and a GET of `/api/join` still serves the page (200). All 141 log lines were INFO: no timeout fired on a healthy run.
+- Unverified: a timeout against a real slow Worker, and running deployed.
 
 ## 2026-12-05 · S8a Composition-root split, typed error classification, RPC bridge (G8: P1, P4, P5) · review
 

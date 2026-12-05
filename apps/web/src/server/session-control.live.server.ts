@@ -7,7 +7,7 @@ import {
   StartSessionResponseSchema,
 } from "@repo/contracts/session-control";
 import type { StartSessionRequest } from "@repo/contracts/session-control";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Duration, Effect, Layer, Option, Schema } from "effect";
 
 import { env } from "./env.server";
 import { bindingHeaders } from "./service-binding.server";
@@ -28,6 +28,20 @@ const decodeInvitation = Schema.decodeUnknownEffect(
 );
 
 const sessionEndedStatus = 410;
+
+// Generous: an invite revokes the previous link, so a call cut short may
+// still have taken effect; the presenter's retry issues another. Past this
+// the call is aborted and fails like an unreachable Session Worker.
+export const sessionControlTimeout = Duration.seconds(10);
+
+const timedOut = () =>
+  Effect.timeoutOrElse({
+    duration: sessionControlTimeout,
+    orElse: () =>
+      Effect.fail(
+        new SessionControlError({ cause: "Session control call timed out" })
+      ),
+  });
 
 // A 2xx body, decoded; anything else fails with the status as its cause.
 const decodeOk = <A>(
@@ -60,11 +74,12 @@ export const makeSessionControlLayer = (session: ServiceBinding) => {
 
     return yield* Effect.tryPromise({
       catch: (cause) => new SessionControlError({ cause }),
-      try: async () =>
+      try: async (signal) =>
         await session.fetch(`https://session${path}`, {
           body,
           headers,
           method: "POST",
+          signal,
         }),
     });
   });
@@ -80,7 +95,7 @@ export const makeSessionControlLayer = (session: ServiceBinding) => {
     const response = yield* post(`/sessions/${sessionId}/start`, body);
 
     return yield* decodeOk(response, decodeStartedSession);
-  });
+  }, timedOut());
 
   const invite = Effect.fn("SessionControl.invite")(function* inviteViewer(
     sessionId: string
@@ -92,7 +107,7 @@ export const makeSessionControlLayer = (session: ServiceBinding) => {
     }
 
     return Option.some(yield* decodeOk(response, decodeInvitation));
-  });
+  }, timedOut());
 
   return Layer.succeed(SessionControl, { invite, start });
 };
