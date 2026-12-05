@@ -25,10 +25,22 @@ import { AuthDatabase } from "./auth-database.resource";
 import { authBasePath, authOptions } from "./auth-options";
 import { AuthServerError } from "./auth-server-error";
 
-// What a rejected Better Auth handler answers: its error's content never
-// reaches the wide event (`error.message`) or PostHog.
-const internalError = () =>
-  Effect.succeed(HttpServerResponse.empty({ status: 500 }));
+// A rejected Better Auth handler answers 500. Its error's type is kept, its
+// message never: it never reaches the wide event (`error.message`) or PostHog.
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- a defect is any thrown value; only its class name is read
+const rejectedHandler = (defect: unknown) =>
+  Effect.fail(
+    new AuthServerError({
+      defectType: defect instanceof Error ? defect.name : "unknown",
+      response: HttpServerResponse.empty({ status: 500 }),
+      status: 500,
+    })
+  );
+
+// `/reset-password/<token>` carries a reset token in the path: the segment is
+// replaced before the path goes on a wide event.
+const loggablePath = (path: string) =>
+  path.replace(/\/reset-password\/[^/]+/u, "/reset-password/:token");
 
 const isAuthPath = (url: string) => {
   const [path = ""] = url.split("?");
@@ -80,11 +92,11 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
         // Path only: the query can carry OAuth codes and state.
         yield* annotateWideEvent({
           "http.request.method": request.method,
-          "url.path": path,
+          "url.path": loggablePath(path ?? ""),
         });
 
         const response = isAuthPath(request.url)
-          ? yield* auth.fetch.pipe(Effect.catchDefect(internalError))
+          ? yield* auth.fetch.pipe(Effect.catchDefect(rejectedHandler))
           : HttpServerResponse.text("Not found", { status: 404 });
 
         yield* annotateWideEvent({
@@ -95,7 +107,6 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
         // the same response.
         if (response.status >= 500) {
           return yield* new AuthServerError({
-            path: path ?? "",
             response,
             status: response.status,
           });
@@ -103,6 +114,12 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
 
         return response;
       }).pipe(
+        // A rejected handler skips the annotation above.
+        Effect.tapErrorTag("AuthServerError", (serverError) =>
+          annotateWideEvent({
+            "http.response.status_code": serverError.status,
+          })
+        ),
         // One wide event per request, inside Alchemy's request span.
         withWideEvent("auth.request"),
         Effect.catchTag("AuthServerError", (serverError) =>
