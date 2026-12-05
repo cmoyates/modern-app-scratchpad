@@ -27,13 +27,19 @@ interface ErrorReportingOptions {
   readonly host?: string | undefined;
 }
 
+// Extra fields on an `$exception`: Effect's error-report attributes and the
+// trace ids.
+type ExceptionProperties = ReturnType<typeof traceContextOf> &
+  Parameters<Parameters<typeof ErrorReporter.make>[0]>[0]["attributes"];
+
 // Sends one `$exception` and waits for it: one client per exception, so
 // nothing is buffered past this invocation.
 const captureOnce = async (
   token: Redacted.Redacted,
   options: Omit<ErrorReportingOptions, "schedule">,
+  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Effect's ErrorReporter hands over any failure value; posthog-node normalizes it
   error: unknown,
-  properties: Readonly<Record<string, unknown>>
+  properties: ExceptionProperties
 ) => {
   const client = new PostHog(Redacted.value(token), {
     flushAt: 1,

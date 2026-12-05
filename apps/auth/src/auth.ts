@@ -17,27 +17,13 @@ import {
   withWideEvent,
 } from "@repo/observability/wide-event";
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
-import { Config, Data, Effect, Layer } from "effect";
+import { Config, Effect, Layer } from "effect";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { AuthDatabase } from "./auth-database.resource";
 import { authBasePath, authOptions } from "./auth-options";
-
-// A 5xx from Better Auth. Content-free on purpose: Better Auth's own error can
-// carry an email address or OAuth state, so only the path (never the query)
-// and the status leave. The trace id on the `$exception` leads to the
-// request's span and wide event. `response` stays in memory: it is what the
-// caller still gets.
-class AuthServerError extends Data.TaggedError("AuthServerError")<{
-  readonly path: string;
-  readonly status: number;
-  readonly response: HttpServerResponse.HttpServerResponse;
-}> {
-  override get message() {
-    return `Auth answered ${this.status} on ${this.path}`;
-  }
-}
+import { AuthServerError } from "./auth-server-error";
 
 // What a rejected Better Auth handler answers: its error's content never
 // reaches the wide event (`error.message`) or PostHog.
@@ -119,8 +105,8 @@ export default class AuthWorker extends Cloudflare.Worker<AuthWorker>()(
       }).pipe(
         // One wide event per request, inside Alchemy's request span.
         withWideEvent("auth.request"),
-        Effect.catchTag("AuthServerError", (error) =>
-          reportServerError(error).pipe(Effect.as(error.response))
+        Effect.catchTag("AuthServerError", (serverError) =>
+          reportServerError(serverError).pipe(Effect.as(serverError.response))
         ),
         withWorkerEnvironment
       ),
