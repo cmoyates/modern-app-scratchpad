@@ -34,7 +34,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S15 | Trigger-ready observability | G9 | in progress (S15a #99 release; S15b #100 Auth; S15c alert → GitHub issues, set up in PostHog) | Session error path (measure CPU first) |
 | S16 | PostHog-driven investigation intake | — | todo | S15; webhook setup |
 | S17 | Scheduled verification maintenance | — | todo | S14 |
-| S18 | Backpressure improvement loop | — | todo | — |
+| S18 | Backpressure improvement loop | — | in place (ledger `docs/agents/backpressure.md`; #102) | — |
 | S19 | Proactive auditors (issue-only) | — | todo | S14 |
 | S20 | Durable Effect orchestrator, only if justified | G20 | todo | decision + infra approval |
 | S21 | Factory effectiveness metrics | — | todo | starts with S14 |

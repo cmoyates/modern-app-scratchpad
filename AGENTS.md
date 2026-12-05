@@ -85,6 +85,7 @@ Each is stated in full in the doc it links to. These stay here because breaking 
 | Mobile | `apps/mobile/AGENTS.md` |
 | Reproducing a bug; which `verify:*` tier to run when | [docs/agents/debugging.md](docs/agents/debugging.md) |
 | Coverage and mutation testing (advisory; finding untested behaviour) | [docs/agents/coverage-and-mutation.md](docs/agents/coverage-and-mutation.md) |
+| Fixing a defect, or finding a gate that missed one: the safeguard ledger | [docs/agents/backpressure.md](docs/agents/backpressure.md) |
 | Lint errors, lint plugins, upgrading Oxlint / Effect tooling | [docs/agents/linting.md](docs/agents/linting.md) |
 | Which `fallow` command for a task | the `fallow` skill |
 
