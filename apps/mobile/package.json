@@ -16,10 +16,10 @@
     "nitro-ui-glass": "0.3.0",
     "nitro-ui-navigation": "0.3.0",
     "nitro-ui-renderer": "0.3.0",
-    "react": "19.3.0"
+    "react": "19.3.1"
   },
   "devDependencies": {
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "outtrue": "0.6.0",
     "typescript": "7.0.2"
   }
