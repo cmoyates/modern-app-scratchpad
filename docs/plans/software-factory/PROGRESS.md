@@ -2,7 +2,7 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a–c (#99–#101), Auth tests (#102) merged there; S18 ledger in a PR. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
+**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a–c (#99–#101), Auth tests (#102) and the Auth span leak fix (#104) merged there; S18 ledger in a PR. **Protected slices for the umbrella → `main` PR:** #93 (`check.yml` trigger), #97 (`protected-paths.ts`), #98 (`scenarios/`), #102 (`apps/auth` test script). All additive. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
 
 ---
 
@@ -20,7 +20,14 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 **Closed while seeding:** the reset-token redaction had no lasting check, so `apps/auth` got a test suite (#102, protected and additive). CI ran its 8 tests.
 
-**Open in the ledger:** Workers-pool mutation (BP-005, protected tooling) and #94's survivors and coverage gaps (BP-006).
+**Found while seeding (BP-007):** the Auth request span exported OAuth callback codes to PostHog. Fixed in #104 by exporting no Auth spans; production needs a deploy.
+
+**Open in the ledger:**
+
+- Workers-pool mutation (BP-005, protected tooling).
+- #94's survivors and coverage gaps (BP-006).
+- An automated check of exported spans (BP-007).
+- Nothing yet prompts a ledger entry when a defect is fixed. A PR-template line would, but that is a protected change for the developer.
 
 ## 2026-12-05 · S15c Error alert to GitHub issues (G9) · merged #101
 

@@ -33,8 +33,8 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
 
 - **Defect:** the base64url decoders accepted non-canonical spellings (trailing bits, padding), so different strings stood for the same credential or stimulus signature. Fixed in #88.
 - **Missed because:** the example tests only used strings the encoder had produced.
-- **Mechanism:** property tests over generated spellings. A spelling is accepted only if re-encoding gives the same string (`session-credentials.property.test.ts`, `stimulus-urls.property.test.ts`).
-- **Proof:** the properties failed on the old decoder before the fix.
+- **Mechanism:** a canonical check (decode, re-encode, compare). An example test in each file tries every other final character, a line break and padding. The property tests cover one-character edits generally (`session-credentials.property.test.ts`, `stimulus-urls.property.test.ts`).
+- **Proof:** random edits rarely hit the final character, so the properties didn't find it. A direct test of every final character did, on the old decoder (S10c in PROGRESS). The example tests now hold that line.
 - **Cost:** under a second per run. False positives: one generator issue (lone surrogates collide as U+FFFD), fixed by generating ASCII secrets.
 - **Approval:** none (tests only). **Status:** in place.
 
@@ -45,24 +45,24 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
 - **Mechanisms:**
   - **Config test:** `browser-error-tracking.test.ts` pins `disable_capture_url_hashes` and `before_send`, and checks every `...url` property.
   - **Scenario:** SC-008 makes a verifier search everything a run sends for the run's real secrets. A run where nothing was sent counts as `inconclusive`.
-- **Proof:** the config test fails with either setting removed. The `/flags` leak was found by a HAR capture in a real browser.
-- **Cost:** milliseconds. **Approval:** none. **Status:** in place. The automated browser check comes with the verifier (S13).
+- **Proof:** the config test fails with either setting removed. It pins this repo's config, not posthog-js's behaviour: a posthog-js upgrade that adds a URL property, or makes a request of its own, is caught only by looking at real traffic (the HAR probe, or SC-008's verifier).
+- **Cost:** milliseconds. **False positives:** none seen. **Approval:** none. **Status:** in place for the config. The automated browser check comes with the verifier (S13).
 
 ### BP-003 Auth Worker failures were invisible
 
 - **Defect:** Better Auth turns internal failures into 500 responses. So `auth.request` was `Info`, and no `$exception` was sent. Fixed in #100.
 - **Missed because:** a wide event's level comes from the Effect's exit, and a 500 response is a success to Effect.
 - **Mechanism:** a 5xx fails the unit (`Error`) and sends a content-free `$exception`. The PostHog alert opens a GitHub issue per new error issue (S15c).
-- **Proof:** a forced 5xx under `alchemy dev` reached PostHog with no error text (#100).
-- **Cost:** a send per 5xx only. **Approval:** the alert was set up by the developer. **Status:** in place. A deployed Worker's exception hasn't been seen yet.
+- **Proof:** a rejected handler under `alchemy dev` reached PostHog as a 500 with no error text (#100). The other branch, Better Auth answering 5xx by itself, has not run. A deployed Worker's exception hasn't been seen yet.
+- **Cost:** a send per 5xx only. **False positives:** none seen. **Approval:** the alert was set up by the developer. **Status:** in place, partly shown.
 
 ### BP-004 A reset token could be logged in a path
 
 - **Defect:** `url.path` on `auth.request` would carry Better Auth's `/reset-password/<token>`. No token can be issued today (no `sendResetPassword`), so nothing leaked. Found in review of #100.
 - **Missed because:** the hard rule names query strings, and paths weren't checked for secrets.
 - **Mechanism:** `loggablePath` replaces the segment, and `apps/auth` now has tests (#102).
-- **Proof:** the tests fail if the replacement is removed.
-- **Cost:** milliseconds. **Approval:** the `apps/auth` test script is protected and additive (#102). **Status:** in place.
+- **Proof:** the tests fail if the replacement is removed. They cover `loggablePath` itself, not its call in `auth.ts`, and it knows one route. A new Better Auth route with a secret in its path needs adding.
+- **Cost:** milliseconds. **False positives:** none seen. **Approval:** the `apps/auth` test script is protected and additive (#102). **Status:** in place for wide events. The request span was a separate leak (BP-007).
 
 ### BP-005 Mutation testing can't reach Workers-pool code
 
@@ -75,3 +75,12 @@ Add a ledger entry in the same PR as the fix (or the next one). Pick the cheapes
 - **Gap:** surviving mutants in `session-client.ts`. Also no coverage for current-user, session atoms, live services, the R2 adapter and telemetry live. Tracked in #94.
 - **Mechanism:** stronger assertions and new tests, per item in #94.
 - **Approval:** none (tests only). **Status:** open.
+
+### BP-007 OAuth callback codes reached PostHog in request spans
+
+- **Defect:** Alchemy wraps each Auth request in Effect's HTTP server span, exported to PostHog. The span records the URL as it is (`url.full`, `url.query`, `url.path`), plus client IP and user agent. Two production spans of OAuth callbacks (2026-12-04) carried `code` and `state`. The codes are single-use and were redeemed at once. Found while checking BP-004 (#104).
+- **Missed because:** every check looked at our own wide events and `$exception`s. Nothing looked at what the framework's spans carry.
+- **Mechanism:** the Auth Worker exports no spans (`postHogTelemetry("auth", { spans: "none" })`). Effect's URL redaction can't be set from where we are: provided at Worker init, it doesn't reach Alchemy's `toHandled` (tried).
+- **Proof:** under `alchemy dev`, a marker in a query and a reset path produced zero Auth spans in PostHog. Logs still arrived, without the marker. A 30-day scan of all logs found no `code=`, `/join` fragment or WebSocket subprotocol header.
+- **Cost:** no Auth traces in PostHog. **False positives:** none. **Approval:** none. **Status:** in place in code; production needs a deploy.
+- **Still open:** no automated check looks at exported spans. SC-008's verifier should search spans and logs, not only requests and wide events.
