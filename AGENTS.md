@@ -26,17 +26,18 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 ### Dependency flow
 
 ```
-@repo/domain     schemas, errors                 (effect only)
-@repo/contracts  RPC groups                      → domain
-@repo/db         NotesRepo, migrations, D1       → domain
-apps/*           entry points, handlers, layers  → the above
+@repo/domain         schemas, errors                     (effect only)
+@repo/observability  telemetry, wide events, resources   (effect only)
+@repo/contracts      RPC groups, StimulusUrls service    → domain
+@repo/db             repos, migrations, D1, R2           → domain
+apps/*               entry points, handlers, layers      → the above
 ```
 
 ### Where code goes
 
 | Kind | Location |
 | --- | --- |
-| Wire/domain schemas | `packages/domain/src/{notes,sync,auth}.ts` |
+| Wire/domain schemas | `packages/domain/src/<area>.ts`, one module per area (`notes`, `sync`, `auth`, `subjects`, `attempts`, `assessment-*`, …), each a subpath export |
 | Wire-safe errors (one class per file, no `cause`) | `packages/domain/src/errors/` |
 | RPC procedure definitions | `packages/contracts/src/` |
 | SQL access | `packages/db/src/` (service + `static layer`) |
@@ -49,7 +50,7 @@ apps/*           entry points, handlers, layers  → the above
 
 - **Cloudflare Free plan, and it stays there.** Use nothing that needs Workers Paid or any paid add-on (e.g. Logpush/`ObservabilityDestination` export, more than 10 ms CPU). Design for Free limits: 10 ms CPU per request, 100k requests/day, D1/KV/DO free quotas. Check a feature's plan before adopting it.
 - One stack: root `alchemy.run.ts`. Resources live beside their owners as `*.resource.ts` (deploy-time only; never import them from runtime code except as types).
-- Exception: `infra/realtimekit.run.ts` (stage `shared`) owns the account's one RealtimeKit app, `modern-app-scratchpad` (id `0c2e861e-b48e-41be-b43a-da969f945aa2`, created 2026-12-04). RealtimeKit apps can't be renamed or deleted, so never change its name or create another; every stage of the main stack finds it with `RealtimeKit.App.lookup({ name })`.
+- Exception: `infra/realtimekit.run.ts` (stage `shared`) owns the account's one RealtimeKit app, `modern-app-scratchpad` (id `0c2e861e-b48e-41be-b43a-da969f945aa2`, created 2026-12-04). RealtimeKit apps can't be renamed or deleted, so never change its name or create another; the main stack doesn't use it yet (live sessions are peer-to-peer WebRTC with TURN, #20). A stage that needs it must find it with `RealtimeKit.App.lookup({ name })`, never declare its own. (The comment in `infra/realtimekit.run.ts` still claims every stage looks it up; that file is protected.)
 - `bun run dev` → `alchemy dev`; `bun run deploy` → `alchemy deploy`; `bun run destroy`.
 - Web reads bindings via `apps/web/src/server/env.server.ts` (typed from the Website resource).
 - New D1 migrations: add `packages/db/migrations/NNNN_name.sql`; history is forward-only, never edit an applied file.
@@ -130,7 +131,9 @@ TanStack packages ship agent skills inside `node_modules/@tanstack/*/skills/`. S
 
 # Code standards
 
-Ultracite (Oxlint + Oxfmt) enforces most style mechanically. Format with `bunx ultracite fix`; check with `bun run check` (or `bunx ultracite check`; `bunx ultracite doctor` diagnoses the setup). Its full code standards (type safety, arrow functions, early returns and braces, no nested ternaries, no TODO/FIXME in new code, React, accessibility, security, performance, testing) are in the `ultracite` skill's `references/code-standards.md`: read it before writing or reviewing JS/TS. This repo's own additions follow.
+Ultracite (Oxlint + Oxfmt) enforces most style mechanically. Format with `bunx ultracite fix`; check with `bun run check` (or `bunx ultracite check`; `bunx ultracite doctor` diagnoses the setup). Its full code standards (type safety, arrow functions, early returns and braces, no nested ternaries, no TODO/FIXME in new code, React, accessibility, security, performance, testing) are in the `ultracite` skill's `references/code-standards.md`: read it before writing or reviewing JS/TS.
+
+**Precedence:** Effect first. Inside Effect code, Effect's idioms (`node_modules/effect/AGENTS.md`) override Ultracite's generic advice: `Effect.gen` and `yield*`, not `async`/`await` or promise chains; typed failures (`Effect.fail`, tagged errors, `catchTag`), not `try`/`catch` or thrown `Error`s; services and layers, not module singletons. Then this repo's conventions, then Ultracite. This repo's own additions follow.
 
 <!-- fallow:setup-hooks:start -->
 
