@@ -58,7 +58,7 @@ Known gaps:
 
 ## D-011 The repository goes public (reopens D-001's "private Free")
 
-2026-12-05, the developer's decision. Status: decided; the developer flips visibility (`gh repo edit --visibility public`). Until then the repo is private.
+2026-12-05, the developer's decision. Status: done. The developer made the repo public the same day. Afterwards `GET .../branches/main/protection` answers 404 "Branch not protected", where the private repo got 403 "Upgrade to GitHub Pro".
 
 - Why: GitHub enforces branch protection, rulesets and required checks on public repos for free, which makes a merge gate possible without GitHub Pro (see D-012).
 - Checked before the switch: a pattern scan of all 50 commits found no secrets, and no `.env`, key or credentials file was ever committed. A full gitleaks scan comes with S2.
@@ -79,3 +79,13 @@ The brief and D-001 require a human merge for every PR. After the first GitHub-d
 | Auto-merge candidates | Docs, test-only additions, patch-level dependency bumps | The factory, after trusted required checks and the verifier pass |
 
 Auto-merge needs GitHub itself to enforce the required checks, and D-011 provides that. `Protected paths` is never a required check: it is red by design on safeguard changes, and those stay human.
+
+## D-013 Agents branch, push and open PRs freely; the developer merges
+
+2026-12-05, the developer's decision. Status: in force. Supersedes D-010.
+
+- **Allowed without asking:** creating feature branches, committing, pushing to them, and opening, updating or closing PRs.
+- **The developer's call:** merging any PR, and the rare direct edit of `main`.
+- **Unchanged:** deploys (D-004), and D-007's protected changes, which an agent may commit and push on a branch but which reach `main` only by the developer's merge.
+- `main` gets GitHub rules (branch-rules slice) so that a merge to `main` needs a PR and passing required checks, enforced by GitHub. An interactive agent here acts as the developer's account, so a rule the developer can bypass, the agent technically can too. Rules stop mistakes and other identities, not this agent; its restraint is this decision. Unattended agents get their own identity with no bypass and no merge right (S5).
+- Consistent with the brief: §41's "no push without human authorization" is now standing authorization for feature branches. D-001's "no canonical write credentials" concerns unattended workers (S5), not interactive sessions.
