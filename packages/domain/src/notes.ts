@@ -4,9 +4,9 @@ import { Effect, Schema } from "effect";
 // server-function and SSR boundaries without custom serializers.
 // Schemas carry a `Schema` suffix; the decoded types keep the plain name.
 
-export const NoteSortSchema = Schema.Literals(["newest", "oldest"]);
+const NoteSortSchema = Schema.Literals(["newest", "oldest"]);
 
-export type NoteSort = typeof NoteSortSchema.Type;
+type NoteSort = typeof NoteSortSchema.Type;
 
 // Clients generate note ids (`crypto.randomUUID()`), so an optimistic insert
 // already has its final key. Older rows use hex ids, so reads accept any string.

@@ -58,5 +58,3 @@ export const ListSubjectsInputSchema = Schema.Struct({
 export type ListSubjectsInput = typeof ListSubjectsInputSchema.Type;
 
 export const SubjectIdInputSchema = Schema.Struct({ id: SubjectIdSchema });
-
-export type SubjectIdInput = typeof SubjectIdInputSchema.Type;

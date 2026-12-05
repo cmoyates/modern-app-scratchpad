@@ -37,7 +37,7 @@ export const sessionCloseCodes = {
 const maxSignalLength = 16_384;
 
 // Client → session.
-export const SessionClientMessageSchema = Schema.Union([
+const SessionClientMessageSchema = Schema.Union([
   // Asks for the current view: on connect and after every reconnect.
   Schema.TaggedStruct("Hello", {}),
   Schema.TaggedStruct("Command", { command: AssessmentCommandSchema }),
@@ -59,7 +59,7 @@ export type SessionClientMessage = typeof SessionClientMessageSchema.Type;
 // An ended session's save to D1 (#40), for the presenter: `saving` until it
 // lands, `retrying` once a try has failed (it keeps trying), `saved` just
 // before every socket is closed for good (4410).
-export const SessionFinalizationSchema = Schema.Literals([
+const SessionFinalizationSchema = Schema.Literals([
   "saving",
   "retrying",
   "saved",
@@ -69,7 +69,7 @@ export type SessionFinalization = typeof SessionFinalizationSchema.Type;
 
 // Session → client. Views carry `revision`: a client keeps the highest one it
 // has seen and ignores older ones.
-export const SessionServerMessageSchema = Schema.Union([
+const SessionServerMessageSchema = Schema.Union([
   Schema.TaggedStruct("PresenterView", { view: PresenterViewSchema }),
   Schema.TaggedStruct("ViewerView", { view: ViewerViewSchema }),
   // The command is applied (or was already: a retry is accepted again). The

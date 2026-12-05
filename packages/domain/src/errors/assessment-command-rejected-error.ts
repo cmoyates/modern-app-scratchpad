@@ -28,8 +28,6 @@ export class AssessmentCommandRejectedError extends taggedErrorClass<
   // An expected outcome (a race or a stale screen), not a fault.
   readonly [ErrorReporter.ignore] = true;
 
-  // Read by the Error machinery, not by our code.
-  // fallow-ignore-next-line unused-class-member
   override get message() {
     return `Assessment command rejected: ${this.reason}`;
   }

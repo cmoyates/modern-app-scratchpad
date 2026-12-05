@@ -20,8 +20,6 @@ export const colorVariables = {
   "tertiary-foreground": "gray9",
 } as const satisfies Record<string, ColorToken>;
 
-export type ColorVariable = keyof typeof colorVariables;
-
 export const radiusVariables = {
   // Buttons, inputs, selects.
   control: "md",
@@ -30,5 +28,3 @@ export const radiusVariables = {
   // Cards, popovers, sheets.
   surface: "lg",
 } as const;
-
-export type RadiusVariable = keyof typeof radiusVariables;

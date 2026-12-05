@@ -36,7 +36,7 @@ export type ChangesSinceInput = typeof ChangesSinceInputSchema.Type;
 
 // The current state of a note changed after the cursor; `note: null` means it
 // was deleted.
-export const NoteChangeSchema = Schema.Struct({
+const NoteChangeSchema = Schema.Struct({
   id: NoteIdSchema,
   note: Schema.NullOr(NoteSchema),
   seq: SeqSchema,
@@ -58,5 +58,3 @@ export type NoteChanges = typeof NoteChangesSchema.Type;
 export const SyncNotificationSchema = Schema.Struct({
   upTo: SeqSchema,
 });
-
-export type SyncNotification = typeof SyncNotificationSchema.Type;

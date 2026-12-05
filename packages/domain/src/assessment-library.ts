@@ -20,7 +20,7 @@ export const StimulusAssetIdSchema = Schema.String.check(
 );
 
 // What the delivery route will serve. WebP is the norm for photos.
-export const StimulusContentTypeSchema = Schema.Literals([
+const StimulusContentTypeSchema = Schema.Literals([
   "image/webp",
   "image/png",
   "image/jpeg",

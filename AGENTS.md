@@ -19,7 +19,7 @@ Bleeding-edge playground. Full buy-in on the Effect ecosystem.
 - Tests: `bun run test` (`vitest run` per package; no `bun:test`). Write Effect tests with `@effect/vitest`: `it.effect` (`TestClock`), `it.live` for real I/O or real time, `layer(...)` to share a layer; plain `it` for non-Effect code. Node pool: `packages/domain`, `/observability`, `/design-tokens`, `apps/web` outside `src/server`. Workers pool (workerd, `@cloudflare/vitest-plugin`): `packages/db`, `apps/session`, `apps/web` `src/server` (a second Vitest project in `apps/web/vitest.config.ts`, which doesn't load `vite.config.ts`). Database tests run the real migrations on pool D1, emptied and re-migrated before each test (`test/reset-database.ts`; storage is isolated per test file but kept from test to test within one); an unmigrated `EMPTY_DB` binding stands in for a failing store. Repo tests share their layer with `layer(...)`; a test that swaps in another build of the same layer provides it with `{ local: true }` (the shared memo map would hand back the shared one). D1 reports a trigger's `RAISE` as an `UnknownError` `SqlError` carrying the message, so assert on the message. workerd can't read the disk: feed files through `vitest.config.ts` bindings or `define`. Each package has its own `vitest.config.ts` (bindings, compatibility from Alchemy's defaults); the package `tsconfig.json` includes `test/` and the pool's types, so one config serves `bun check` and type-aware lint. Vitest never type-checks; `bun check` does.
 - Types: `bun run typecheck` (`bun check --no-script -p tsconfig.json` per package: Bun's built-in checker, same errors as `tsc`, multi-threaded). Don't call `tsc` in scripts. `--no-script` because the root `check` script is Ultracite.
 - Shared versions (Effect, Alchemy, workers types) are pinned once in the root `workspaces.catalog`; packages use `"catalog:"`.
-- CI (`.github/workflows/check.yml`): `bun run check`, `typecheck`, `test` on PRs and `main`.
+- CI (`.github/workflows/check.yml`): `bun run check`, `typecheck`, `build`, `test` and `bunx fallow` (whole project; any finding fails) on PRs and `main`.
 
 ### Dependency flow
 
@@ -340,7 +340,14 @@ Most formatting and common issues are automatically fixed by Oxlint + Oxfmt. Run
 
 Use fallow for code-quality, cleanup, and setup tasks in this repository. Fallow checks the changed code before each `git commit` and `git push`. In Claude Code and Codex, a PreToolUse hook from `fallow agent install` runs this check and blocks the command when the verdict is `fail`. Other agents run the check themselves: `fallow audit --format json --quiet --explain --gate-marker agent`. If the verdict is `fail`, fix the reported findings before you try again. A JSON runtime error such as `{ "error": true, ... }` does not block.
 
-Audit defaults to `gate=new-only`: only findings introduced by the current changeset affect the verdict. Inherited findings on touched files are reported under `attribution` and annotated with `introduced: false`, but do not block the commit. Set `[audit] gate = "all"` in `fallow.toml` to gate every finding in changed files.
+Audit defaults to `gate=new-only`: only findings introduced by the current changeset affect the verdict. Inherited findings on touched files are reported under `attribution` and annotated with `introduced: false`, but do not block the commit. Set `"audit": { "gate": "all" }` in `.fallowrc.json` to gate every finding in changed files.
+
+This repo's policy (`.fallowrc.json`; CI runs `bunx fallow` on the whole project, so any finding fails):
+
+- Entry exports are checked (`includeEntryExports`): a `packages/*` export with no consumer fails. Un-export it, or tag one kept on purpose `/** @expected-unused */`. A type that only appears in an exported signature may stay un-exported (`private-type-leaks` is off on purpose); export it when a consumer needs it.
+- A file a tool loads by export name (router factory, Alchemy stack, Workers test entry) goes in `ignoreExports`, by name.
+- Suppressions carry a reason (`// fallow-ignore-next-line <rule> -- <why>`); a stale one fails. The same exception in many files goes in the config instead (e.g. `usedClassMembers: ["message"]`).
+- `complexity-crap` is `warn`: fallow gets no coverage, so CRAP is a static estimate.
 
 For non-skill agents, treat the task map below as the local onboarding source: run the listed fallow command before destructive edits, before commits, and before pull request handoff.
 

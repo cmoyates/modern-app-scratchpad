@@ -10,7 +10,7 @@ import type { AttemptEnding } from "./attempts";
 // replayed state, so a retry builds the same rows (keyed by command and
 // question ids).
 
-export const AttemptTapSchema = Schema.Struct({
+const AttemptTapSchema = Schema.Struct({
   // Milliseconds since the epoch.
   at: Schema.Finite,
   by: Schema.Literals(["presenter", "viewer"]),
@@ -22,9 +22,7 @@ export const AttemptTapSchema = Schema.Struct({
   regionId: Schema.NullOr(Schema.String),
 });
 
-export type AttemptTap = typeof AttemptTapSchema.Type;
-
-export const AttemptAnswerSchema = Schema.Struct({
+const AttemptAnswerSchema = Schema.Struct({
   // The tap that is the answer: the latest on the question.
   commandId: Schema.NonEmptyString,
   // Null when the question has no single correct region.
@@ -34,9 +32,9 @@ export const AttemptAnswerSchema = Schema.Struct({
   regionId: Schema.NullOr(Schema.String),
 });
 
-export type AttemptAnswer = typeof AttemptAnswerSchema.Type;
+type AttemptAnswer = typeof AttemptAnswerSchema.Type;
 
-export const AttemptResultsSchema = Schema.Struct({
+const AttemptResultsSchema = Schema.Struct({
   answers: Schema.Array(AttemptAnswerSchema),
   attemptId: Schema.NonEmptyString,
   // When the session ended (the ending's own time, not when D1 got it).

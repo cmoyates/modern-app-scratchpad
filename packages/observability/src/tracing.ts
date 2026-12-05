@@ -27,7 +27,7 @@ const maxQueuedRecords = 2048;
 // Caps how long a flush in `waitUntil` may hold the invocation open.
 const flushTimeout = Duration.seconds(5);
 
-export interface TelemetryOptions {
+interface TelemetryOptions {
   readonly serviceName: string;
   /** PostHog project token (`phc_...`); none disables export. */
   readonly token: Option.Option<Redacted.Redacted>;

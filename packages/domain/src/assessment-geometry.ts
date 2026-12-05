@@ -40,7 +40,7 @@ export interface Size {
   readonly width: number;
 }
 
-export interface ScreenPoint {
+interface ScreenPoint {
   readonly x: number;
   readonly y: number;
 }
@@ -56,7 +56,7 @@ export interface ImageBox {
 // `contain`: scaled to fit whole, centred, letterboxed on one axis (CSS
 // `object-fit: contain`, the assessment default). `fill`: stretched to the
 // container, no letterbox.
-export type ImageFit = "contain" | "fill";
+type ImageFit = "contain" | "fill";
 
 // `image` is the size as displayed, after EXIF orientation is applied (what a
 // browser reports as `naturalWidth`/`naturalHeight`), so rotated photos need
@@ -147,13 +147,13 @@ export const toScreenRect = (rect: NormalizedRect, box: ImageBox) =>
   }) satisfies ImageBox;
 
 // Edges are inclusive, so a tap exactly on a border hits the region.
-export const rectContains = (rect: NormalizedRect, point: NormalizedPoint) =>
+const rectContains = (rect: NormalizedRect, point: NormalizedPoint) =>
   point.x >= rect.x &&
   point.x <= rect.x + rect.width &&
   point.y >= rect.y &&
   point.y <= rect.y + rect.height;
 
-export interface Region<Id> {
+interface Region<Id> {
   readonly id: Id;
   readonly rect: NormalizedRect;
 }

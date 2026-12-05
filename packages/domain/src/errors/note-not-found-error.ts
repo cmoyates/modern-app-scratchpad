@@ -11,8 +11,6 @@ export class NoteNotFoundError extends taggedErrorClass<
   // An expected outcome (a stale client), not a fault: error tracking skips it.
   readonly [ErrorReporter.ignore] = true;
 
-  // Read by the Error machinery, not by our code.
-  // fallow-ignore-next-line unused-class-member
   override get message() {
     return `Note ${this.id} not found`;
   }
