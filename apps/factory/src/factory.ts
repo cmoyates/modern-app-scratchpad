@@ -11,6 +11,7 @@
 // the MCP spec requires. The reads are safe to retry; the two writes (S24) are
 // idempotent by their `idempotencyKey` only, so a retry must reuse the key.
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import { getWorkerExport } from "@alchemy.run/cloudflare/Workers/WorkerBridge";
 import {
   serviceVersion,
   workerObservability,
@@ -22,6 +23,7 @@ import {
 } from "@repo/observability/wide-event";
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
 import { runtimeConfigProvider } from "alchemy/Runtime";
+import { StackContext } from "alchemy/StackContext";
 import {
   Config,
   ConfigProvider,
@@ -33,6 +35,7 @@ import {
   Scope,
 } from "effect";
 import { McpProtocol, McpServer } from "effect/ai";
+import { constVoid } from "effect/Function";
 import { HttpRouter } from "effect/http";
 import { HttpServerRequest } from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -78,30 +81,30 @@ const McpLive = McpServer.layerHttp({
 // (`HttpRouter.toWebHandler`).
 const syncScheduler = new Scheduler.MixedScheduler("sync");
 
-// Built at isolate startup, in global scope's own CPU budget rather than the
-// first request's (#173). workerd lets a module import `cloudflare:workers`
-// while it evaluates (Alchemy does the same); outside workerd (the deploy,
-// tests) the import fails and this is `None`.
+// Isolate startup work (#173): global scope has its own CPU budget, apart
+// from the first request's 10 ms. workerd lets a module import
+// `cloudflare:workers` while it evaluates (Alchemy does the same); outside
+// workerd (the deploy, tests) the import fails and nothing is prebuilt.
+// The config is read with the provider Alchemy gives the Worker's own init.
+const workerdConfig = Effect.tryPromise(
+  async () => await import("cloudflare:workers")
+).pipe(
+  Effect.map(({ env }) =>
+    runtimeConfigProvider(
+      ConfigProvider.fromUnknown(env, { preserveEmptyStrings: true })
+    )
+  )
+);
+
 type McpHandler = Effect.Success<ReturnType<typeof HttpRouter.toHttpEffect>>;
 
+// The MCP server, built at startup. Any failure, defects included, leaves
+// the lazy build to the first request.
 const prebuiltMcp = Effect.runPromise(
-  Effect.tryPromise(async () => await import("cloudflare:workers")).pipe(
-    Effect.flatMap((workerd) =>
-      HttpRouter.toHttpEffect(McpLive).pipe(
-        Scope.provide(Scope.makeUnsafe()),
-        // The provider Alchemy gives the Worker's own init.
-        Effect.provideService(
-          ConfigProvider.ConfigProvider,
-          runtimeConfigProvider(
-            ConfigProvider.fromUnknown(workerd.env, {
-              preserveEmptyStrings: true,
-            })
-          )
-        )
-      )
-    ),
+  HttpRouter.toHttpEffect(McpLive).pipe(
+    Scope.provide(Scope.makeUnsafe()),
+    Effect.provideServiceEffect(ConfigProvider.ConfigProvider, workerdConfig),
     Effect.asSome,
-    // Any failure, defects included, leaves the lazy build to the request.
     Effect.catchCause(() => Effect.succeed(Option.none<McpHandler>())),
     Effect.provideService(Scheduler.Scheduler, syncScheduler)
   )
@@ -124,9 +127,15 @@ export default class Factory extends Cloudflare.Worker<Factory>()(
       FACTORY_MCP_TOKEN: mcpToken,
     }).pipe(Option.getOrElse(() => ({})));
 
+    const stack = yield* StackContext;
+
     return {
       env: {
         FACTORY_REPOSITORY: repository,
+        // What Alchemy's generated entry passes its Worker bridge: the
+        // startup host build below must match it (#173).
+        FACTORY_STACK_NAME: stack.name,
+        FACTORY_STAGE: stack.stage,
         SERVICE_VERSION: yield* serviceVersion,
         ...secrets,
       },
@@ -216,3 +225,30 @@ export default class Factory extends Cloudflare.Worker<Factory>()(
     };
   }).pipe(Effect.provide(workersLogsTelemetry))
 ) {}
+
+// Alchemy builds the isolate's layer stack (platform services, config, this
+// Worker's init) on the first event, about 10 ms of that request's CPU on the
+// Free plan's 10 ms budget (#173). It memoizes that build per entrypoint, so
+// starting it here, at isolate startup (global scope's own budget), lets the
+// bridge reuse it. `getWorkerExport` is Alchemy's internal API (no public
+// eager-init option yet; requested upstream): if it fails, or outside
+// workerd, the first event builds as before.
+void Effect.runPromise(
+  Config.all({
+    name: Config.String("FACTORY_STACK_NAME"),
+    stage: Config.String("FACTORY_STAGE"),
+  }).pipe(
+    Effect.flatMap((stack) =>
+      Effect.tryPromise(
+        async () =>
+          await getWorkerExport({
+            entrypoint: Factory,
+            exportName: "default",
+            stack,
+          }).build(constVoid)
+      )
+    ),
+    Effect.provideServiceEffect(ConfigProvider.ConfigProvider, workerdConfig),
+    Effect.ignore
+  )
+);
