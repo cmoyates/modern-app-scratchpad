@@ -53,6 +53,7 @@
         "@alchemy.run/cloudflare": "catalog:",
         "@repo/domain": "workspace:*",
         "@repo/observability": "workspace:*",
+        "alchemy": "catalog:",
         "effect": "catalog:",
       },
       "devDependencies": {
