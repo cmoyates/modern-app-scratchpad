@@ -1,0 +1,63 @@
+# Grok Bot interface: S22 research and design
+
+S22 of [PLAN.md](PLAN.md) (#89). Research done 2026-12-05 against the Grok Bot docs and the installed Effect. This is a design for the developer's review; nothing here is built yet.
+
+## Findings
+
+Sources: the Grok Bot docs pages [overview](https://docs.grok.com/grok-bot/overview), [MCP](https://docs.grok.com/grok-bot/mcp), [routine triggers](https://docs.grok.com/grok-bot/routine-triggers), [settings and notifications](https://docs.grok.com/grok-bot/settings-and-notifications), [skills, routines and automations](https://docs.grok.com/grok-bot/skills-routines-and-automations), [approvals, security and privacy](https://docs.grok.com/grok-bot/approvals-security-and-privacy), [computer and apps](https://docs.grok.com/grok-bot/computer-and-apps). Not read: the security, FAQ (pricing), vault and teams pages.
+
+| Question | Answer | Consequence |
+| --- | --- | --- |
+| Remote MCP transport | Streamable HTTP is the default for remote servers. Legacy HTTP and SSE is a fallback. | Effect's `McpServer.layerHttpRequestScoped` (Streamable HTTP, built per request for serverless hosts) fits a Worker. |
+| MCP authentication | OAuth 2.1 with PKCE, or static bearer tokens and custom headers set on the connector. Tokens "stay on the connector backend". | A revocable bearer token checked in `HttpRouter.middleware` is enough. No OAuth server needed. |
+| Works with the developer's computer off | Yes. Cloud work continues with the laptop closed, and remote calls come from published static egress IPs. | S23's acceptance test is reachable. |
+| Connector scope | "Apps are account-wide." Individual tools can be enabled or disabled; there is no read-only mode per connector. Tools' `readOnlyHint` is read. | Confirms the decision: no GitHub connector with write scope. The factory MCP token itself must be unable to review or merge. |
+| Approvals | Per action: "Allow once", "Always allow", "Deny", plus "Ask first" rules (up to 20). A background routine's card expires after 30 minutes. | S24's write tools get an "Ask first" rule, and `readOnlyHint: false`. |
+| Untrusted text | Text from elsewhere (email, web pages) "doesn't count as your request". Auto Review "should complement, not replace, least privilege". | Matches the brief. Approvals stay on GitHub. |
+| Webhook trigger | `POST` to the routine's URL with `Authorization: Bearer <key>` and a JSON body. A 200 means accepted, not finished. No signature. Limits: 200 runs an hour per routine, 300 across routines; a run over the limit fails and isn't retried. | S25's webhook works for events GitHub doesn't raise. Keep the envelope minimal: the key is a shared secret, not a signature. |
+| GitHub trigger | Native: PR opened, updated, merged or closed, reviews, comments, issue assignment, CI pass or fail. Can narrow to a repository, a PR or selected users. It uses GitHub connected to the developer's account, separately from the apps the Bot reads and posts with. | **S25 can be mostly native.** The developer's watcher on review requests and assignments already does this. The webhook is only for factory failures GitHub doesn't show. |
+| Phone notifications | Per Bot: a notification when the Bot finishes or waits for the developer. When the developer is at the desktop, the phone is told about 3 minutes later. iPhone push is "rolling out gradually". | Notifications come from the Bot's run, not from the factory. |
+| Usage | Each routine run spends weekly usage. 50 routines per Bot, schedules at least 5 minutes apart. | Event-driven triggers, not polling. |
+
+**To check with the developer:** the GitHub connection behind the native trigger. The docs don't give its scopes. If it can write (comment, review, merge), it undercuts "no direct GitHub connector". It should be the narrowest connection the trigger accepts, and not available to the Bot as an app.
+
+## `FactoryOperations` (S23–S24)
+
+An Effect service over GitHub, in the MCP Worker. It needs no new storage: GitHub issues, labels, PRs, checks and the `Agent verify` status are the state.
+
+**Reads (S23, `readOnlyHint: true`):**
+
+| Command | Input | Result |
+| --- | --- | --- |
+| `GetStatus` | none | Counts by lifecycle state, PRs waiting for the developer, the last factory failure |
+| `ListWork` | `state?`, `cursor?`, `limit` (1–20) | Work items, newest first, with `nextCursor` |
+| `GetWork` | `number` | One work item, plus its linked PR or issue |
+| `GetReviewQueue` | none | PRs whose review is requested from, or assigned to, the developer, with checks and verifier |
+
+**Writes (S24, `readOnlyHint: false`, an "Ask first" rule in Grok Bot):** `RequestInvestigation` and `RequestImplementation`. Each takes `idempotencyKey`, `goal`, `acceptanceCriteria[]`, `nonGoals[]` and `risk`, and returns `{ number, state: "accepted" | "queued", duplicate: boolean }` straight away.
+
+**A work item:** `number`, `kind` (`issue` or `pr`), `title`, `state`, `url`, `updatedAt`, and for a PR its `headSha`, `checks` (`passing`, `failing`, `pending`), `verifier` (`pass`, `fail`, `inconclusive`, `stale` or `none`) and `needsDeveloper` (a review requested or an assignment). Titles are untrusted text and are returned as data. No bodies, logs or secrets.
+
+**Lifecycle, from GitHub:**
+
+| State | When |
+| --- | --- |
+| `accepted` | An issue exists, without `ready-for-agent` |
+| `queued` | `ready-for-agent`, no run yet |
+| `running` | An `agent-implement` run for the issue is in progress |
+| `failed` | The last run failed, or ended without a PR |
+| `blocked` | `needs-info`, or `ready-for-human`, or a PR with failing checks |
+| `inconclusive` | A PR with checks green and `Agent verify` inconclusive |
+| `stale` | A PR whose verifier result is for an older head |
+| `completed` | The PR merged, or the issue was closed as completed |
+| `cancelled` | Closed as not planned, or a PR closed unmerged |
+
+**One gap in the plan's list:** a PR with checks green and a verifier `pass` that waits for the developer has no state. The proposal is `awaiting-approval`, kept separate so that accepting or verifying work never reads as done.
+
+**Built on (all in the installed Effect):** `McpServer.layerHttpRequestScoped` with `HttpRouter.toWebHandler`, a `Toolkit` of `Tool`s with Schema parameters and results, and the GitHub REST API through `HttpClient`. `effect/ai` is unstable and isn't in `allowedUnstableApis` yet. Adding it changes `tsconfig.base.json`, a protected path, so it goes in its own PR at the start of S23.
+
+## Changes to the plan
+
+- **S25:** use Grok Bot's native GitHub trigger for "a PR needs you" (review requested or assigned, CI result). Keep the webhook only for factory failures, as a minimal envelope.
+- **S23:** add `awaiting-approval` to the lifecycle. Enable `effect/ai` in its own protected PR.
+- **New open question, before S25:** what the GitHub connection behind the native trigger can do.
