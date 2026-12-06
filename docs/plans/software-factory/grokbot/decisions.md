@@ -1,10 +1,10 @@
-Version: 2026-12-06.1
+Version: 2026-12-06.2
 
 # Factory decisions
 
 ## When to use
 
-Work waits on a choice only the developer can make: an issue labelled `needs-info` or `ready-for-human` (`blocked`), a `failed` PR, or a PR that touches protected paths. Also "what do I need to decide?". An issue assigned to the developer after a failed run reads `queued` in the factory tools, so name it only if a GitHub notification did.
+Work waits on a choice only the developer can make: a `blocked` issue (labelled `needs-info` or `ready-for-human`, or agent work assigned to the developer after a failure), a `failed` PR, or a PR that touches protected paths. Also "what do I need to decide?".
 
 ## Inputs and access
 
