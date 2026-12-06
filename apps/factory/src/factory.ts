@@ -24,6 +24,7 @@ import {
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
 import { runtimeConfigProvider } from "alchemy/Runtime";
 import { StackContext } from "alchemy/StackContext";
+import workerdModule from "alchemy/Workers/Workerd/Module";
 import {
   Config,
   ConfigProvider,
@@ -82,13 +83,11 @@ const McpLive = McpServer.layerHttp({
 const syncScheduler = new Scheduler.MixedScheduler("sync");
 
 // Isolate startup work (#173): global scope has its own CPU budget, apart
-// from the first request's 10 ms. workerd lets a module import
-// `cloudflare:workers` while it evaluates (Alchemy does the same); outside
-// workerd (the deploy, tests) the import fails and nothing is prebuilt.
+// from the first request's 10 ms. Alchemy's `cloudflare:workers` import is
+// started at module evaluation, so `env` is there; outside workerd (the
+// deploy, tests) it is empty, the config fails and nothing is prebuilt.
 // The config is read with the provider Alchemy gives the Worker's own init.
-const workerdConfig = Effect.tryPromise(
-  async () => await import("cloudflare:workers")
-).pipe(
+const workerdConfig = workerdModule.pipe(
   Effect.map(({ env }) =>
     runtimeConfigProvider(
       ConfigProvider.fromUnknown(env, { preserveEmptyStrings: true })
