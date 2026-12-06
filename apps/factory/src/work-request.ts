@@ -11,10 +11,11 @@ const WorkRequestKindSchema = Schema.Literals([
 
 export type WorkRequestKind = typeof WorkRequestKindSchema.Type;
 
-// Characters GitHub renders as nothing that the agent still reads:
-// zero-width, bidirectional controls, the BOM and Unicode tags.
+// Characters GitHub renders as nothing (or not as themselves) that the agent
+// still reads. By category, not by list: every format and control character
+// except a newline, variation selectors, and the filler characters.
 const invisiblePattern =
-  /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/u;
+  /[\p{Cf}\p{Variation_Selector}\u034F\u115F\u1160\u3164\uFFA0]|[^\P{Cc}\n]/u;
 
 const mentionPattern = /(?:^|\W)@[\w-]/u;
 

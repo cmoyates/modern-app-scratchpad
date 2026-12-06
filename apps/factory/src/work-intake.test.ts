@@ -361,6 +361,8 @@ describe("the factory's write tools", () => {
           }),
           request("key-valid-5", { goal: "Ask `x`@someone" }),
           request("key-valid-7", { goal: "Looks plain\u200Bbut is not" }),
+          request("key-valid-8", { goal: "Tagged\u{E0041}\u{E0042} text" }),
+          request("key-valid-9", { title: "Soft\u00ADhyphen" }),
           request("key-valid-6", {
             goal: "Quoted\n> [docs]: https://example.com",
           }),
@@ -372,7 +374,10 @@ describe("the factory's write tools", () => {
       expect([
         results.map((result) => result.isError),
         store.issues.length,
-      ]).toStrictEqual([[true, true, true, true, true, true, true, true], 0]);
+      ]).toStrictEqual([
+        [true, true, true, true, true, true, true, true, true, true],
+        0,
+      ]);
     }).pipe(Effect.scoped)
   );
 });
