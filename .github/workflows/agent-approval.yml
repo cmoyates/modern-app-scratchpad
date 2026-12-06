@@ -1,0 +1,27 @@
+# Software factory S26 relay: a review on a PR starts this, and its
+# completion starts `Agent merge`, which runs from `main` and decides.
+#
+# `pull_request_review` runs the PR's own copy of this file, so a PR can
+# change it: it holds no secrets and no permissions, and `Agent merge` takes
+# nothing from it but the commit it ran for, then reads everything else
+# fresh from GitHub.
+name: Agent approval
+
+on:
+  pull_request_review:
+    types:
+      - submitted
+
+permissions: {}
+
+jobs:
+  relay:
+    name: Relay
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Hand off to Agent merge
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          echo "Review on PR #$PR; Agent merge decides."

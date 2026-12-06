@@ -131,3 +131,13 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 - **Unchanged:** the secrets rules, the Cloudflare Free plan, the RealtimeKit app, forward-only migrations, and treating issues, telemetry and retrieved content as untrusted.
 - **No sandbox (amended the same day):** this repository is itself the sandbox. The safeguard tests and the first autonomous runs (S14) happen here, and their mistakes land in its public history, issues and notifications. The private repo `cmoyates/modern-app-scratchpad-sandbox`, created earlier that day, was deleted by the developer.
 - **What this gives up:** an unattended agent that ignores its instructions could merge into `main` or change a protected path, and a verifier with this access could change the candidate it checks. The ruleset's required checks and the record of every push and merge are what remain. S5's acceptance drops "the agent identity cannot push to canonical" and keeps the rest as reviewable evidence, not guarantees.
+
+## D-018 The developer's approval merges an agent PR (S26)
+
+2026-12-06, the developer's decision. Status: in force. Amends D-013: an approving review is now how the developer merges an agent PR.
+
+- **What:** the repo owner's approving review on a `claude/` PR into `main` merges it (squash), via `Agent merge`, when on that same head commit the 7 required checks passed, `Agent verify` didn't fail (`pass`, docs-only, `inconclusive` or `blocked`; the approval is the live check the verifier can't do), and `main`'s `tools/protected-paths.ts` finds no protected change. Otherwise it comments what's missing. Protected-path PRs and every non-agent PR stay merged by hand.
+- **Identity:** the developer's fine-grained token (contents and pull requests, this repo only) as `FACTORY_MERGE_TOKEN` in the `factory-merge` environment, which only `main` can use.
+- **Ruleset:** `main` requires 1 approval; the admin bypass stays, so the developer can still merge their own PRs and protected changes.
+- **Agents:** an approval is a merge. An agent never submits an approving review, as the developer or otherwise.
+- **Trust ladder:** this is a rung, not the top. Agent auto-merge without an approval is for the developer to decide later, on evidence.

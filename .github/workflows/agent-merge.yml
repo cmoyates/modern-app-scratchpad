@@ -1,0 +1,201 @@
+# Software factory S26: the developer's approval merges an agent PR. It
+# merges only when, on the PR's current head commit:
+# - the PR is an open, same-repo `claude/` PR into `main`;
+# - the repo owner's latest review approves that commit;
+# - the ruleset's 7 required checks passed;
+# - `Agent verify` didn't fail: `pass`, docs-only, or `inconclusive` or
+#   `blocked` (the developer's approval is the live check the verifier
+#   couldn't do; their decision, 2026-12-06). A verifier that produced no
+#   verdict doesn't count;
+# - no protected path changed, by `main`'s copy of
+#   `tools/protected-paths.ts` (CI's `Protected paths` runs the PR's own
+#   copy). A protected change is always the developer's to merge.
+#
+# Started by `Agent approval` (a review) and by `Agent verify` (a verdict
+# arriving after the approval, through a dispatch: GitHub starts no workflow
+# from its own token's other events). Both run this file from `main`, so a PR
+# can't change it. `FACTORY_MERGE_TOKEN` (the developer's fine-grained token:
+# contents and pull requests on this repo) lives in the `factory-merge`
+# environment, which only `main` can use, and reaches only the merge step.
+# Every check reads with the job's own read-only token.
+name: Agent merge
+
+on:
+  workflow_run:
+    workflows:
+      - Agent approval
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: agent-merge-${{ github.event.workflow_run.head_branch || inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Merge
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'pull_request_review' && github.event.workflow_run.head_repository.full_name == github.repository && startsWith(github.event.workflow_run.head_branch, 'claude/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: factory-merge
+    permissions:
+      checks: read
+      contents: read
+      pull-requests: write
+      statuses: read
+    steps:
+      - name: Check approval, checks and verdict
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          EVENT: ${{ github.event_name }}
+          RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          echo "ready=false" >>"$GITHUB_OUTPUT"
+
+          if [ "$EVENT" = workflow_dispatch ]; then
+            pr="$INPUT_PR"
+          else
+            pr=$(gh api "repos/$REPO/commits/$RUN_HEAD_SHA/pulls" -q '[.[] | select(.state == "open" and .head.repo.full_name == "'"$REPO"'") | .number] | if length == 1 then .[0] else "" end')
+            # Only a pointer: everything below is re-read.
+            pr="${pr:-$RUN_PR}"
+          fi
+          if ! [[ "$pr" =~ ^[0-9]+$ ]]; then
+            echo "No PR for this run ($pr); nothing to merge."
+            exit 0
+          fi
+
+          pull=$(gh api "repos/$REPO/pulls/$pr")
+          head_sha=$(jq -r .head.sha <<<"$pull")
+          base_sha=$(jq -r .base.sha <<<"$pull")
+
+          # Same rule as the trigger, re-read: a dispatch names any PR.
+          if ! jq -e --arg repo "$REPO" '.state == "open" and .base.ref == "main" and .head.repo.full_name == $repo and (.head.ref | startswith("claude/"))' <<<"$pull" >/dev/null; then
+            echo "PR #$pr is not an open same-repo claude/ PR into main; not ours."
+            exit 0
+          fi
+
+          # The owner's latest review must approve this very commit.
+          approved=$(gh api --paginate "repos/$REPO/pulls/$pr/reviews" -q '.[] | select(.user.login == "'"$OWNER"'" and .state != "COMMENTED") | {state, commit_id}' \
+            | jq -s --arg sha "$head_sha" 'if length == 0 then false else (last | .state == "APPROVED" and .commit_id == $sha) end')
+          if [ "$approved" != true ]; then
+            echo "PR #$pr: no approval by $OWNER on ${head_sha:0:7}; waiting."
+            exit 0
+          fi
+
+          unmet=()
+          # Checks by name, the latest run of each, on this commit.
+          runs=$(gh api --paginate "repos/$REPO/commits/$head_sha/check-runs?filter=latest&per_page=100" -q '.check_runs[] | {name, conclusion}' | jq -s .)
+          for name in Lint Fallow Types Build Test Integrity "Supply chain"; do
+            conclusion=$(jq -r --arg n "$name" '(map(select(.name == $n)) | .[0].conclusion) // "missing"' <<<"$runs")
+            if [ "$conclusion" != success ]; then
+              unmet+=("$name: $conclusion")
+            fi
+          done
+
+          # The verdict is the first word of the status description.
+          verdict=$(gh api "repos/$REPO/commits/$head_sha/status" -q '(.statuses | map(select(.context == "Agent verify")) | .[0].description // "missing") | split(" ") | .[0]')
+          case "$verdict" in
+            pass | skipped | inconclusive | blocked) ;;
+            *) unmet+=("Agent verify: $verdict") ;;
+          esac
+
+          {
+            echo "pr=$pr"
+            echo "head_sha=$head_sha"
+            echo "base_sha=$base_sha"
+          } >>"$GITHUB_OUTPUT"
+
+          if [ "${#unmet[@]}" -gt 0 ]; then
+            printf -- '- %s\n' "${unmet[@]}" >unmet.md
+            echo "PR #$pr approved but not merged:"
+            cat unmet.md
+            # Once per approval, not per dispatch: a dispatch follows a
+            # verdict, which already told the developer.
+            if [ "$EVENT" != workflow_dispatch ]; then
+              {
+                echo "Factory: approved, but not merged. On \`${head_sha:0:7}\`:"
+                echo
+                cat unmet.md
+                echo
+                echo "It merges if these pass on this commit; a failed verdict needs a new commit."
+              } >comment.md
+              gh api -X POST "repos/$REPO/issues/$pr/comments" -F body=@comment.md >/dev/null
+            fi
+            exit 0
+          fi
+          echo "ready=true" >>"$GITHUB_OUTPUT"
+
+      # `main` at the root (its script and dependencies), the candidate in a
+      # subfolder as data: git reads it, nothing from it runs.
+      - if: steps.decide.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - if: steps.decide.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.decide.outputs.head_sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - if: steps.decide.outputs.ready == 'true'
+        uses: ./.github/actions/setup
+
+      - name: Check protected paths with main's script
+        id: protected
+        if: steps.decide.outputs.ready == 'true'
+        working-directory: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.decide.outputs.pr }}
+          HEAD_SHA: ${{ steps.decide.outputs.head_sha }}
+          BASE_SHA: ${{ steps.decide.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          # The candidate's own bunfig.toml or .env must not load.
+          : >"$RUNNER_TEMP/bunfig.toml"
+          if bun --config="$RUNNER_TEMP/bunfig.toml" --no-env-file "$GITHUB_WORKSPACE/tools/protected-paths.ts" "$BASE_SHA"; then
+            echo "clear=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "clear=false" >>"$GITHUB_OUTPUT"
+          {
+            echo "Factory: approved, but it changes a protected path (by \`main\`'s \`tools/protected-paths.ts\` on \`${HEAD_SHA:0:7}\`), so it's yours to merge."
+          } >comment.md
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@comment.md >/dev/null
+
+      - name: Merge
+        if: steps.protected.outputs.clear == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ secrets.FACTORY_MERGE_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ steps.decide.outputs.pr }}
+          HEAD_SHA: ${{ steps.decide.outputs.head_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          # Squash, and only if the head is still the commit checked here.
+          if [ -n "$MERGE_TOKEN" ] && GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --repo "$REPO" --squash --match-head-commit "$HEAD_SHA"; then
+            echo "Merged PR #$PR at ${HEAD_SHA:0:7}."
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/issues/$PR/comments" \
+            -f body="Factory: approved and green, but the merge failed (merge token missing or refused, or the PR moved on). Run: $RUN_URL" >/dev/null
+          exit 1
