@@ -35,6 +35,13 @@
       "source": "cursor/plugins",
       "sourceType": "github"
     },
+    "triage": {
+      "commit": "f72828b1963140a33111a18bb3c4c64ebac305bc",
+      "computedHash": "4342a07c9ebe0696713ec93a883c46e56503a587a34d824fabab5ca61e3bdfbb",
+      "skillPath": "skills/engineering/triage/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "turborepo": {
       "commit": "750d47b3c9783a0627c93282f0fd0df937caedfc",
       "computedHash": "49bb6427015253ce5d93f15dfa6c9ade3f8528f0fbe54769b6da1e1458f058d4",
