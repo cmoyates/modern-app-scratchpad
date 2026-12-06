@@ -97,21 +97,35 @@ jobs:
           fi
 
           unmet=()
-          # Checks by name, the latest run of each, on this commit.
-          runs=$(gh api --paginate "repos/$REPO/commits/$head_sha/check-runs?filter=latest&per_page=100" -q '.check_runs[] | {name, conclusion}' | jq -s .)
+          # Checks by name, latest of each, from GitHub Actions only (the
+          # agent's app token could post a check run of the same name).
+          # Every run of a name must pass, and there must be one.
+          runs=$(gh api --paginate "repos/$REPO/commits/$head_sha/check-runs?filter=latest&per_page=100" -q '.check_runs[] | select(.app.slug == "github-actions") | {name, conclusion}' | jq -s .)
           for name in Lint Fallow Types Build Test Integrity "Supply chain"; do
-            conclusion=$(jq -r --arg n "$name" '(map(select(.name == $n)) | .[0].conclusion) // "missing"' <<<"$runs")
-            if [ "$conclusion" != success ]; then
-              unmet+=("$name: $conclusion")
+            result=$(jq -r --arg n "$name" 'map(select(.name == $n) | .conclusion) | if length == 0 then "missing" elif all(. == "success") then "success" else join(",") end' <<<"$runs")
+            if [ "$result" != success ]; then
+              unmet+=("$name: $result")
             fi
           done
 
-          # The verdict is the first word of the status description.
-          verdict=$(gh api "repos/$REPO/commits/$head_sha/status" -q '(.statuses | map(select(.context == "Agent verify")) | .[0].description // "missing") | split(" ") | .[0]')
-          case "$verdict" in
-            pass | skipped | inconclusive | blocked) ;;
-            *) unmet+=("Agent verify: $verdict") ;;
+          # The newest `Agent verify` status by GitHub Actions, and only if it
+          # links to a run of `main`'s agent-verify.yml. Its verdict is the
+          # first word of the description, and must agree with its state.
+          verify_status=$(gh api --paginate "repos/$REPO/commits/$head_sha/statuses" -q '.[] | select(.context == "Agent verify" and .creator.login == "github-actions[bot]") | {state, description, target_url}' | jq -s '.[0] // {}')
+          verdict=$(jq -r '(.description // "missing") | split(" ") | .[0]' <<<"$verify_status")
+          state=$(jq -r '.state // "missing"' <<<"$verify_status")
+          run_id=$(jq -r '.target_url // "" | capture("/actions/runs/(?<id>[0-9]+)$").id // ""' <<<"$verify_status")
+          producer=missing
+          if [ -n "$run_id" ]; then
+            producer=$(gh api "repos/$REPO/actions/runs/$run_id" -q '"\(.path)@\(.head_branch)"')
+          fi
+          case "$verdict/$state" in
+            pass/success | skipped/success | inconclusive/error | blocked/error) ;;
+            *) unmet+=("Agent verify: $verdict ($state)") ;;
           esac
+          if [ "$producer" != ".github/workflows/agent-verify.yml@main" ]; then
+            unmet+=("Agent verify: not from main's agent-verify.yml ($producer)")
+          fi
 
           {
             echo "pr=$pr"
