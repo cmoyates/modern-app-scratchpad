@@ -20,6 +20,7 @@
         // Unstable Effect v4 modules this repo is built on (AGENTS.md). Any
         // other unstable API is still an error.
         "allowedUnstableApis": [
+          "effect/ai/McpProtocol",
           "effect/ai/McpSchema",
           "effect/ai/McpServer",
           "effect/ai/McpTest",
