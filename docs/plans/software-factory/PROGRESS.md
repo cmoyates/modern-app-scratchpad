@@ -6,6 +6,22 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-06 · S26 merge on approval · merged (#183, `main`)
+
+**Done:** the developer's approval merges an agent PR when the required checks passed, `Agent verify` didn't fail, and `main`'s protected-paths script finds nothing (D-018). Hardened after review: only GitHub Actions' checks and `main`'s verifier status count; the token sits in a `main`-only environment. Also #184: the implementer and verifier now run on Opus 5.5 at medium effort (they had been on the action's default, Sonnet 5.5).
+
+**Evidence:** `actionlint` clean; the approval logic on 6 review histories; verdict and provenance reads on #164; `main`'s protected-paths script run in a PR checkout flagged #181 and cleared #164.
+
+**Limitations:**
+
+- Unexercised end to end until the first approval on an agent PR.
+- Waits on the developer: the merge token, then the ruleset's required approval.
+- `--effort` in the action's bundled Claude Code is unconfirmed until the next run.
+
+**Next:** S27 (Grok Bot skills and charter).
+
+---
+
 ## 2026-12-06 · S25 notifications · merged (#181, `main`)
 
 **Done:** the factory reaches the developer through what their Grok Bot watcher follows. `Agent verify` requests the owner's review when a PR's current head is ready (`pass`), or ready after a live check (`inconclusive`, `blocked`) or a read (docs-only), with a fixed line in its comment; on `fail` or a crashed verifier it withdraws the request and assigns the closed issues with a comment. `Agent implement` assigns the issue when a run fails or leaves no open PR. Built on `main`: both workflows run only from there.
