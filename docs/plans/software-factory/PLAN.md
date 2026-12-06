@@ -38,7 +38,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S19 | Proactive auditors (issue-only) | — | todo | S14 |
 | S20 | Durable Effect orchestrator, only if justified | G20 | todo | decision + infra approval |
 | S21 | Factory effectiveness metrics | — | todo | starts with S14 |
-| S22 | Grok Bot: research and stable factory interface (#89) | — | todo | S13 |
+| S22 | Grok Bot: research and stable factory interface (#89) | — | in review ([GROKBOT.md](GROKBOT.md)) | S13 |
 | S23 | Read-only factory MCP Worker, connected to Grok Bot | — | todo | S22; Grok Bot setup |
 | S24 | Conversational work intake (queue investigation or implementation) | — | todo | S23, S14 |
 | S25 | Phone notifications when work needs the developer | — | todo | S23, S13 |
