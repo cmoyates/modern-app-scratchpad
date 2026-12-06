@@ -42,7 +42,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S23 | Read-only factory MCP Worker, connected to Grok Bot | — | done (#174; live) | — |
 | S24 | Conversational work intake (queue investigation or implementation) | — | done (#178; live) | — |
 | S25 | Phone notifications when work needs the developer | — | done (#181 on `main`; native GitHub signals, no webhook) | first agent PR exercises the request and fail paths |
-| S26 | Merge on the developer's GitHub approval | — | todo | S25; ruleset change |
+| S26 | Merge on the developer's GitHub approval | — | merged (#183 on `main`, D-018) | merge token in `factory-merge`, then the ruleset's 1 approval |
 | S27 | Grok Bot skills and charter; MCP Apps only on evidence | — | todo | S24 |
 
 These can run in parallel with disjoint write scopes: S2, S3, S4, S6, S8, S9, S15.
@@ -236,16 +236,12 @@ Grok Bot is never a second execution path.
   - A review request (an assignment if the developer authored the PR) means ready: `Agent verify` makes it on `pass`, `inconclusive`, `blocked` or docs-only for the PR's current head, and its comment says what to check first.
   - An assigned issue means stuck: a failed or crashed verify (any standing review request is withdrawn), or an `Agent implement` run that failed or left no open PR. A fixed comment with the run link; never model text.
   - A stale verdict never notifies. Delivery is GitHub's; the factory never depends on it.
-- **S26 Merge on approval.**
-  - When the developer approves an agent PR on GitHub, a workflow checks that, on the same head commit:
-    - the approval is the owner's and is for the current head;
-    - the 7 required checks are green;
-    - `Agent verify` is `success`;
-    - `Protected paths` is green.
+- **S26 Merge on approval** (D-018). The owner's approval on a `claude/` PR's current head merges it (`Agent approval` relays the review; `Agent merge`, from `main`, decides) when, on that commit:
+  - the 7 required checks passed (GitHub Actions' check runs only);
+  - `Agent verify` didn't fail: `pass`, docs-only, `inconclusive` or `blocked` (the approval is the live check; the developer's decision), from a status that links to a run of `main`'s verifier;
+  - `main`'s `tools/protected-paths.ts` finds no protected change (CI's `Protected paths` runs the PR's own copy).
 
-    If all hold, it merges. A protected-path PR still waits for the developer to merge it.
-
-  - Needs: the ruleset to require one approval, which makes the approval enforced rather than conventional, and a merge identity for the workflow. Both are the developer's decisions.
+  Otherwise it comments what's missing. The token is the developer's fine-grained one in the `factory-merge` environment, which only `main` can use. The ruleset requires one approval, with the admin bypass kept.
 - **S27 Skills and charter.**
   - Canonical Grok Bot skills in this repo: chief of staff, intake, review prep, daily briefing, status, decisions. Plus the install and update steps, since repo skills don't sync to Grok Bot by themselves.
   - The charter: factory tools are the truth; it distinguishes requested, queued, implemented, verified, merged and deployed; and it reports uncertainty.
