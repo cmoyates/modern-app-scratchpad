@@ -308,8 +308,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Writes only. No checkout: nothing from the candidate runs here.
-    # `issues: write` assigns the developer a failed PR's issue (S25).
+    # `issues: write` assigns the developer a failed PR's issue (S25);
+    # `actions: write` dispatches Agent merge (S26).
     permissions:
+      actions: write
       issues: write
       pull-requests: write
       statuses: write
@@ -376,9 +378,15 @@ jobs:
             fail) state=failure ;;
             *) state=error ;;
           esac
+          # Agent merge reads the first word: a crash must not read as
+          # `inconclusive`, which an approval may merge.
+          described="$verdict"
+          if [ "$crashed" = true ]; then
+            described="no-verdict"
+          fi
           gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" \
             -f state="$state" -f context="Agent verify" \
-            -f description="$verdict (scenarios from main ${MAIN_SHA:0:7})" \
+            -f description="$described (scenarios from main ${MAIN_SHA:0:7})" \
             -f target_url="$RUN_URL" >/dev/null
 
           {
@@ -474,6 +482,17 @@ jobs:
               gh api -X POST "repos/$REPO/issues/$number/comments" -f body="Factory: $reason. Run: $RUN_URL" >/dev/null
               echo "Assigned #$number to $OWNER: $reason."
             done
+            exit 0
+          fi
+
+          # S26: if the developer approved this commit before the verdict
+          # came, `Agent merge` decides now (a dispatch: GitHub starts no
+          # workflow from this token's other events), and no review request.
+          approved=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" -q '.[] | select(.user.login == "'"$OWNER"'" and .state != "COMMENTED") | {state, commit_id}' \
+            | jq -s --arg sha "$HEAD_SHA" 'if length == 0 then false else (last | .state == "APPROVED" and .commit_id == $sha) end')
+          if [ "$approved" = true ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/agent-merge.yml/dispatches" -f ref=main -f "inputs[pr]=$PR" >/dev/null
+            echo "PR #$PR already approved at ${HEAD_SHA:0:7}; dispatched Agent merge."
             exit 0
           fi
 
