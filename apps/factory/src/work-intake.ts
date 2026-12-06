@@ -91,20 +91,23 @@ export class WorkIntake extends Context.Service<
             (label) => label.name === agentLabel
           );
 
-          if (
+          const finishLabel =
             kind === "implementation" &&
             retried.state === "OPEN" &&
             unlabelled &&
-            age(retried.createdAt) < labelRetryWindow
-          ) {
+            age(retried.createdAt) < labelRetryWindow;
+
+          if (finishLabel) {
             yield* github.addLabels(repository, retried.number, [agentLabel]);
           }
 
+          // Queued only while the label is on: an issue whose label the
+          // developer removed is accepted, not queued.
           return {
             filed: {
               duplicate: true,
               number: retried.number,
-              state: stateOf(kind),
+              state: unlabelled && !finishLabel ? "accepted" : stateOf(kind),
             },
           } as const;
         }

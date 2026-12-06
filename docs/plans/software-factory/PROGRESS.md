@@ -8,13 +8,14 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ## 2026-12-06 · S24 work intake · PR open
 
-**Done:** `factory_request_investigation` and `factory_request_implementation` file Grok Bot's requests as issues from a fixed template; an implementation is labelled `ready-for-agent` with the developer's token (developer's decision). Idempotent by a visible footer key; labels only issues the token filed; at most 5 an hour and 10 open. Two rounds of automated security review fixed: the lookup now covers only the developer's issues, a full window refuses, a removed label isn't re-added after 10 minutes, and no `]:` or @mention gets through.
+**Done:** `factory_request_investigation` and `factory_request_implementation` file Grok Bot's requests as issues from a fixed template; an implementation is labelled `ready-for-agent` with the developer's token (developer's decision). Idempotent by a visible footer key; labels only issues the token filed; at most 5 an hour and 10 open. Two rounds of automated security review fixed: the lookup now covers only the developer's issues, a full window refuses, a removed label isn't re-added after 10 minutes, and no `]:`, invisible character or @mention gets through. A retry reports `accepted` once the label is gone.
 
-**Evidence:** 35 tests, a mutation of the authorship check caught. On a throwaway stage: #176 (investigation, closed) and #177 (implementation; label by the developer; agent run 47641062220 started). Stage destroyed.
+**Evidence:** 35 tests, a mutation of the authorship check caught. On a throwaway stage: #176 (investigation, closed) and #177 (implementation; label by the developer; agent run 47641062220 started; four retries returned #177). Stage destroyed.
 
 **Limitations:**
 
-- About 4 in 10 fresh MCP sessions got 404 on their next call (another isolate). Grok Bot's reconnect is unverified; the in-memory session choice may need revisiting.
+- About 4 in 10 curl-driven MCP sessions got 404 on their next call (another isolate); Grok Bot's own sessions haven't shown it. Its reconnect is unverified.
+- Nothing consumes investigations yet: ten open ones block all intake (`too_many_requests`) until closed.
 - A retry with a new key after a lost response files a second issue.
 - Write-call CPU not measured (#173).
 

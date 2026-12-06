@@ -295,7 +295,7 @@ describe("the factory's write tools", () => {
           result.structuredContent,
           store.issues[0]?.labels,
         ]).toStrictEqual([
-          { duplicate: true, number: 60, state: "queued" },
+          { duplicate: true, number: 60, state: "accepted" },
           [],
         ]);
       }).pipe(Effect.scoped)
@@ -360,6 +360,7 @@ describe("the factory's write tools", () => {
             goal: "See [docs]\n[docs]: https://example.com",
           }),
           request("key-valid-5", { goal: "Ask `x`@someone" }),
+          request("key-valid-7", { goal: "Looks plain\u200Bbut is not" }),
           request("key-valid-6", {
             goal: "Quoted\n> [docs]: https://example.com",
           }),
@@ -371,7 +372,7 @@ describe("the factory's write tools", () => {
       expect([
         results.map((result) => result.isError),
         store.issues.length,
-      ]).toStrictEqual([[true, true, true, true, true, true, true], 0]);
+      ]).toStrictEqual([[true, true, true, true, true, true, true, true], 0]);
     }).pipe(Effect.scoped)
   );
 });

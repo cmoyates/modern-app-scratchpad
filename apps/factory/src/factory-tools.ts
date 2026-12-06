@@ -97,7 +97,7 @@ const FiledWorkSchema = Schema.Struct({
 
 const RequestInvestigation = Tool.make("factory_request_investigation", {
   description:
-    "File an investigation as a GitHub issue: findings only, never code. Returns the issue number at once. A retry with the same `idempotencyKey` returns the same issue. Text fields are plain text: no HTML, no @mentions.",
+    "File an investigation as a GitHub issue: findings only, never code. Returns the issue number at once. A retry with the same `idempotencyKey` returns the same issue. At most 5 requests an hour and 10 open (investigations included) before `too_many_requests`. Text fields are plain text: no HTML, no `]:`, no invisible characters, no @mentions.",
   failure: IntakeFailureSchema,
   failureMode: "error",
   parameters: WorkRequestSchema,
@@ -109,7 +109,7 @@ const RequestInvestigation = Tool.make("factory_request_investigation", {
 
 const RequestImplementation = Tool.make("factory_request_implementation", {
   description:
-    "File an implementation as a GitHub issue labelled ready-for-agent, which starts the factory's agent; its PR still needs the developer's approval to merge. Returns the issue number at once. A retry with the same `idempotencyKey` returns the same issue. Text fields are plain text: no HTML, no @mentions.",
+    "File an implementation as a GitHub issue labelled ready-for-agent, which starts the factory's agent; its PR still needs the developer's approval to merge. Returns the issue number at once. A retry with the same `idempotencyKey` returns the same issue. At most 5 requests an hour and 10 open (investigations included) before `too_many_requests`. Text fields are plain text: no HTML, no `]:`, no invisible characters, no @mentions.",
   failure: IntakeFailureSchema,
   failureMode: "error",
   parameters: WorkRequestSchema,

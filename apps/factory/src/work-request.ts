@@ -11,6 +11,11 @@ const WorkRequestKindSchema = Schema.Literals([
 
 export type WorkRequestKind = typeof WorkRequestKindSchema.Type;
 
+// Characters GitHub renders as nothing that the agent still reads:
+// zero-width, bidirectional controls, the BOM and Unicode tags.
+const invisiblePattern =
+  /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/u;
+
 const mentionPattern = /(?:^|\W)@[\w-]/u;
 
 // Nothing hidden from a reader: no HTML (a phone shows none of a comment, the
@@ -25,6 +30,11 @@ const plainText = (maxLength: number) =>
     ),
     Schema.makeFilter((text) =>
       mentionPattern.test(text) ? "must not @mention anyone" : undefined
+    ),
+    Schema.makeFilter((text) =>
+      invisiblePattern.test(text)
+        ? "must not contain invisible characters"
+        : undefined
     ),
     Schema.makeFilter((text) =>
       // A link reference definition renders as nothing, yet the agent reads
