@@ -134,6 +134,33 @@ export const WorkByNumber = {
   }),
 };
 
+// The newest issues and who the token is (S24): enough to find a retried
+// request's issue and to count what the factory filed lately. Bodies are read
+// for the footer only, never returned.
+export const FactoryRequests = {
+  document: `query FactoryRequests(${repositoryArguments}){viewer{login} repository(owner:$owner,name:$name){issues(first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number state body createdAt author{login} labels(first:20){nodes{name}}}}}}`,
+  result: Schema.Struct({
+    repository: Schema.NullOr(
+      Schema.Struct({
+        issues: Schema.Struct({
+          nodes: Schema.Array(
+            Schema.Struct({
+              author: Schema.NullOr(Schema.Struct({ login: Schema.String })),
+              body: Schema.String,
+              createdAt: Schema.String,
+              labels: NamesSchema,
+              number: Schema.Int,
+              state: Schema.String,
+            })
+          ),
+        }),
+      })
+    ),
+    viewer: Schema.Struct({ login: Schema.String }),
+  }),
+  variables: Schema.Struct({ name: Schema.String, owner: Schema.String }),
+};
+
 // Contexts that aren't CI: the verifier's own status, and `Protected paths`,
 // red by design on every PR that touches a protected file.
 const verifierContext = "Agent verify";
