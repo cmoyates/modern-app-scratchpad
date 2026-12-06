@@ -6,7 +6,23 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
-## 2026-12-06 · S24 work intake · PR open
+## 2026-12-06 · S25 notifications · merged (#181, `main`)
+
+**Done:** the factory reaches the developer through what their Grok Bot watcher follows. `Agent verify` requests the owner's review when a PR's current head is ready (`pass`), or ready after a live check (`inconclusive`, `blocked`) or a read (docs-only), with a fixed line in its comment; on `fail` or a crashed verifier it withdraws the request and assigns the closed issues with a comment. `Agent implement` assigns the issue when a run fails or leaves no open PR. Built on `main`: both workflows run only from there.
+
+**Evidence:** `actionlint` clean; this branch's `Agent verify` dispatched on #180 (docs-only, the owner's): comment with the docs-only line, PR assigned (run 47643931560).
+
+**Limitations:**
+
+- The review-request, fail and crash paths and the implementer's `Notify` job are unexercised until the next agent run.
+- Unconfirmed whether the watcher fires for a request or assignment made by `github-actions[bot]`.
+- An assigned issue still reads `queued` through the factory MCP tools; they don't show "needs the developer" for it yet.
+
+**Next:** S26 (merge on approval) needs the ruleset change and a merge identity: the developer's decisions.
+
+---
+
+## 2026-12-06 · S24 work intake · merged (#178), live
 
 **Done:** `factory_request_investigation` and `factory_request_implementation` file Grok Bot's requests as issues from a fixed template; an implementation is labelled `ready-for-agent` with the developer's token (developer's decision). Idempotent by a visible footer key; labels only issues the token filed; at most 5 an hour and 10 open. Two rounds of automated security review fixed: the lookup now covers only the developer's issues, a full window refuses, a removed label isn't re-added after 10 minutes, and no `]:`, invisible character or @mention gets through. A retry reports `accepted` once the label is gone.
 
