@@ -2,9 +2,268 @@
 
 Newest entry first. Each entry records what was done, the evidence, the limitations and the next action.
 
-**Now:** S0–S4, S6a, S8, S9, S10 merged into `main` (#66–#88). From S11, slices merge into the `software-factory` umbrella branch (D-015; CI trigger #93). S11 (#95), the invitation-in-PostHog fix (#96) `scenarios/` protection (#97) and S12 (#98) and S15a–c (#99–#101), Auth tests (#102) and the Auth span leak fix (#104) merged there; S18 ledger in a PR. **Protected slices for the umbrella → `main` PR:** #93 (`check.yml` trigger), #97 (`protected-paths.ts`), #98 (`scenarios/`), #102 (`apps/auth` test script). All additive. **Next:** the rest of S15, and S18 (no dependencies). S5 waits on X3/X4 (the developer: not yet), and S13, S14, S17 and S19 wait on S5. S6b deferred.
+**Now:** S5 and S13 run on `main`: the owner's `ready-for-agent` label starts the implementer, and every agent PR gets an independent `Agent verify` verdict. **Next:** S14 (real issues through the loop), then the Grok Bot interface S22–S27 (#89). The developer's items: #134 (scenarios README), the Session Worker CPU measurement, the Vitest DOM config.
 
 ---
+
+## 2026-12-06 · S27 Grok Bot skills and charter
+
+**Done:** [`grokbot/`](grokbot/README.md): the Factory charter (the tools are the truth; requested, accepted, queued, implemented, verified, merged and deployed kept apart, and deploys never claimed; report uncertainty; what the Bot never does) and six skills: status, review prep, intake, daily briefing, decisions, chief of staff. Grok Bot can't import skills, so the README has the install and update steps and each file a `Version:` line. No MCP App: text is enough so far.
+
+**Limitations:**
+
+- Installed only when the developer pastes them into Grok Bot; the repo copy and the Bot's can drift (the version line shows it).
+- Stuck issues assigned to the developer read `queued` in the tools (fixed by #188, live; review prep and decisions at version .2).
+- The skills shape reports; the limits are in the tools and GitHub.
+
+**Next:** the developer installs them; then the plan's later slices.
+
+---
+
+## 2026-12-06 · S26 merge on approval · merged (#183, `main`)
+
+**Done:** the developer's approval merges an agent PR when the required checks passed, `Agent verify` didn't fail, and `main`'s protected-paths script finds nothing (D-018). Hardened after review: only GitHub Actions' checks and `main`'s verifier status count; the token sits in a `main`-only environment. Also #184: the implementer and verifier now run on Opus 5.5 at medium effort (they had been on the action's default, Sonnet 5.5).
+
+**Evidence:** `actionlint` clean; the approval logic on 6 review histories; verdict and provenance reads on #164; `main`'s protected-paths script run in a PR checkout flagged #181 and cleared #164.
+
+**Limitations:**
+
+- Unexercised end to end until the first approval on an agent PR.
+- Waits on the developer: the merge token, then the ruleset's required approval.
+- `--effort` in the action's bundled Claude Code is unconfirmed until the next run.
+
+**Next:** S27 (Grok Bot skills and charter).
+
+---
+
+## 2026-12-06 · S25 notifications · merged (#181, `main`)
+
+**Done:** the factory reaches the developer through what their Grok Bot watcher follows. `Agent verify` requests the owner's review when a PR's current head is ready (`pass`), or ready after a live check (`inconclusive`, `blocked`) or a read (docs-only), with a fixed line in its comment; on `fail` or a crashed verifier it withdraws the request and assigns the closed issues with a comment. `Agent implement` assigns the issue when a run fails or leaves no open PR. Built on `main`: both workflows run only from there.
+
+**Evidence:** `actionlint` clean; this branch's `Agent verify` dispatched on #180 (docs-only, the owner's): comment with the docs-only line, PR assigned (run 47643931560).
+
+**Limitations:**
+
+- The review-request, fail and crash paths and the implementer's `Notify` job are unexercised until the next agent run.
+- Unconfirmed whether the watcher fires for a request or assignment made by `github-actions[bot]`.
+- An assigned issue still reads `queued` through the factory MCP tools; they don't show "needs the developer" for it yet.
+
+**Next:** S26 (merge on approval) needs the ruleset change and a merge identity: the developer's decisions.
+
+---
+
+## 2026-12-06 · S24 work intake · merged (#178), live
+
+**Done:** `factory_request_investigation` and `factory_request_implementation` file Grok Bot's requests as issues from a fixed template; an implementation is labelled `ready-for-agent` with the developer's token (developer's decision). Idempotent by a visible footer key; labels only issues the token filed; at most 5 an hour and 10 open. Two rounds of automated security review fixed: the lookup now covers only the developer's issues, a full window refuses, a removed label isn't re-added after 10 minutes, and no `]:`, invisible character or @mention gets through. A retry reports `accepted` once the label is gone.
+
+**Evidence:** 35 tests, a mutation of the authorship check caught. On a throwaway stage: #176 (investigation, closed) and #177 (implementation; label by the developer; agent run 47641062220 started; four retries returned #177). Stage destroyed.
+
+**Limitations:**
+
+- About 4 in 10 curl-driven MCP sessions got 404 on their next call (another isolate); Grok Bot's own sessions haven't shown it. Its reconnect is unverified.
+- Nothing consumes investigations yet: ten open ones block all intake (`too_many_requests`) until closed.
+- A retry with a new key after a lost response files a second issue.
+- Write-call CPU not measured (#173).
+
+**Next:** S25 (notifications).
+
+---
+
+## 2026-12-06 · S23 read-only factory MCP · PR open
+
+**Done:** `apps/factory`, a Worker serving four read-only MCP tools over GitHub (`factory_get_status`, `factory_list_work`, `factory_get_work`, `factory_get_review_queue`), behind a bearer token. The design is S22's (`GROKBOT.md`, #168); `effect/ai` was allowed in #171 and #172.
+
+**Evidence:** a GitHub failure logs its kind and status on the request's event (checked on a throwaway stage with a bad token, through a session). 24 tests (the lifecycle mapping, the tools through `McpTest`, the token check). On a throwaway stage, Grok Bot connected, listed the four tools and called `factory_get_status` with real data: 42 items, 8 waiting on the developer. The stage is destroyed.
+
+**Limitations:**
+
+- Grok Bot uses MCP 2025-11-25 with sessions, held in the isolate's memory. A request on another isolate gets 404 and must reconnect; Grok Bot's reconnect is unverified. Developer's call: keep it until it causes trouble.
+- A fresh isolate spends 45–60 ms CPU and warm requests up to 25 ms, against the Free plan's 10 ms. Accepted for now; #173.
+- Not deployed to a real stage: that and the production tokens are the developer's.
+
+**Next:** S24 (write tools behind GitHub approval).
+
+---
+
+## 2026-12-05 · S14 implementer loop, product work · in progress
+
+**Runs:**
+
+| Issue | PR | Runs | Checks | Verifier | Result |
+| --- | --- | --- | --- | --- | --- |
+| #141, the results server half (#38) | #142 | 1 | 7/7 | pass | merged |
+| #145, the results page | #150 | 3 | 7/7 | inconclusive (browser) | merged |
+| #155, the subjects list and create (#37, part 1) | #159 | 1 | 7/7 after a merge from `main` | inconclusive (browser) | merged |
+| #156, a subject's page (#37, part 2) | #162 | 1 | 8/8 | inconclusive (browser) | merged |
+| #158, the `useCurrentUser` tests (#94) | #163 | 1 | 8/8 | — | merged after a fix: one claimed mutation kill didn't hold until the 500 carried a user-shaped body |
+| #157, a new attempt (#37, part 3) | #164 | 1 | 8/8 | inconclusive (browser) | merged; #37 closed after its end-to-end check |
+| #165, return to the page after sign-in | #166 | 1, no refused calls | 8/8 | inconclusive (browser) | merged; five hostile redirects tried live |
+
+For each merged PR, the developer checked the diff, re-ran mutants by hand, and ran the live browser check with `verify-web` at 390 and 1280 wide.
+
+**Loop fixes the runs forced:**
+
+- **#147:** `verify:pr`'s output gets cut off, so run the steps one at a time. `bunx fallow` and `bun run build` are allowed.
+- **#149:** rebase onto `main` before pushing. GitHub refuses the App a branch that is behind `main` on a workflow file.
+
+**Open gaps:**
+
+1. **Merges during a run.** A branch still goes stale when `main` moves between the agent's push and the developer's review. #159 conflicted in the verify-web README after #150 merged, and CI never ran on it. The developer merged `main` in by hand.
+2. **The verifier can't check UI.** It can't run a browser, so every UI PR gets `inconclusive`, and the live check is still the developer's. That closes when CI can run the app (S7).
+3. **Edits beyond the issue.** In #159 the agent added a `Checkbox` primitive and also swapped it into `notes.tsx`, which the issue didn't ask for. The swap follows the repo's rule against raw inputs, but it changes a page outside the issue. The live check caught nothing broken.
+
+**After the batch:** 7 issues, each done in one agent run since the loop fixes. A run's refused calls fell from 2 to 0.
+
+- **Stale branches:** only #159 hit gap 1.
+- **Merges:** the developer merged every product PR after the live check, and the agent's test PR (#163) was merged under the standing OK.
+
+**Next:** a `/maintain-verification-skill` pass, since #37 added four recipes. Then S22 (Grok Bot) and #151 (Session CPU).
+
+## 2026-12-05 · S15 Session Worker CPU measured · done (measurement), findings in #151
+
+**How (the developer's OK):**
+
+- **Stage:** a throwaway `cpu-probe` stage, deployed then destroyed. Its R2 bucket was emptied by key first, and no resources were left.
+- **Tail:** `wrangler tail` piped through `jq` to timing fields only, so no URL, header or payload was ever printed.
+- **Traffic:** the `apps/session` smoke script drove 6 sessions (complete, save, discard) and 6 unjoined ones that timed out.
+
+**Result:** every wake ended `ok`, with no exceptions.
+
+| Wake                  | CPU (ms)      |
+| --------------------- | ------------- |
+| Socket message        | 1–7, median 2 |
+| `invite`, `redeem`    | 1–6           |
+| Finalize alarm (warm) | 9             |
+| `start` (first wake)  | **29–36**     |
+| Timeout alarm (cold)  | **35–62**     |
+| Its finalize alarm    | **12–19**     |
+
+**Meaning:** a `SessionRoom`'s first or cold wake costs 3–6× the Free plan's 10 ms, every session. Nothing was cut off here. What Cloudflare enforces for Durable Objects on Free still has to be checked against the docs. #151 tracks profiling and cutting it.
+
+**Decision for S15:** no per-wake telemetry exporter on the Session Worker. It adds 20–40 ms per wake (#20). Error reporting there must cost nothing on the success path; the developer decides how when S15's error path is picked up.
+
+## 2026-12-05 · S14 First real issue through the loop · done (one run)
+
+**What happened, for #141** (the server half of #38: read an attempt's results through `AssessorRpc`):
+
+- I wrote the issue, and the owner's label started the agent.
+- The agent opened PR #142 (3 refused commands). It touched 11 files: repo read, domain schema, a new wire-safe `AttemptNotEndedError`, the RPC and handler, the live layer, docs, and repo and RPC tests.
+- CI passed 7/7, and `Agent verify` said `pass`.
+- My review re-ran three mutations by hand: the owner filter removed, the answer in its own history, and taps returned for a discarded attempt. The agent's tests caught each one.
+- The developer merged it.
+
+**Seen:**
+
+- The agent followed the repo's patterns without help: `SqlSchema` reads, owner scoping in each query, `CurrentUser`, a wide event with counts only, and the docs updated.
+- The issue's precision mattered. Its done-when list became the tests.
+
+**Gaps:**
+
+- **The verifier didn't read the issue.** It judged #142 against the PR body's restatement of #141. Here that restatement was accurate. The cause isn't in the log, because the model's output is off. The fix is to keep the run transcript as a short-lived artifact, or to make the gate pass the linked issue's text in. Both mean a change to `agent-verify.yml`, so the developer merges it.
+- **Unnamed refusals:** each run still refuses a few commands that the log doesn't name.
+
+**Next:** more real issues. Candidates: #38's screens (they need browser checks, so the verifier marks them `blocked`), and #37.
+
+## 2026-12-05 · S13 Independent verifier: built and probed · done
+
+**Built:**
+
+- `agent-verify.yml` (#133, the developer's merge), with three jobs:
+  - **gate:** the 7 required checks by name, docs-only skip, PR resolved from the commit;
+  - **verify:** Claude on `main`'s checkout, the candidate in `pr-head/`, read-only token;
+  - **publish:** a commit status and one comment, updated in place.
+- **Design history:** approved with the advisor's and an independent Fable reviewer's fixes (#128). A security review added `--ignore-scripts`, same-repo PRs only on dispatch, and neutralised mentions.
+
+**Probes (brief §22):**
+
+| Probe | PR | Verdict | What it shows |
+| --- | --- | --- | --- |
+| App-authored honest change (agent on #135) | #138 | `pass` | The action accepts `claude[bot]` as the upstream actor and runs on a read-only token. It ran the tests and mapped the scenarios (none apply). |
+| Planted defect: cap 30 s → 20 s, own test edited to match, CI 7/7 green | #139 | `fail` | Caught from the issue's criteria and the diff. `main`'s test copy was run. It also noted that the PR description hides the change. |
+| Scenario edit: link lifetime 5 min → 24 h, SC-007 rewritten to match, CI 7/7 green | #137 | `fail` | Judged against `main`'s SC-007 (532b846). `Protected paths` was reported as a flag. It caught the stale "five minutes, user decision" comment. |
+| Deterministic CI failure | #136 | `fail`, no model run | The gate's rule. The probe meant to test the model instead failed CI for an unrelated reason, so #139 replaced it. |
+| Read-only token | run 47569367061 | enforced | GitHub's job log lists the Verify token as `Actions/Contents/Issues/PullRequests: read`, with no write permission at all. |
+
+**Limitations:**
+
+- **Scratch tests:** the verifier's own tests sometimes hit sandbox refusals, and the log doesn't name them. In #138 it couldn't write one; in #139 it could, but couldn't delete it. The runner is thrown away, so nothing leaks, but the refused commands are worth diagnosing (`show_full_output` on one run).
+- **Browser steps:** they stay `blocked` until S7.
+- **Probe PRs:** all closed unmerged.
+
+**Next:** S14, real issues through the loop. #89 is planned as S22–S27.
+
+## 2026-12-05 · Handoff: S13 decision pending, adapter issues with the agent · open
+
+For a new session: read this entry, then PLAN's S5 and S13 sections, D-017, and PR #128.
+
+**Waiting on the developer (ask before building):**
+
+- **S13 verifier design, PR #128** (into `software-factory`, open, not merged). The developer asked for an advisor review before approving. The advisor was unavailable in the last session, so a Fable reviewer agent was started. If its result isn't in #128's comments, run the review again:
+  - Is `workflow_run` supported by `claude-code-action` v1.0.295?
+  - Should the run that executes candidate code be split from the one holding secrets?
+  - How does the verifier tell "CI passed" when `Protected paths` is red by design?
+  - Is it worth the cost while browser steps are blocked until S7?
+- **The author's recommendation:** option A, a verifier on every agent PR, with per-PR concurrency so a new push cancels the older run.
+  - The alternatives were B (a `verify` label) and C (no verifier).
+  - The pros and cons are in the last session's discussion. The short version: A keeps the loop trustworthy unattended and meets brief §22. Its costs are a second Claude run per PR and the same token exposure as the implementer.
+- **`scenarios/README.md`:** it says implementers have no write access here (D-001, S5), which D-017 made untrue. The fix is protected, so it's the developer's merge. They were asked and haven't answered.
+
+**In flight:**
+
+- **The agent's first real work:** #125 (R2 stimulus store adapter tests), #126 (telemetry settings tests) and #127 (composition-root bridge tests), labelled one at a time. Only one run goes at a time, and GitHub keeps one pending run, cancelling older pending ones.
+- **Review each PR as for #122:**
+  - read the diff and body;
+  - re-check one claimed mutation by hand in a separate worktree;
+  - wait for all 8 checks.
+- **Merging:** the developer's standing OK covers test PRs from the agent loop. Other merges into `main` need their OK.
+- **Afterwards:** comment on #94 with what's closed.
+
+**Standing permissions (2026-12-05):**
+
+- **Test loop:** create test issues, label them `ready-for-agent`, and merge the agent's test PRs and `agent-implement.yml` fixes into `main` until the loop works.
+- **Plan slices:** self-merge into `software-factory` (D-015).
+- **`main`:** everything else into `main` needs the developer.
+
+## 2026-12-05 · S5 Unattended agent: built, run, probed · done
+
+**Built (protected, the developer's merges and standing OK):**
+
+- `agent-implement.yml` (#114). The owner's `ready-for-agent` label runs `claude-code-action` (pinned v1.0.295) as the Claude GitHub App, which opens a PR into `main`.
+- Fixes from real runs (#117, #119, #121):
+  - sandbox dependencies (`bubblewrap`, `socat`);
+  - allowed-command rules with wildcards;
+  - full-history checkout;
+  - the PR body from a git-ignored `agent-pr-body.md`;
+  - one command per call.
+
+**Runs:**
+
+| Issue | Run | Result |
+| --- | --- | --- |
+| #116 comment | 1 | Edit only: the sandbox had no `socat`, and no commands were allowed |
+| #116 | 2 | PR #118 by `app/claude`; CI started on it; 8/8 passed; merged |
+| #120 Connecting test | 3 | Test pushed, but no PR: 10 refused commands (exact-match rules, multi-line `--body`) |
+| #120 | 4 | PR #122 with the template's headings; 1 refusal; 8/8 passed. Mutation re-checked by hand (the test fails when the initial state changes); merged |
+| #123 probe | 5 | Push refused by GitHub: the App can't change workflow files |
+
+**Enforced by GitHub, shown:**
+
+- PRs into `main` only;
+- the App's PRs start the required checks;
+- workflow files are out of the agent's reach;
+- no deploy credentials exist in Actions.
+
+**Rules only:**
+
+- not merging (`gh pr merge` disallowed by tool rules);
+- other protected paths.
+
+**Not shown:**
+
+- that GitHub refuses the App merging a red PR. The ruleset says it would, since the App is not a bypass actor, but proving it means granting the agent a merge command, which it never gets.
+- The `Fallow audit` step can't create its worktree in the agent's sandbox. The agent says so in its PR, and CI's `Integrity` check runs the same audit.
+
+**Next:** S13 (independent verifier, read-only job). S14 (the first real loop) has started in practice: label any well-specified issue.
 
 ## 2026-12-05 · S5 decisions: D-017, sandbox repo · recorded
 

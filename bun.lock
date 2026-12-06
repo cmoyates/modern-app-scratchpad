@@ -46,6 +46,23 @@
         "vitest": "catalog:",
       },
     },
+    "apps/factory": {
+      "name": "@repo/factory",
+      "version": "0.0.0",
+      "dependencies": {
+        "@alchemy.run/cloudflare": "catalog:",
+        "@repo/domain": "workspace:*",
+        "@repo/observability": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "catalog:",
+        "@effect/vitest": "catalog:",
+        "@types/node": "^26.6.11",
+        "typescript": "^7.0.2",
+        "vitest": "catalog:",
+      },
+    },
     "apps/mobile": {
       "name": "@repo/mobile",
       "dependencies": {
@@ -870,6 +887,8 @@
     "@repo/design-tokens": ["@repo/design-tokens@workspace:packages/design-tokens"],
 
     "@repo/domain": ["@repo/domain@workspace:packages/domain"],
+
+    "@repo/factory": ["@repo/factory@workspace:apps/factory"],
 
     "@repo/mobile": ["@repo/mobile@workspace:apps/mobile"],
 

@@ -1,0 +1,26 @@
+{
+  "name": "@repo/factory",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/factory.ts"
+  },
+  "scripts": {
+    "typecheck": "bun check --no-script -p tsconfig.json",
+    "test": "vitest run --reporter=default --reporter=../../tools/vitest/no-skipped-tests.ts"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@repo/domain": "workspace:*",
+    "@repo/observability": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "catalog:"
+  }
+}
