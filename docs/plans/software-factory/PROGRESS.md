@@ -10,12 +10,12 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 **Done:** `apps/factory`, a Worker serving four read-only MCP tools over GitHub (`factory_get_status`, `factory_list_work`, `factory_get_work`, `factory_get_review_queue`), behind a bearer token. The design is S22's (`GROKBOT.md`, #168); `effect/ai` was allowed in #171 and #172.
 
-**Evidence:** 24 tests (the lifecycle mapping, the tools through `McpTest`, the token check). On a throwaway stage, Grok Bot connected, listed the four tools and called `factory_get_status` with real data: 42 items, 8 waiting on the developer. The stage is destroyed.
+**Evidence:** a GitHub failure logs its kind and status on the request's event (checked on a throwaway stage with a bad token, through a session). 24 tests (the lifecycle mapping, the tools through `McpTest`, the token check). On a throwaway stage, Grok Bot connected, listed the four tools and called `factory_get_status` with real data: 42 items, 8 waiting on the developer. The stage is destroyed.
 
 **Limitations:**
 
-- Grok Bot uses MCP 2025-11-25 with sessions, held in the isolate's memory. A request on another isolate gets 404 and must reconnect. Developer's call: keep it until it causes trouble.
-- A fresh isolate spends 45–60 ms CPU, over the Free plan's 10 ms. Accepted for now; #173.
+- Grok Bot uses MCP 2025-11-25 with sessions, held in the isolate's memory. A request on another isolate gets 404 and must reconnect; Grok Bot's reconnect is unverified. Developer's call: keep it until it causes trouble.
+- A fresh isolate spends 45–60 ms CPU and warm requests up to 25 ms, against the Free plan's 10 ms. Accepted for now; #173.
 - Not deployed to a real stage: that and the production tokens are the developer's.
 
 **Next:** S24 (write tools behind GitHub approval).

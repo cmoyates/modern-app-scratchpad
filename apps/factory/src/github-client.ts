@@ -26,7 +26,10 @@ const responseSchema = <Data extends Schema.Top>(data: Data) =>
   Schema.Struct({
     data: Schema.NullOr(data),
     // GraphQL reports failures in the body with a 200: any entry fails the call.
-    errors: Schema.optional(Schema.Array(Schema.Unknown)),
+    // `type` (e.g. FORBIDDEN, NOT_FOUND) is logged; `message` never is.
+    errors: Schema.optional(
+      Schema.Array(Schema.Struct({ type: Schema.optional(Schema.String) }))
+    ),
   });
 
 export class GitHub extends Context.Service<
@@ -87,6 +90,13 @@ export class GitHub extends Context.Service<
           );
 
           if (response.data === null || (response.errors?.length ?? 0) > 0) {
+            yield* annotateWideEvent({
+              "github.error_types": (response.errors ?? [])
+                .map((error) => error.type ?? "unknown")
+                .join(","),
+              "github.failure": "GraphQLError",
+            });
+
             return yield* toGitHubClientError(
               `GraphQL returned ${response.errors?.length ?? 0} errors`
             );
@@ -94,17 +104,18 @@ export class GitHub extends Context.Service<
 
           return response.data;
         }).pipe(
-          // Why GitHub failed, as a kind and status only (never a body).
-          Effect.tapError((cause) =>
-            annotateWideEvent({
-              "github.failure":
-                cause._tag === "HttpClientError"
-                  ? cause.reason._tag
-                  : cause._tag,
-              "github.status":
-                cause._tag === "HttpClientError"
-                  ? (cause.response?.status ?? 0)
-                  : 0,
+          // Why the request failed, as a kind and status only (never a body).
+          Effect.tapErrorTag("HttpClientError", (failure) =>
+            Effect.gen(function* annotateFailure() {
+              yield* annotateWideEvent({
+                "github.failure": failure.reason._tag,
+              });
+
+              if (failure.response !== undefined) {
+                yield* annotateWideEvent({
+                  "github.status": failure.response.status,
+                });
+              }
             })
           ),
           Effect.mapError((cause) =>
