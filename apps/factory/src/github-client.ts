@@ -14,7 +14,7 @@ import {
 } from "effect/http";
 import type { HttpClientError } from "effect/http/HttpClientError";
 
-import { FactoryRequests, FactoryWork, WorkByNumber } from "./github";
+import { FactoryRequests, FactoryWork, Viewer, WorkByNumber } from "./github";
 import type { GitHubClientError } from "./github-client-error";
 import { toGitHubClientError } from "./github-client-error";
 
@@ -78,9 +78,12 @@ export class GitHub extends Context.Service<
       repository: Repository,
       issue: { readonly body: string; readonly title: string }
     ) => Effect.Effect<number, GitHubClientError>;
-    readonly factoryRequests: (
-      repository: Repository
-    ) => Effect.Effect<typeof FactoryRequests.result.Type, GitHubClientError>;
+    readonly factoryRequests: (repository: Repository) => Effect.Effect<
+      typeof FactoryRequests.result.Type & {
+        readonly viewer: { readonly login: string };
+      },
+      GitHubClientError
+    >;
     readonly factoryWork: (
       repository: Repository
     ) => Effect.Effect<typeof FactoryWork.result.Type, GitHubClientError>;
@@ -183,7 +186,17 @@ export class GitHub extends Context.Service<
       return GitHub.of({
         addLabels,
         createIssue,
-        factoryRequests: (repository) => query(FactoryRequests, repository),
+        factoryRequests: (repository) =>
+          Effect.gen(function* factoryRequests() {
+            const { viewer } = yield* query(Viewer, {});
+
+            const found = yield* query(FactoryRequests, {
+              ...repository,
+              login: viewer.login,
+            });
+
+            return { ...found, viewer };
+          }),
         factoryWork: (repository) => query(FactoryWork, repository),
         workByNumber: (repository, number) =>
           query(WorkByNumber, { ...repository, number }),

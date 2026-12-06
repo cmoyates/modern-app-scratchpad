@@ -11,10 +11,14 @@ const WorkRequestKindSchema = Schema.Literals([
 
 export type WorkRequestKind = typeof WorkRequestKindSchema.Type;
 
-const mentionPattern = /(?:^|[^\w`])@[\w-]/u;
+const mentionPattern = /(?:^|\W)@[\w-]/u;
 
-// No HTML (a phone shows none of a comment, the agent reads all of it) and no
-// @mentions (they notify people).
+// A link reference definition renders as nothing, yet the agent reads it.
+const linkDefinitionPattern = /^ {0,3}\[[^\]]+\]:/mu;
+
+// Nothing hidden from a reader: no HTML (a phone shows none of a comment, the
+// agent reads all of it), no link definitions, and no @mentions (they notify
+// people).
 const plainText = (maxLength: number) =>
   Schema.String.check(
     Schema.isMinLength(1),
@@ -24,6 +28,11 @@ const plainText = (maxLength: number) =>
     ),
     Schema.makeFilter((text) =>
       mentionPattern.test(text) ? "must not @mention anyone" : undefined
+    ),
+    Schema.makeFilter((text) =>
+      linkDefinitionPattern.test(text)
+        ? "must not define hidden Markdown links"
+        : undefined
     )
   );
 

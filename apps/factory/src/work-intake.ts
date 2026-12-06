@@ -5,6 +5,7 @@
 // access control; Grok Bot's "Ask first" is not.
 import { Clock, Context, DateTime, Effect, Layer } from "effect";
 
+import { requestWindow } from "./github";
 import { GitHub } from "./github-client";
 import type { GitHubClientError } from "./github-client-error";
 import { repositoryConfig } from "./repository";
@@ -16,7 +17,12 @@ const agentLabel = "ready-for-agent";
 // Bounds on what Grok Bot can start, counted from GitHub (no storage).
 const intakeLimits = { openRequests: 10, requestsPerHour: 5 } as const;
 
-const hour = 60 * 60 * 1000;
+const minute = 60 * 1000;
+const hour = 60 * minute;
+
+// How long after filing a retry may still add the label. Later, a missing
+// label means the developer took it off, and the factory leaves it off.
+const labelRetryWindow = 10 * minute;
 
 interface FiledWork {
   readonly duplicate: boolean;
@@ -55,8 +61,15 @@ export class WorkIntake extends Context.Service<
         const { repository: found, viewer } =
           yield* github.factoryRequests(repository);
 
+        const now = yield* Clock.currentTimeMillis;
+
+        const age = (createdAt: string) =>
+          now - DateTime.toEpochMillis(DateTime.makeUnsafe(createdAt));
+
+        const owned = found?.issues.nodes ?? [];
+
         // Only issues this token filed, with the factory's footer.
-        const filed = (found?.issues.nodes ?? []).flatMap((issue) => {
+        const filed = owned.flatMap((issue) => {
           const footer = filedRequest(issue.body);
 
           return issue.author?.login === viewer.login && footer !== undefined
@@ -73,7 +86,7 @@ export class WorkIntake extends Context.Service<
             return { refused: "key_used_for_other_kind" } as const;
           }
 
-          // A retry after the label call failed: finish it.
+          // A retry soon after the label call failed: finish it.
           const unlabelled = !retried.labels.nodes.some(
             (label) => label.name === agentLabel
           );
@@ -81,7 +94,8 @@ export class WorkIntake extends Context.Service<
           if (
             kind === "implementation" &&
             retried.state === "OPEN" &&
-            unlabelled
+            unlabelled &&
+            age(retried.createdAt) < labelRetryWindow
           ) {
             yield* github.addLabels(repository, retried.number, [agentLabel]);
           }
@@ -95,17 +109,17 @@ export class WorkIntake extends Context.Service<
           } as const;
         }
 
-        const now = yield* Clock.currentTimeMillis;
-
-        const lastHour = filed.filter(
-          (issue) =>
-            DateTime.toEpochMillis(DateTime.makeUnsafe(issue.createdAt)) >
-            now - hour
-        );
-
+        const lastHour = filed.filter((issue) => age(issue.createdAt) < hour);
         const open = filed.filter((issue) => issue.state === "OPEN");
 
+        // A full window still inside the hour may hide older requests: refuse
+        // rather than count short.
+        const windowFull =
+          owned.length >= requestWindow &&
+          age(owned.at(-1)?.createdAt ?? "1970-01-01T00:00:00Z") < hour;
+
         if (
+          windowFull ||
           lastHour.length >= intakeLimits.requestsPerHour ||
           open.length >= intakeLimits.openRequests
         ) {

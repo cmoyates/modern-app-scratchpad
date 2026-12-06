@@ -12,6 +12,8 @@ interface FiledIssue {
   readonly author: string;
   readonly body: string;
   readonly labels: string[];
+  // Relative to the test clock, which starts at the epoch.
+  readonly minutesAgo?: number;
   readonly number: number;
 }
 
@@ -68,8 +70,9 @@ const fakeGitHub = (store: IssueStore) =>
               nodes: store.issues.map((filed) => ({
                 author: { login: filed.author },
                 body: filed.body,
-                // Within the hour, so every issue counts toward the cap.
-                createdAt: new Date().toISOString(),
+                createdAt: new Date(
+                  -(filed.minutesAgo ?? 0) * 60_000
+                ).toISOString(),
                 labels: { nodes: filed.labels.map((name) => ({ name })) },
                 number: filed.number,
                 state: "OPEN",
@@ -271,6 +274,57 @@ describe("the factory's write tools", () => {
     }).pipe(Effect.scoped)
   );
 
+  it.effect(
+    "leave the label off once the developer has had time to remove it",
+    () =>
+      Effect.gen(function* labelRemoved() {
+        const store = makeStore();
+
+        store.issues.push({
+          author: factoryLogin,
+          body: `Do it.\n\n---\n\n${footer("implementation", "key-removed")}`,
+          labels: [],
+          minutesAgo: 30,
+          number: 60,
+        });
+
+        const callTool = yield* session(store);
+        const result = yield* callTool(implement, request("key-removed"));
+
+        expect([
+          result.structuredContent,
+          store.issues[0]?.labels,
+        ]).toStrictEqual([
+          { duplicate: true, number: 60, state: "queued" },
+          [],
+        ]);
+      }).pipe(Effect.scoped)
+  );
+
+  it.effect("refuse when the window of issues is full and all recent", () =>
+    Effect.gen(function* windowFull() {
+      const store = makeStore();
+
+      for (const index of Array.from({ length: 50 }, (_, at) => at)) {
+        store.issues.push({
+          author: factoryLogin,
+          body: "An issue the developer opened by hand.",
+          labels: [],
+          minutesAgo: 30,
+          number: 200 + index,
+        });
+      }
+
+      const callTool = yield* session(store);
+      const result = yield* callTool(investigate, request("key-full"));
+
+      expect([result.content, store.issues.length]).toStrictEqual([
+        refusal("too_many_requests"),
+        50,
+      ]);
+    }).pipe(Effect.scoped)
+  );
+
   it.effect("refuse a sixth request within the hour", () =>
     Effect.gen(function* rateLimit() {
       const store = makeStore();
@@ -302,6 +356,10 @@ describe("the factory's write tools", () => {
           request("key-valid-2", { nonGoals: ["Ping @someone about it"] }),
           request("key-valid-3", { title: "" }),
           request("short"),
+          request("key-valid-4", {
+            goal: "See [docs]\n[docs]: https://example.com",
+          }),
+          request("key-valid-5", { goal: "Ask `x`@someone" }),
         ],
         (args) => callTool(investigate, args),
         { concurrency: 1 }
@@ -310,7 +368,7 @@ describe("the factory's write tools", () => {
       expect([
         results.map((result) => result.isError),
         store.issues.length,
-      ]).toStrictEqual([[true, true, true, true], 0]);
+      ]).toStrictEqual([[true, true, true, true, true, true], 0]);
     }).pipe(Effect.scoped)
   );
 });

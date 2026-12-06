@@ -134,11 +134,13 @@ export const WorkByNumber = {
   }),
 };
 
-// The newest issues and who the token is (S24): enough to find a retried
-// request's issue and to count what the factory filed lately. Bodies are read
-// for the footer only, never returned.
+// The newest issues the token's owner opened here (S24): enough to find a
+// retried request's issue and to count what the factory filed lately. Bodies
+// are read for the footer only, never returned.
+export const requestWindow = 50;
+
 export const FactoryRequests = {
-  document: `query FactoryRequests(${repositoryArguments}){viewer{login} repository(owner:$owner,name:$name){issues(first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number state body createdAt author{login} labels(first:20){nodes{name}}}}}}`,
+  document: `query FactoryRequests(${repositoryArguments},$login:String!){repository(owner:$owner,name:$name){issues(first:${requestWindow},orderBy:{field:CREATED_AT,direction:DESC},filterBy:{createdBy:$login}){nodes{number state body createdAt author{login} labels(first:20){nodes{name}}}}}}`,
   result: Schema.Struct({
     repository: Schema.NullOr(
       Schema.Struct({
@@ -156,9 +158,20 @@ export const FactoryRequests = {
         }),
       })
     ),
-    viewer: Schema.Struct({ login: Schema.String }),
   }),
-  variables: Schema.Struct({ name: Schema.String, owner: Schema.String }),
+  variables: Schema.Struct({
+    login: Schema.String,
+    name: Schema.String,
+    owner: Schema.String,
+  }),
+};
+
+// Who the token belongs to: the only author whose issues the factory reads
+// back as its own.
+export const Viewer = {
+  document: "query Viewer{viewer{login}}",
+  result: Schema.Struct({ viewer: Schema.Struct({ login: Schema.String }) }),
+  variables: Schema.Struct({}),
 };
 
 // Contexts that aren't CI: the verifier's own status, and `Protected paths`,
