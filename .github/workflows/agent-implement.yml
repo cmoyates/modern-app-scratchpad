@@ -120,3 +120,54 @@ jobs:
             | if length == 0 then "No refused calls."
               else .[] | "\(.tool_name): \((.tool_input.command // .tool_input.file_path // .tool_input.path // "") | tostring | .[0:200])"
               end' "$EXECUTION_FILE" || echo "No execution file to read."
+
+  # S25: a run that failed, or ended without an open PR for the issue, is
+  # stuck work. Assigning the issue reaches the developer through their Grok
+  # Bot watcher. A run that opened a PR is followed up by Agent verify.
+  notify:
+    name: Notify
+    needs: implement
+    if: always() && needs.implement.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Assign the issue if no PR came of the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE: ${{ github.event.issue.number }}
+          RESULT: ${{ needs.implement.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          owner_name=${REPO%/*}
+          repo_name=${REPO#*/}
+          # GraphQL variables, not shell ones.
+          # shellcheck disable=SC2016
+          query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){closedByPullRequestsReferences(first:10,includeClosedPrs:false){nodes{number state}}}}}'
+          # Open PRs that close the issue, or on the action's branch for it.
+          count_open_prs() {
+            linked=$(gh api graphql -F owner="$owner_name" -F name="$repo_name" -F number="$ISSUE" -f query="$query" \
+              -q '[.data.repository.issue.closedByPullRequestsReferences.nodes[] | select(.state == "OPEN")] | length')
+            branched=$(gh pr list --repo "$REPO" --state open --json headRefName \
+              -q '[.[] | select(.headRefName | startswith("claude/issue-'"$ISSUE"'-"))] | length')
+            echo $((linked + branched))
+          }
+          open_prs=$(count_open_prs)
+          if [ "$RESULT" = success ] && [ "$open_prs" -eq 0 ]; then
+            # The PR's `Closes #N` link can lag its creation.
+            sleep 30
+            open_prs=$(count_open_prs)
+          fi
+          if [ "$RESULT" = success ] && [ "$open_prs" -gt 0 ]; then
+            echo "Run opened a PR for #$ISSUE; Agent verify follows it up."
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/issues/$ISSUE/assignees" -f "assignees[]=$OWNER" >/dev/null
+          gh api -X POST "repos/$REPO/issues/$ISSUE/comments" \
+            -f body="Factory: the agent run ended ($RESULT) without an open PR for this issue. Run: $RUN_URL" >/dev/null
+          echo "Assigned #$ISSUE to $OWNER: run $RESULT, $open_prs open PR(s)."
