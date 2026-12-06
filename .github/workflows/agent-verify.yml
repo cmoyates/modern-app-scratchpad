@@ -320,6 +320,8 @@ jobs:
       issues: write
       pull-requests: write
       statuses: write
+    outputs:
+      push_items: ${{ steps.notify.outputs.push_items }}
     steps:
       - name: Publish the verdict
         id: publish
@@ -442,6 +444,7 @@ jobs:
       # assigned issue means "stuck". Only for the PR's current head: a stale
       # verdict waits for the newer run.
       - name: Notify the developer
+        id: notify
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -454,6 +457,12 @@ jobs:
           CURRENT: ${{ steps.publish.outputs.current }}
         run: |
           set -euo pipefail
+          # Each notification also goes to Grok Bot (grokbot-push.yml).
+          items='[]'
+          push() {
+            items=$(jq -c --arg event "$1" --arg kind "$2" --argjson number "$3" '. + [{event: $event, kind: $kind, number: $number}]' <<<"$items")
+          }
+          trap 'echo "push_items=$items" >>"$GITHUB_OUTPUT"' EXIT
 
           if [ "$CURRENT" != "$HEAD_SHA" ]; then
             echo "PR #$PR moved on to ${CURRENT:0:7}; the newer run notifies."
@@ -485,6 +494,7 @@ jobs:
             for number in $issues; do
               gh api -X POST "repos/$REPO/issues/$number/assignees" -f "assignees[]=$OWNER" >/dev/null
               gh api -X POST "repos/$REPO/issues/$number/comments" -f body="Factory: $reason. Run: $RUN_URL" >/dev/null
+              push assigned issue "$number"
               echo "Assigned #$number to $OWNER: $reason."
             done
             exit 0
@@ -510,8 +520,20 @@ jobs:
           if [ "$author" = "$OWNER" ]; then
             # GitHub refuses a review request to the PR's own author.
             gh api -X POST "repos/$REPO/issues/$PR/assignees" -f "assignees[]=$OWNER" >/dev/null
+            push assigned pr "$PR"
             echo "Assigned PR #$PR to its author $OWNER ($VERDICT)."
             exit 0
           fi
           gh api -X POST "repos/$REPO/pulls/$PR/requested_reviewers" -f "reviewers[]=$OWNER" >/dev/null
+          push review_requested pr "$PR"
           echo "Requested $OWNER's review on PR #$PR ($VERDICT)."
+
+  grokbot:
+    name: Grok Bot
+    needs: publish
+    if: always() && needs.publish.outputs.push_items != '' && needs.publish.outputs.push_items != '[]'
+    permissions: {}
+    uses: ./.github/workflows/grokbot-push.yml
+    with:
+      items: ${{ needs.publish.outputs.push_items }}
+    secrets: inherit

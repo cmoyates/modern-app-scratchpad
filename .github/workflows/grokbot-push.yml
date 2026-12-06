@@ -1,0 +1,65 @@
+# Pushes the factory's notifications to Grok Bot's webhook routine, which
+# runs Factory review prep on each item (#196). Grok Bot's native GitHub
+# triggers miss some (a PR assigned after it opened; issue assignments), so
+# the workflows that notify the developer also call this, at the same moment.
+#
+# Each event is a small JSON body of ids only (Grok Bot reads the rest
+# through the factory's MCP tools), signed Stripe-style:
+# `X-Factory-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`.
+# The URL and secret live in the `main`-only `grokbot-push` environment.
+# Delivery is best effort: a failure never fails the caller (the GitHub
+# notification itself already happened).
+name: Grok Bot push
+
+on:
+  workflow_call:
+    inputs:
+      items:
+        description: 'JSON array of {"event": "review_requested"|"assigned", "kind": "pr"|"issue", "number": N}'
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      items:
+        description: 'JSON array of {"event", "kind", "number"} (a test push)'
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  push:
+    name: Push
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: grokbot-push
+    continue-on-error: true
+    steps:
+      - name: Post each event, signed
+        env:
+          URL: ${{ secrets.GROKBOT_WEBHOOK_URL }}
+          SECRET: ${{ secrets.GROKBOT_WEBHOOK_SECRET }}
+          ITEMS: ${{ inputs.items }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ -z "$URL" ] || [ -z "$SECRET" ]; then
+            echo "grokbot-push secrets not set; nothing sent."
+            exit 0
+          fi
+          # Only known events and kinds, and integer numbers, leave here.
+          valid=$(jq -c '[.[] | select((.event | IN("review_requested", "assigned")) and (.kind | IN("pr", "issue")) and (.number | type == "number" and . == floor and . > 0)) | {event, kind, number}]' <<<"$ITEMS")
+          count=$(jq length <<<"$valid")
+          for index in $(seq 0 $((count - 1))); do
+            body=$(jq -c --argjson i "$index" --arg repo "$REPO" --arg id "$RUN_ID-$RUN_ATTEMPT-$index" \
+              '.[$i] | {version: 1, id: $id, repository: $repo} + .' <<<"$valid")
+            t=$(date +%s)
+            signature=$(printf '%s.%s' "$t" "$body" | openssl dgst -sha256 -hmac "$SECRET" -hex | sed 's/^.*= //')
+            status=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-all-errors --max-time 20 \
+              -H 'content-type: application/json' \
+              -H "X-Factory-Signature: t=$t,v1=$signature" \
+              --data-binary "$body" "$URL" || echo failed)
+            echo "$(jq -r '"\(.event) \(.kind) #\(.number)"' <<<"$body"): $status"
+          done

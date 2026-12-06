@@ -144,8 +144,11 @@ jobs:
     permissions:
       issues: write
       pull-requests: read
+    outputs:
+      push_items: ${{ steps.notify.outputs.push_items }}
     steps:
       - name: Assign the issue if no PR came of the run
+        id: notify
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -155,6 +158,12 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
+          # Each notification also goes to Grok Bot (grokbot-push.yml).
+          items='[]'
+          push() {
+            items=$(jq -c --arg event "$1" --arg kind "$2" --argjson number "$3" '. + [{event: $event, kind: $kind, number: $number}]' <<<"$items")
+          }
+          trap 'echo "push_items=$items" >>"$GITHUB_OUTPUT"' EXIT
           owner_name=${REPO%/*}
           repo_name=${REPO#*/}
           # GraphQL variables, not shell ones.
@@ -179,6 +188,17 @@ jobs:
             exit 0
           fi
           gh api -X POST "repos/$REPO/issues/$ISSUE/assignees" -f "assignees[]=$OWNER" >/dev/null
+          push assigned issue "$ISSUE"
           gh api -X POST "repos/$REPO/issues/$ISSUE/comments" \
             -f body="Factory: the agent run ended ($RESULT) without an open PR for this issue. Run: $RUN_URL" >/dev/null
           echo "Assigned #$ISSUE to $OWNER: run $RESULT, $open_prs open PR(s)."
+
+  grokbot:
+    name: Grok Bot
+    needs: notify
+    if: always() && needs.notify.outputs.push_items != '' && needs.notify.outputs.push_items != '[]'
+    permissions: {}
+    uses: ./.github/workflows/grokbot-push.yml
+    with:
+      items: ${{ needs.notify.outputs.push_items }}
+    secrets: inherit
