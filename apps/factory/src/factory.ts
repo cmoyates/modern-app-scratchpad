@@ -231,7 +231,7 @@ export default class Factory extends Cloudflare.Worker<Factory>()(
 // Free plan's 10 ms budget (#173). It memoizes that build per entrypoint, so
 // starting it here, at isolate startup (global scope's own budget), lets the
 // bridge reuse it. `getWorkerExport` is Alchemy's internal API (no public
-// eager-init option yet; requested upstream): if it fails, or outside
+// eager-init option yet: alchemy-run/alchemy#4172): if it fails, or outside
 // workerd, the first event builds as before.
 void Effect.runPromise(
   Config.all({
