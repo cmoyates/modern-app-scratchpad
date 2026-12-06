@@ -23,6 +23,7 @@ import {
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
 import {
   Config,
+  ConfigProvider,
   Effect,
   Layer,
   Option,
@@ -76,6 +77,26 @@ const McpLive = McpServer.layerHttp({
 // (`HttpRouter.toWebHandler`).
 const syncScheduler = new Scheduler.MixedScheduler("sync");
 
+// Built at isolate startup, in global scope's own CPU budget rather than the
+// first request's (#173). workerd lets a module import `cloudflare:workers`
+// while it evaluates (Alchemy does the same); outside workerd (the deploy,
+// tests) the import fails and this is `None`.
+const prebuiltMcp = Effect.runPromise(
+  Effect.tryPromise(async () => await import("cloudflare:workers")).pipe(
+    Effect.flatMap((workerd) =>
+      HttpRouter.toHttpEffect(McpLive).pipe(
+        Scope.provide(Scope.makeUnsafe()),
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromUnknown(workerd.env)
+        )
+      )
+    ),
+    Effect.option,
+    Effect.provideService(Scheduler.Scheduler, syncScheduler)
+  )
+);
+
 const unauthorized = () =>
   HttpServerResponse.text("Unauthorized", {
     headers: { "www-authenticate": "Bearer" },
@@ -113,10 +134,18 @@ export default class Factory extends Cloudflare.Worker<Factory>()(
     const isolateScope = yield* Effect.scope;
 
     const mcp = yield* Effect.cached(
-      HttpRouter.toHttpEffect(McpLive).pipe(
-        Scope.provide(isolateScope),
-        Effect.provideService(Scheduler.Scheduler, syncScheduler),
-        Effect.orDie
+      Effect.promise(async () => await prebuiltMcp).pipe(
+        Effect.flatMap(
+          Option.match({
+            onNone: () =>
+              HttpRouter.toHttpEffect(McpLive).pipe(
+                Scope.provide(isolateScope),
+                Effect.provideService(Scheduler.Scheduler, syncScheduler),
+                Effect.orDie
+              ),
+            onSome: Effect.succeed,
+          })
+        )
       )
     );
 
