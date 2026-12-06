@@ -360,6 +360,9 @@ describe("the factory's write tools", () => {
             goal: "See [docs]\n[docs]: https://example.com",
           }),
           request("key-valid-5", { goal: "Ask `x`@someone" }),
+          request("key-valid-6", {
+            goal: "Quoted\n> [docs]: https://example.com",
+          }),
         ],
         (args) => callTool(investigate, args),
         { concurrency: 1 }
@@ -368,7 +371,7 @@ describe("the factory's write tools", () => {
       expect([
         results.map((result) => result.isError),
         store.issues.length,
-      ]).toStrictEqual([[true, true, true, true, true, true], 0]);
+      ]).toStrictEqual([[true, true, true, true, true, true, true], 0]);
     }).pipe(Effect.scoped)
   );
 });
