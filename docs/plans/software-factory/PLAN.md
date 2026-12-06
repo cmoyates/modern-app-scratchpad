@@ -39,7 +39,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S20 | Durable Effect orchestrator, only if justified | G20 | todo | decision + infra approval |
 | S21 | Factory effectiveness metrics | — | todo | starts with S14 |
 | S22 | Grok Bot: research and stable factory interface (#89) | — | in review ([GROKBOT.md](GROKBOT.md)) | S13 |
-| S23 | Read-only factory MCP Worker, connected to Grok Bot | — | done (#172; live) | — |
+| S23 | Read-only factory MCP Worker, connected to Grok Bot | — | done (#174; live) | — |
 | S24 | Conversational work intake (queue investigation or implementation) | — | done (#178; live) | — |
 | S25 | Phone notifications when work needs the developer | — | done (#181 on `main`; native GitHub signals, no webhook) | first agent PR exercises the request and fail paths |
 | S26 | Merge on the developer's GitHub approval | — | todo | S25; ruleset change |
