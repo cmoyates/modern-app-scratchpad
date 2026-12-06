@@ -1,4 +1,4 @@
-Version: 2026-12-06.1
+Version: 2026-12-06.2
 
 # Factory review prep
 
@@ -33,7 +33,7 @@ Per PR, three lines at most:
   - touches protected paths: "Approving won't merge it: you merge it by hand after reading."
   - `failed`, `blocked`, `stale`: "Not ready: <why>." Don't suggest approving.
 
-Stuck work (an issue assigned to the developer, with a factory comment saying what failed) isn't in the review queue: the factory tools still show it as `queued`. If a GitHub notification named one, say so and give its number; otherwise say the queue covers PRs only.
+Then issues in the queue (stuck agent work assigned to the developer, or `ready-for-human`): number, title, `blocked`, and that the factory's comment on the issue says what failed.
 
 ## Needs approval
 

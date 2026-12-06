@@ -13,7 +13,7 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 **Limitations:**
 
 - Installed only when the developer pastes them into Grok Bot; the repo copy and the Bot's can drift (the version line shows it).
-- Stuck issues assigned to the developer read `queued` in the tools, so the skills can't list them.
+- Stuck issues assigned to the developer read `queued` in the tools (fixed by #188, live; review prep and decisions at version .2).
 - The skills shape reports; the limits are in the tools and GitHub.
 
 **Next:** the developer installs them; then the plan's later slices.
