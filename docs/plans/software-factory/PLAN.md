@@ -242,6 +242,7 @@ Grok Bot is never a second execution path.
   - `main`'s `tools/protected-paths.ts` finds no protected change (CI's `Protected paths` runs the PR's own copy).
 
   Otherwise it comments what's missing. The token is the developer's fine-grained one in the `factory-merge` environment, which only `main` can use. The ruleset requires one approval, with the admin bypass kept.
+
 - **S27 Skills and charter.**
   - Canonical Grok Bot skills in this repo: chief of staff, intake, review prep, daily briefing, status, decisions. Plus the install and update steps, since repo skills don't sync to Grok Bot by themselves.
   - The charter: factory tools are the truth; it distinguishes requested, queued, implemented, verified, merged and deployed; and it reports uncertainty.
