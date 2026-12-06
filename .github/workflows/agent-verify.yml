@@ -160,6 +160,9 @@ jobs:
       pull-requests: read
     env:
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
+      # Headless: a backgrounded command (Claude Code moves long ones there
+      # by itself) never wakes the agent, so its run ends early (#191).
+      CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
     outputs:
       verdict: ${{ steps.claude.outputs.structured_output }}
       conclusion: ${{ steps.claude.outputs.conclusion }}
