@@ -5,6 +5,7 @@ import * as Alchemy from "alchemy";
 import * as Effect from "effect/Effect";
 
 import AuthWorker from "./apps/auth/src/auth.ts";
+import Factory from "./apps/factory/src/factory.ts";
 import Session from "./apps/session/src/session.ts";
 import Sync from "./apps/sync/src/sync.ts";
 import { Website } from "./apps/web/website.resource.ts";
@@ -41,11 +42,13 @@ export default Alchemy.Stack(
     yield* Sync;
     yield* AuthWorker;
     yield* Session;
+    const factory = yield* Factory;
     yield* seedStimuli;
     const website = yield* Website;
 
     return {
       databaseName: database.databaseName,
+      factoryUrl: factory.url.as<string>(),
       websiteUrl: website.url.as<string>(),
     };
   })

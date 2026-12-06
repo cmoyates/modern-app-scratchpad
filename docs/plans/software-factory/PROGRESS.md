@@ -6,6 +6,22 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-06 · S23 read-only factory MCP · PR open
+
+**Done:** `apps/factory`, a Worker serving four read-only MCP tools over GitHub (`factory_get_status`, `factory_list_work`, `factory_get_work`, `factory_get_review_queue`), behind a bearer token. The design is S22's (`GROKBOT.md`, #168); `effect/ai` was allowed in #171 and #172.
+
+**Evidence:** a GitHub failure logs its kind and status on the request's event (checked on a throwaway stage with a bad token, through a session). 24 tests (the lifecycle mapping, the tools through `McpTest`, the token check). On a throwaway stage, Grok Bot connected, listed the four tools and called `factory_get_status` with real data: 42 items, 8 waiting on the developer. The stage is destroyed.
+
+**Limitations:**
+
+- Grok Bot uses MCP 2025-11-25 with sessions, held in the isolate's memory. A request on another isolate gets 404 and must reconnect; Grok Bot's reconnect is unverified. Developer's call: keep it until it causes trouble.
+- A fresh isolate spends 45–60 ms CPU and warm requests up to 25 ms, against the Free plan's 10 ms. Accepted for now; #173.
+- Not deployed to a real stage: that and the production tokens are the developer's.
+
+**Next:** S24 (write tools behind GitHub approval).
+
+---
+
 ## 2026-12-05 · S14 implementer loop, product work · in progress
 
 **Runs:**
@@ -23,15 +39,18 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 For each merged PR, the developer checked the diff, re-ran mutants by hand, and ran the live browser check with `verify-web` at 390 and 1280 wide.
 
 **Loop fixes the runs forced:**
+
 - **#147:** `verify:pr`'s output gets cut off, so run the steps one at a time. `bunx fallow` and `bun run build` are allowed.
 - **#149:** rebase onto `main` before pushing. GitHub refuses the App a branch that is behind `main` on a workflow file.
 
 **Open gaps:**
+
 1. **Merges during a run.** A branch still goes stale when `main` moves between the agent's push and the developer's review. #159 conflicted in the verify-web README after #150 merged, and CI never ran on it. The developer merged `main` in by hand.
 2. **The verifier can't check UI.** It can't run a browser, so every UI PR gets `inconclusive`, and the live check is still the developer's. That closes when CI can run the app (S7).
 3. **Edits beyond the issue.** In #159 the agent added a `Checkbox` primitive and also swapped it into `notes.tsx`, which the issue didn't ask for. The swap follows the repo's rule against raw inputs, but it changes a page outside the issue. The live check caught nothing broken.
 
 **After the batch:** 7 issues, each done in one agent run since the loop fixes. A run's refused calls fell from 2 to 0.
+
 - **Stale branches:** only #159 hit gap 1.
 - **Merges:** the developer merged every product PR after the live check, and the agent's test PR (#163) was merged under the standing OK.
 

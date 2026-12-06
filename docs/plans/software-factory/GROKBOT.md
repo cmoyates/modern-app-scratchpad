@@ -8,8 +8,8 @@ Sources: the Grok Bot docs pages [overview](https://docs.grok.com/grok-bot/overv
 
 | Question | Answer | Consequence |
 | --- | --- | --- |
-| Remote MCP transport | Streamable HTTP is the default for remote servers. Legacy HTTP and SSE is a fallback. | Effect's `McpServer.layerHttpRequestScoped` (Streamable HTTP, built per request for serverless hosts) fits a Worker. |
-| MCP authentication | OAuth 2.1 with PKCE, or static bearer tokens and custom headers set on the connector. Tokens "stay on the connector backend". | A revocable bearer token checked in `HttpRouter.middleware` is enough. No OAuth server needed. |
+| Remote MCP transport | Streamable HTTP is the default for remote servers. Legacy HTTP and SSE is a fallback. | Effect's `McpServer.layerHttp` (Streamable HTTP). See "S23: transport, measured" below. |
+| MCP authentication | OAuth 2.1 with PKCE, or static bearer tokens and custom headers set on the connector. Tokens "stay on the connector backend". | A revocable bearer token, checked in the Worker's fetch handler before MCP, is enough. No OAuth server needed. |
 | Works with the developer's computer off | Yes. Cloud work continues with the laptop closed, and remote calls come from published static egress IPs. | S23's acceptance test is reachable. |
 | Connector scope | "Apps are account-wide." Individual tools can be enabled or disabled; there is no read-only mode per connector. Tools' `readOnlyHint` is read. | Confirms the decision: no GitHub connector with write scope. The factory MCP token itself must be unable to review or merge. |
 | Approvals | Per action: "Allow once", "Always allow", "Deny", plus "Ask first" rules (up to 20). A background routine's card expires after 30 minutes. | S24's write tools get an "Ask first" rule, and `readOnlyHint: false`. |
@@ -54,10 +54,18 @@ An Effect service over GitHub, in the MCP Worker. It needs no new storage: GitHu
 
 **One gap in the plan's list:** a PR with checks green and a verifier `pass` that waits for the developer has no state. The proposal is `awaiting-approval`, kept separate so that accepting or verifying work never reads as done.
 
-**Built on (all in the installed Effect):** `McpServer.layerHttpRequestScoped` with `HttpRouter.toWebHandler`, a `Toolkit` of `Tool`s with Schema parameters and results, and the GitHub REST API through `HttpClient`. `effect/ai` is unstable and isn't in `allowedUnstableApis` yet. Adding it changes `tsconfig.base.json`, a protected path, so it goes in its own PR at the start of S23.
+**Built on (all in the installed Effect):** `McpServer.layerHttp` turned into the Worker's fetch handler with `HttpRouter.toHttpEffect`, a `Toolkit` of `Tool`s with Schema parameters and results, and the GitHub GraphQL API through `HttpClient` (`effect/graphql` is experimental, so not allowed). The `effect/ai` MCP modules were added to `allowedUnstableApis` in their own PRs (#171, #172).
+
+## S23: transport, measured
+
+Measured against a throwaway stage with Grok Bot connected (2026-12-06):
+
+- **Grok Bot speaks MCP 2025-11-25 and opens a session** (`initialize`, then `mcp-session-id` on each request). It doesn't use the session-free 2026-07-28 revision, so `McpServer.layerHttpRequestScoped` (2026-07-28 only) can't serve it. It also opens a `GET` stream, which the server answers 405; Grok Bot carries on.
+- **Sessions live in the isolate's memory** (`McpServer.layerHttp`, built once per isolate). A request that reaches another isolate gets 404 for its session id and the client must open a new session, as the MCP spec requires. Every tool only reads, so a retry is harmless. Grok Bot's runs never hit one, so its reconnect is unverified. Developer's call: keep sessions in memory, no Durable Object, until a 404 causes trouble.
+- **CPU:** building the server on a fresh isolate takes 45–60 ms, over the Free plan's 10 ms. Warm requests take 2–25 ms. Accepted for now; #173 is to bring it down.
 
 ## Changes to the plan
 
 - **S25:** use Grok Bot's native GitHub trigger for "a PR needs you" (review requested or assigned, CI result). Keep the webhook only for factory failures, as a minimal envelope.
-- **S23:** add `awaiting-approval` to the lifecycle. Enable `effect/ai` in its own protected PR.
+- **S23:** add `awaiting-approval` to the lifecycle. Enable `effect/ai` in its own protected PR. Done: sessions in memory, cold-start CPU accepted (#173).
 - **New open question, before S25:** what the GitHub connection behind the native trigger can do.
