@@ -9,11 +9,19 @@
 # - publish: no checkout; applies the verdict to the gate's issue only, with
 #   labels from a fixed set.
 #
-# This first version runs by hand (`workflow_dispatch`) and starts nothing:
-# a `ready-for-agent` label added with this job's token starts no workflow.
+# Starts when the owner adds `needs-triage`, or by dispatch (the PostHog
+# labeller, whose label starts nothing, dispatches it). `ready-for-agent`
+# starts the implementer only for issues by the owner or PostHog's app
+# (D-019): publish adds that label with the owner's issues token, from the
+# `main`-only `factory-triage` environment, after re-reading the author
+# itself. Anyone else's issue gets the label with this job's token, which
+# starts nothing, and is assigned to the developer.
 name: Agent triage
 
 on:
+  issues:
+    types:
+      - labeled
   workflow_dispatch:
     inputs:
       issue:
@@ -24,12 +32,14 @@ on:
 permissions: {}
 
 concurrency:
-  group: agent-triage-${{ inputs.issue }}
+  group: agent-triage-${{ github.event.issue.number || inputs.issue }}
   cancel-in-progress: false
 
 jobs:
   gate:
     name: Gate
+    # Labels need write or triage access; the owner adds `needs-triage`.
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'needs-triage' && github.event.sender.login == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          INPUT_ISSUE: ${{ inputs.issue }}
+          INPUT_ISSUE: ${{ github.event.issue.number || inputs.issue }}
         run: |
           set -euo pipefail
           issue="$INPUT_ISSUE"
@@ -179,13 +189,16 @@ jobs:
     if: always() && needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    environment: factory-triage
     # Writes to the gate's issue only. No checkout.
     permissions:
+      actions: read
       issues: write
     steps:
       - name: Apply the verdict
         env:
           GH_TOKEN: ${{ github.token }}
+          START_TOKEN: ${{ secrets.FACTORY_TRIAGE_TOKEN }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -231,17 +244,35 @@ jobs:
           gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -F body=@comment.md >/dev/null
 
           gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/needs-triage" >/dev/null || true
-          gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$category" -f "labels[]=$state" >/dev/null
+          # `ready-for-agent` is added below, once: added here it would
+          # already be on the issue, and the owner's add would start nothing.
+          if [ "$state" = ready-for-agent ]; then
+            gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$category" >/dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$category" -f "labels[]=$state" >/dev/null
+          fi
 
           case "$state" in
             wontfix)
               gh api -X PATCH "repos/$REPO/issues/$ISSUE" -f state=closed -f state_reason=not_planned >/dev/null
               echo "#$ISSUE: $category, wontfix ($reason), closed." ;;
             ready-for-agent)
-              # This token's label starts nothing: the developer starts it by
-              # re-applying the label.
-              assign_owner
-              echo "#$ISSUE: $category, ready-for-agent; assigned to $OWNER to start." ;;
+              # Auto-start (D-019): the owner's issues and PostHog's, re-read
+              # here, and at most 5 implementer runs in the last hour.
+              author=$(gh api "repos/$REPO/issues/$ISSUE" -q .user.login)
+              since=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+              recent=$(gh api "repos/$REPO/actions/workflows/agent-implement.yml/runs?created=>$since&per_page=100" -q '.total_count')
+              if { [ "$author" = "$OWNER" ] || [ "$author" = "posthog[bot]" ]; } && [ "$recent" -lt 5 ] && [ -n "$START_TOKEN" ]; then
+                GH_TOKEN="$START_TOKEN" gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=ready-for-agent" >/dev/null
+                echo "#$ISSUE: $category, ready-for-agent; started (author $author)."
+              else
+                # This token's label starts nothing: the developer starts it
+                # by re-applying the label.
+                gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=ready-for-agent" >/dev/null
+                assign_owner
+                gh api -X POST "repos/$REPO/issues/$ISSUE/comments" -f body="Factory: triaged ready-for-agent, not started (author $author, $recent implementer runs in the last hour). Re-apply \`ready-for-agent\` to start it." >/dev/null
+                echo "#$ISSUE: $category, ready-for-agent; not started (author $author, $recent runs in the last hour)."
+              fi ;;
             ready-for-human)
               assign_owner
               echo "#$ISSUE: $category, ready-for-human; assigned to $OWNER." ;;

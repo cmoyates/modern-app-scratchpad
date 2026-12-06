@@ -141,3 +141,13 @@ Auto-merge needs GitHub itself to enforce the required checks, and D-011 provide
 - **Ruleset:** `main` requires 1 approval; the admin bypass stays, so the developer can still merge their own PRs and protected changes.
 - **Agents:** an approval is a merge. An agent never submits an approving review, as the developer or otherwise.
 - **Trust ladder:** this is a rung, not the top. Agent auto-merge without an approval is for the developer to decide later, on evidence.
+
+## D-019 Triage runs by itself and starts the agent on trusted issues
+
+2026-12-06, the developer's decision. Status: in force. Builds on D-018: a rung up the trust ladder.
+
+- **What:** `needs-triage` on an issue (added by the developer, or by the PostHog labeller's dispatch) runs `Agent triage`: the vendored `triage` skill, unattended, as a read-only model returning a verdict; a publish job applies it to that issue only. `wontfix` closes the issue.
+- **Auto-start:** `ready-for-agent` starts the implementer when the issue's author is the developer (Grok Bot's intake included) or PostHog's app, and fewer than 5 implementer runs started in the last hour. The label is added with the developer's issues token (the factory's, reused) from the `main`-only `factory-triage` environment. Anyone else's issue gets the label without a start, and is assigned to the developer.
+- **Why trusted authors only:** a stranger's text must not steer an agent that writes code. Issue creation is also limited to collaborators (repository setting, 2026-12-06); PostHog's app still files.
+- **What the implementer reads:** the issue body, the developer's comments, and the triage brief (posted by `github-actions[bot]`, which only this repository's workflows can post as).
+- **Not yet:** `.out-of-scope/` notes for rejected enhancements; a `needs-info` issue returning to triage when the reporter answers.
