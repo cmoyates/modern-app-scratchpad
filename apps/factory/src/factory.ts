@@ -21,6 +21,7 @@ import {
   withWideEvent,
 } from "@repo/observability/wide-event";
 import { withWorkerEnvironment } from "@repo/observability/worker-environment";
+import { runtimeConfigProvider } from "alchemy/Runtime";
 import {
   Config,
   ConfigProvider,
@@ -81,18 +82,27 @@ const syncScheduler = new Scheduler.MixedScheduler("sync");
 // first request's (#173). workerd lets a module import `cloudflare:workers`
 // while it evaluates (Alchemy does the same); outside workerd (the deploy,
 // tests) the import fails and this is `None`.
+type McpHandler = Effect.Success<ReturnType<typeof HttpRouter.toHttpEffect>>;
+
 const prebuiltMcp = Effect.runPromise(
   Effect.tryPromise(async () => await import("cloudflare:workers")).pipe(
     Effect.flatMap((workerd) =>
       HttpRouter.toHttpEffect(McpLive).pipe(
         Scope.provide(Scope.makeUnsafe()),
+        // The provider Alchemy gives the Worker's own init.
         Effect.provideService(
           ConfigProvider.ConfigProvider,
-          ConfigProvider.fromUnknown(workerd.env)
+          runtimeConfigProvider(
+            ConfigProvider.fromUnknown(workerd.env, {
+              preserveEmptyStrings: true,
+            })
+          )
         )
       )
     ),
-    Effect.option,
+    Effect.asSome,
+    // Any failure, defects included, leaves the lazy build to the request.
+    Effect.catchCause(() => Effect.succeed(Option.none<McpHandler>())),
     Effect.provideService(Scheduler.Scheduler, syncScheduler)
   )
 );
