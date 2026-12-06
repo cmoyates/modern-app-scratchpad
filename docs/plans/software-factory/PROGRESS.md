@@ -15,6 +15,10 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 | #141, the results server half (#38) | #142 | 1 | 7/7 | pass | merged |
 | #145, the results page | #150 | 3 | 7/7 | inconclusive (browser) | merged |
 | #155, the subjects list and create (#37, part 1) | #159 | 1 | 7/7 after a merge from `main` | inconclusive (browser) | merged |
+| #156, a subject's page (#37, part 2) | #162 | 1 | 8/8 | inconclusive (browser) | merged |
+| #158, the `useCurrentUser` tests (#94) | #163 | 1 | 8/8 | — | merged after a fix: one claimed mutation kill didn't hold until the 500 carried a user-shaped body |
+| #157, a new attempt (#37, part 3) | #164 | 1 | 8/8 | inconclusive (browser) | merged; #37 closed after its end-to-end check |
+| #165, return to the page after sign-in | #166 | 1, no refused calls | 8/8 | inconclusive (browser) | merged; five hostile redirects tried live |
 
 For each merged PR, the developer checked the diff, re-ran mutants by hand, and ran the live browser check with `verify-web` at 390 and 1280 wide.
 
@@ -27,7 +31,11 @@ For each merged PR, the developer checked the diff, re-ran mutants by hand, and 
 2. **The verifier can't check UI.** It can't run a browser, so every UI PR gets `inconclusive`, and the live check is still the developer's. That closes when CI can run the app (S7).
 3. **Edits beyond the issue.** In #159 the agent added a `Checkbox` primitive and also swapped it into `notes.tsx`, which the issue didn't ask for. The swap follows the repo's rule against raw inputs, but it changes a page outside the issue. The live check caught nothing broken.
 
-**Next:** #156 (a subject's page) and #157 (a new attempt), then #158 (the rest of `useCurrentUser`'s tests).
+**After the batch:** 7 issues, each done in one agent run since the loop fixes. A run's refused calls fell from 2 to 0.
+- **Stale branches:** only #159 hit gap 1.
+- **Merges:** the developer merged every product PR after the live check, and the agent's test PR (#163) was merged under the standing OK.
+
+**Next:** a `/maintain-verification-skill` pass, since #37 added four recipes. Then S22 (Grok Bot) and #151 (Session CPU).
 
 ## 2026-12-05 · S15 Session Worker CPU measured · done (measurement), findings in #151
 
