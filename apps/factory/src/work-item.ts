@@ -54,6 +54,9 @@ export type WorkItem = typeof WorkItemSchema.Type;
 
 // GitHub's view of an issue, as the GraphQL query returns it.
 export interface IssueFacts {
+  // Agent work assigned to the developer is stuck: a failed run, or a
+  // failed verify (S25 assigns it).
+  readonly assignedToDeveloper: boolean;
   readonly closedAs: "completed" | "not-planned" | "open";
   readonly labels: readonly string[];
   readonly number: number;
@@ -91,7 +94,10 @@ const issueState = (issue: IssueFacts) => {
     return "cancelled";
   }
 
-  if (issue.labels.some((label) => blockingLabels.has(label))) {
+  if (
+    issue.labels.some((label) => blockingLabels.has(label)) ||
+    (issue.assignedToDeveloper && issue.labels.includes("ready-for-agent"))
+  ) {
     return "blocked";
   }
 
@@ -150,7 +156,9 @@ export const issueWorkItem = (issue: IssueFacts) =>
   ({
     kind: "issue",
     linkedPullRequest: issue.openLinkedPullRequest,
-    needsDeveloper: issue.labels.includes("ready-for-human"),
+    needsDeveloper:
+      issue.closedAs === "open" &&
+      (issue.labels.includes("ready-for-human") || issue.assignedToDeveloper),
     number: issue.number,
     state: issueState(issue),
     title: issue.title,

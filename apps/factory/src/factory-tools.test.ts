@@ -58,12 +58,16 @@ const issue = (
   number: number,
   updatedAt: string,
   options: {
+    readonly assignees?: readonly string[];
     readonly labels?: readonly string[];
     readonly linked?: number;
     readonly state?: string;
     readonly stateReason?: string;
   } = {}
 ) => ({
+  assignees: {
+    nodes: (options.assignees ?? []).map((login) => ({ login })),
+  },
   closedByPullRequestsReferences: {
     nodes: options.linked === undefined ? [] : [{ number: options.linked }],
   },

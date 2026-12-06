@@ -71,7 +71,7 @@ const GetWork = Tool.make("factory_get_work", {
 
 const GetReviewQueue = Tool.make("factory_get_review_queue", {
   description:
-    "Work waiting for the developer: pull requests that request their review or are assigned to them, and issues labelled ready-for-human.",
+    "Work waiting for the developer: pull requests that request their review or are assigned to them, and open issues labelled ready-for-human or assigned to them (stuck agent work).",
   failure: FactoryUnavailableSchema,
   failureMode: "error",
   success: Schema.Struct({ items: WorkItemsSchema }),
