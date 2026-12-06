@@ -18,6 +18,7 @@ import {
   subjectRows,
 } from "../../lib/subjects-view";
 import type { SubjectRow } from "../../lib/subjects-view";
+import { SignInLink } from "../account/sign-in-link";
 import { CreateSubjectForm } from "./create-subject-form";
 
 const SubjectItem = ({ row }: { readonly row: SubjectRow }) => (
@@ -53,7 +54,7 @@ const SubjectList = ({
     if (isSignedOut(tag)) {
       return (
         <p role="alert">
-          Sign in to see your subjects. <Link to="/account">Go to account</Link>
+          Sign in to see your subjects. <SignInLink>Go to account</SignInLink>
         </p>
       );
     }

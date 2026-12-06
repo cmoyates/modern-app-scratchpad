@@ -3,16 +3,16 @@ import { useState } from "react";
 import { Button } from "../../design-system/components/button";
 import { getAuthClient } from "../../lib/auth-client";
 
-// Leaves for Google and comes back to the account page. Fails, with a
+// Leaves for Google and comes back to `redirect` (a checked same-site path). Fails, with a
 // message, when the server has no Google credentials (see `.env.example`).
-export const GoogleSignIn = () => {
+export const GoogleSignIn = ({ redirect }: { readonly redirect: string }) => {
   const [failure, setFailure] = useState<string>();
 
   const signInWithGoogle = async () => {
     setFailure(undefined);
 
     const { error } = await getAuthClient().signIn.social({
-      callbackURL: "/account",
+      callbackURL: redirect,
       provider: "google",
     });
 

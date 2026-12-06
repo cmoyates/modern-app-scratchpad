@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 
@@ -14,7 +15,8 @@ import { toAuthFormError } from "./auth-form-error";
 import type { AuthFormError } from "./auth-form-error";
 import { formText } from "./form-text";
 
-export const SignInForm = () => {
+export const SignInForm = ({ redirect }: { readonly redirect: string }) => {
+  const router = useRouter();
   const [serverError, setServerError] = useState<AuthFormError>();
 
   const signIn = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -33,6 +35,7 @@ export const SignInForm = () => {
     }
 
     announceSessionChange();
+    router.history.push(redirect);
   };
 
   const errorOn = (field: AuthFormError["field"]) =>

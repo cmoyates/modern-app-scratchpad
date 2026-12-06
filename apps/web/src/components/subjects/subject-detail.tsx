@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Button } from "../../design-system/components/button";
 import { subjectAtom } from "../../lib/subject-detail";
 import { subjectFailureOf, subjectHeader } from "../../lib/subject-detail-view";
+import { SignInLink } from "../account/sign-in-link";
 import { SessionNotice } from "../assessment/session-notice";
 import { ArchiveControls } from "./archive-controls";
 import { EditSubjectForm } from "./edit-subject-form";
@@ -37,9 +38,7 @@ const FailureNotice = ({
   if (failure === "signed-out") {
     return (
       <SessionNotice title="Sign in to see this subject">
-        <Link className="text-sm" to="/account">
-          Sign in
-        </Link>
+        <SignInLink className="text-sm">Sign in</SignInLink>
       </SessionNotice>
     );
   }

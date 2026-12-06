@@ -39,6 +39,7 @@ import type {
   SessionCommandInput,
   SessionConnection,
 } from "../../lib/session-client";
+import { SignInLink } from "../account/sign-in-link";
 import { ConnectionStatus } from "./connection-status";
 import { SessionLayout } from "./session-layout";
 import { SessionNotice } from "./session-notice";
@@ -294,9 +295,7 @@ const PresenterStage = ({
 };
 
 const BackToAccount = () => (
-  <Link className="text-sm" to="/account">
-    Account
-  </Link>
+  <SignInLink className="text-sm">Account</SignInLink>
 );
 
 export const PresenterSession = ({ attemptId }: { attemptId: string }) => {

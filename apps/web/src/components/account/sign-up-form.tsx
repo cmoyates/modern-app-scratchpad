@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 
@@ -17,7 +18,8 @@ import { formText } from "./form-text";
 // Better Auth's default minimum.
 const minimumPasswordLength = 8;
 
-export const SignUpForm = () => {
+export const SignUpForm = ({ redirect }: { readonly redirect: string }) => {
+  const router = useRouter();
   const [serverError, setServerError] = useState<AuthFormError>();
 
   const signUp = async (event: SubmitEvent<HTMLFormElement>) => {
@@ -39,6 +41,7 @@ export const SignUpForm = () => {
     }
 
     announceSessionChange();
+    router.history.push(redirect);
   };
 
   const errorOn = (field: AuthFormError["field"]) =>
