@@ -308,11 +308,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Writes only. No checkout: nothing from the candidate runs here.
+    # `issues: write` assigns the developer a failed PR's issue (S25).
     permissions:
+      issues: write
       pull-requests: write
       statuses: write
     steps:
       - name: Publish the verdict
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -328,6 +331,7 @@ jobs:
         run: |
           set -euo pipefail
           marker='<!-- agent-verify -->'
+          crashed=false
 
           case "$MODE" in
             ci-fail)
@@ -341,6 +345,7 @@ jobs:
             run)
               if [ "$VERIFY_RESULT" != success ] || ! jq -e .verdict >/dev/null 2>&1 <<<"$VERDICT_JSON"; then
                 verdict=inconclusive
+                crashed=true
                 summary="The verify job didn't produce a verdict (result: $VERIFY_RESULT)."
                 findings=""
               else
@@ -384,6 +389,16 @@ jobs:
             echo "- **Required checks:** $CHECKS"
             echo "- **Protected paths:** $PROTECTED (a flag for the developer, never a verdict)"
             echo "- **Run:** $RUN_URL"
+            case "$verdict" in
+              inconclusive | blocked)
+                if [ "$crashed" = true ]; then
+                  echo "- **Developer:** the verifier didn't finish; its issue is assigned to you."
+                else
+                  echo "- **Developer:** the verifier couldn't decide; check it live before merging."
+                fi ;;
+              skipped) echo "- **Developer:** docs-only, so nothing verified it; read it before merging." ;;
+              fail) echo "- **Developer:** it failed; its issue is assigned to you." ;;
+            esac
             echo
             echo "$summary"
             if [ -n "$findings" ]; then
@@ -402,3 +417,77 @@ jobs:
             gh api -X POST "repos/$REPO/issues/$PR/comments" -F body=@body.md >/dev/null
           fi
           echo "PR #$PR: $shown"
+          {
+            echo "verdict=$verdict"
+            echo "crashed=$crashed"
+            echo "current=$current"
+          } >>"$GITHUB_OUTPUT"
+
+      # S25: tell the developer through what their Grok Bot watcher already
+      # follows. A review request means "ready: look and merge" (an
+      # inconclusive or blocked verdict means "after your live check"); an
+      # assigned issue means "stuck". Only for the PR's current head: a stale
+      # verdict waits for the newer run.
+      - name: Notify the developer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR: ${{ needs.gate.outputs.pr }}
+          HEAD_SHA: ${{ needs.gate.outputs.head_sha }}
+          VERDICT: ${{ steps.publish.outputs.verdict }}
+          CRASHED: ${{ steps.publish.outputs.crashed }}
+          CURRENT: ${{ steps.publish.outputs.current }}
+        run: |
+          set -euo pipefail
+
+          if [ "$CURRENT" != "$HEAD_SHA" ]; then
+            echo "PR #$PR moved on to ${CURRENT:0:7}; the newer run notifies."
+            exit 0
+          fi
+
+          is_requested() {
+            gh api "repos/$REPO/pulls/$PR/requested_reviewers" -q '[.users[].login] | index("'"$OWNER"'") != null'
+          }
+
+          if [ "$VERDICT" = fail ] || [ "$CRASHED" = true ]; then
+            # Stuck. A standing review request from an earlier pass would read
+            # as "ready", so withdraw it.
+            if [ "$(is_requested)" = true ]; then
+              gh api -X DELETE "repos/$REPO/pulls/$PR/requested_reviewers" -f "reviewers[]=$OWNER" >/dev/null
+            fi
+            # Assign the issues it closes, never the PR (an assigned PR reads
+            # as "merge it").
+            issues=$(gh pr view "$PR" --repo "$REPO" --json closingIssuesReferences -q '.closingIssuesReferences[].number')
+            if [ -z "$issues" ]; then
+              echo "PR #$PR closes no issue: nothing to assign."
+              exit 0
+            fi
+            if [ "$CRASHED" = true ]; then
+              reason="the verifier didn't finish on PR #$PR"
+            else
+              reason="PR #$PR failed Agent verify"
+            fi
+            for number in $issues; do
+              gh api -X POST "repos/$REPO/issues/$number/assignees" -f "assignees[]=$OWNER" >/dev/null
+              gh api -X POST "repos/$REPO/issues/$number/comments" -f body="Factory: $reason. Run: $RUN_URL" >/dev/null
+              echo "Assigned #$number to $OWNER: $reason."
+            done
+            exit 0
+          fi
+
+          # Ready, or ready after a live check (the PR comment says which).
+          if [ "$(is_requested)" = true ]; then
+            echo "Review already requested from $OWNER on PR #$PR."
+            exit 0
+          fi
+          author=$(gh api "repos/$REPO/pulls/$PR" -q .user.login)
+          if [ "$author" = "$OWNER" ]; then
+            # GitHub refuses a review request to the PR's own author.
+            gh api -X POST "repos/$REPO/issues/$PR/assignees" -f "assignees[]=$OWNER" >/dev/null
+            echo "Assigned PR #$PR to its author $OWNER ($VERDICT)."
+            exit 0
+          fi
+          gh api -X POST "repos/$REPO/pulls/$PR/requested_reviewers" -f "reviewers[]=$OWNER" >/dev/null
+          echo "Requested $OWNER's review on PR #$PR ($VERDICT)."
