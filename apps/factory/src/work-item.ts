@@ -33,7 +33,6 @@ const VerifierStateSchema = Schema.Literals([
   "none",
 ]);
 
-
 export const WorkItemSchema = Schema.Struct({
   checks: Schema.optional(ChecksStateSchema),
   headSha: Schema.optional(Schema.String),
