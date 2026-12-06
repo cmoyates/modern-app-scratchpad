@@ -43,7 +43,7 @@ The factory owns the workflow; agents are replaceable workers.
 | S24 | Conversational work intake (queue investigation or implementation) | — | done (#178; live) | — |
 | S25 | Phone notifications when work needs the developer | — | done (#181 on `main`; native GitHub signals, no webhook) | first agent PR exercises the request and fail paths |
 | S26 | Merge on the developer's GitHub approval | — | merged (#183 on `main`, D-018) | merge token in `factory-merge`, then the ruleset's 1 approval |
-| S27 | Grok Bot skills and charter; MCP Apps only on evidence | — | todo | S24 |
+| S27 | Grok Bot skills and charter; MCP Apps only on evidence | — | done ([grokbot/](grokbot/README.md); no MCP App) | installed in Grok Bot by the developer |
 
 These can run in parallel with disjoint write scopes: S2, S3, S4, S6, S8, S9, S15.
 

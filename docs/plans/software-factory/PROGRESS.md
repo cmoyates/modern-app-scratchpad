@@ -6,6 +6,20 @@ Newest entry first. Each entry records what was done, the evidence, the limitati
 
 ---
 
+## 2026-12-06 · S27 Grok Bot skills and charter
+
+**Done:** [`grokbot/`](grokbot/README.md): the Factory charter (the tools are the truth; requested, accepted, queued, implemented, verified, merged and deployed kept apart, and deploys never claimed; report uncertainty; what the Bot never does) and six skills: status, review prep, intake, daily briefing, decisions, chief of staff. Grok Bot can't import skills, so the README has the install and update steps and each file a `Version:` line. No MCP App: text is enough so far.
+
+**Limitations:**
+
+- Installed only when the developer pastes them into Grok Bot; the repo copy and the Bot's can drift (the version line shows it).
+- Stuck issues assigned to the developer read `queued` in the tools, so the skills can't list them.
+- The skills shape reports; the limits are in the tools and GitHub.
+
+**Next:** the developer installs them; then the plan's later slices.
+
+---
+
 ## 2026-12-06 · S26 merge on approval · merged (#183, `main`)
 
 **Done:** the developer's approval merges an agent PR when the required checks passed, `Agent verify` didn't fail, and `main`'s protected-paths script finds nothing (D-018). Hardened after review: only GitHub Actions' checks and `main`'s verifier status count; the token sits in a `main`-only environment. Also #184: the implementer and verifier now run on Opus 5.5 at medium effort (they had been on the action's default, Sonnet 5.5).
