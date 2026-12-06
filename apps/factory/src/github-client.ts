@@ -2,6 +2,7 @@
 // a read-only token. A plain POST decoded with Schema: `effect/graphql` would
 // fit, but it is experimental and this repo allows only stable or unstable
 // Effect modules (`allowedUnstableApis`).
+import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Config, Context, Effect, flow, Layer, Redacted, Schema } from "effect";
 import {
   FetchHttpClient,
@@ -93,6 +94,19 @@ export class GitHub extends Context.Service<
 
           return response.data;
         }).pipe(
+          // Why GitHub failed, as a kind and status only (never a body).
+          Effect.tapError((cause) =>
+            annotateWideEvent({
+              "github.failure":
+                cause._tag === "HttpClientError"
+                  ? cause.reason._tag
+                  : cause._tag,
+              "github.status":
+                cause._tag === "HttpClientError"
+                  ? (cause.response?.status ?? 0)
+                  : 0,
+            })
+          ),
           Effect.mapError((cause) =>
             cause._tag === "GitHubClientError"
               ? cause
