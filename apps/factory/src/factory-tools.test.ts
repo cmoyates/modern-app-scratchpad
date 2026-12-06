@@ -6,6 +6,7 @@ import { FactoryOperations } from "./factory-operations";
 import { FactoryToolHandlers, FactoryTools } from "./factory-tools";
 import { GitHub } from "./github-client";
 import { toGitHubClientError } from "./github-client-error";
+import { WorkIntake } from "./work-intake";
 
 const developer = "owner";
 
@@ -110,10 +111,15 @@ const recentWork = {
   },
 };
 
+const notUsed = () => Effect.fail(toGitHubClientError("not used here"));
+
 const github = (reachable: boolean) =>
   Layer.succeed(
     GitHub,
     GitHub.of({
+      addLabels: notUsed,
+      createIssue: notUsed,
+      factoryRequests: notUsed,
       factoryWork: () =>
         reachable
           ? Effect.succeed(recentWork)
@@ -135,7 +141,7 @@ const client = (reachable = true) =>
   McpTest.makeClient(
     McpServer.toolkit(FactoryTools).pipe(
       Layer.provide(FactoryToolHandlers),
-      Layer.provide(FactoryOperations.layer),
+      Layer.provide([FactoryOperations.layer, WorkIntake.layer]),
       Layer.provide(github(reachable)),
       Layer.provide(
         ConfigProvider.layer(
@@ -158,7 +164,7 @@ const call = (
   }).pipe(Effect.scoped);
 
 describe("the factory's MCP tools", () => {
-  it.effect("are four, all read-only", () =>
+  it.effect("are four reads, then two writes", () =>
     Effect.gen(function* listTools() {
       const mcp = yield* client();
       const { tools } = yield* mcp.listTools();
@@ -170,6 +176,8 @@ describe("the factory's MCP tools", () => {
         ["factory_list_work", true],
         ["factory_get_work", true],
         ["factory_get_review_queue", true],
+        ["factory_request_investigation", false],
+        ["factory_request_implementation", false],
       ]);
     }).pipe(Effect.scoped)
   );

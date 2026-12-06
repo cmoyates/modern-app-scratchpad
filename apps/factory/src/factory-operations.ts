@@ -1,11 +1,12 @@
 // The factory's state, read from GitHub: what is being worked on, what state
 // each item is in, and what waits for the developer. Issues and pull requests
 // are the only storage (docs/plans/software-factory/GROKBOT.md).
-import { Config, Context, Effect, Layer } from "effect";
+import { Context, Effect, Layer } from "effect";
 
 import { issueFacts, pullRequestFacts } from "./github";
 import { GitHub } from "./github-client";
 import type { GitHubClientError } from "./github-client-error";
+import { repositoryConfig } from "./repository";
 import { issueWorkItem, pullRequestWorkItem } from "./work-item";
 import type { LifecycleState, WorkItem } from "./work-item";
 
@@ -42,15 +43,6 @@ const withPullRequestStates = (
       : { ...issue, state: pullRequest.state };
   });
 };
-
-// The repository as `owner/name`.
-const repositoryConfig = Config.String("FACTORY_REPOSITORY").pipe(
-  Config.map((value) => {
-    const [owner = "", name = ""] = value.split("/");
-
-    return { name, owner };
-  })
-);
 
 export class FactoryOperations extends Context.Service<
   FactoryOperations,

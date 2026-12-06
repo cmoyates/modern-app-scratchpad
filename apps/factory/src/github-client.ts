@@ -1,7 +1,9 @@
-// Sends the factory's GraphQL queries to GitHub, one request per call, with
-// a read-only token. A plain POST decoded with Schema: `effect/graphql` would
-// fit, but it is experimental and this repo allows only stable or unstable
-// Effect modules (`allowedUnstableApis`).
+// Sends the factory's requests to GitHub, one per call: GraphQL queries for
+// reads, and the REST calls that file and label an issue (S24). A plain POST
+// decoded with Schema: `effect/graphql` would fit, but it is experimental and
+// this repo allows only stable or unstable Effect modules
+// (`allowedUnstableApis`). The token is fine-grained, on this repository
+// only: read access, plus Issues write for S24.
 import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Config, Context, Effect, flow, Layer, Redacted, Schema } from "effect";
 import {
@@ -10,12 +12,13 @@ import {
   HttpClientRequest,
   HttpClientResponse,
 } from "effect/http";
+import type { HttpClientError } from "effect/http/HttpClientError";
 
-import { FactoryWork, WorkByNumber } from "./github";
-import { toGitHubClientError } from "./github-client-error";
+import { FactoryRequests, FactoryWork, Viewer, WorkByNumber } from "./github";
 import type { GitHubClientError } from "./github-client-error";
+import { toGitHubClientError } from "./github-client-error";
 
-const graphQlUrl = "https://api.github.com/graphql";
+const apiUrl = "https://api.github.com";
 
 interface Repository {
   readonly name: string;
@@ -32,9 +35,55 @@ const responseSchema = <Data extends Schema.Top>(data: Data) =>
     ),
   });
 
+const issuesUrl = ({ name, owner }: Repository) =>
+  `${apiUrl}/repos/${owner}/${name}/issues`;
+
+const CreatedIssueSchema = Schema.Struct({ number: Schema.Int });
+
+// Why a request failed, as a kind and status only (never a body), and the
+// one error the factory's callers see.
+const reportFailure = <A, R>(
+  effect: Effect.Effect<
+    A,
+    GitHubClientError | HttpClientError | Schema.SchemaError,
+    R
+  >
+) =>
+  effect.pipe(
+    Effect.tapErrorTag("HttpClientError", (failure) =>
+      Effect.gen(function* annotateFailure() {
+        yield* annotateWideEvent({ "github.failure": failure.reason._tag });
+
+        if (failure.response !== undefined) {
+          yield* annotateWideEvent({
+            "github.status": failure.response.status,
+          });
+        }
+      })
+    ),
+    Effect.mapError((cause) =>
+      cause._tag === "GitHubClientError" ? cause : toGitHubClientError(cause)
+    )
+  );
+
 export class GitHub extends Context.Service<
   GitHub,
   {
+    readonly addLabels: (
+      repository: Repository,
+      number: number,
+      labels: readonly string[]
+    ) => Effect.Effect<void, GitHubClientError>;
+    readonly createIssue: (
+      repository: Repository,
+      issue: { readonly body: string; readonly title: string }
+    ) => Effect.Effect<number, GitHubClientError>;
+    readonly factoryRequests: (repository: Repository) => Effect.Effect<
+      typeof FactoryRequests.result.Type & {
+        readonly viewer: { readonly login: string };
+      },
+      GitHubClientError
+    >;
     readonly factoryWork: (
       repository: Repository
     ) => Effect.Effect<typeof FactoryWork.result.Type, GitHubClientError>;
@@ -57,6 +106,7 @@ export class GitHub extends Context.Service<
               "user-agent",
               "modern-app-scratchpad-factory"
             ),
+            HttpClientRequest.setHeader("x-github-api-version", "2022-11-28"),
             HttpClientRequest.acceptJson
           )
         ),
@@ -76,7 +126,9 @@ export class GitHub extends Context.Service<
             variables
           );
 
-          const response = yield* HttpClientRequest.post(graphQlUrl).pipe(
+          const response = yield* HttpClientRequest.post(
+            `${apiUrl}/graphql`
+          ).pipe(
             HttpClientRequest.bodyJsonUnsafe({
               query: operation.document,
               variables: encoded,
@@ -103,29 +155,48 @@ export class GitHub extends Context.Service<
           }
 
           return response.data;
-        }).pipe(
-          // Why the request failed, as a kind and status only (never a body).
-          Effect.tapErrorTag("HttpClientError", (failure) =>
-            Effect.gen(function* annotateFailure() {
-              yield* annotateWideEvent({
-                "github.failure": failure.reason._tag,
-              });
+        }).pipe(reportFailure);
 
-              if (failure.response !== undefined) {
-                yield* annotateWideEvent({
-                  "github.status": failure.response.status,
-                });
-              }
-            })
-          ),
-          Effect.mapError((cause) =>
-            cause._tag === "GitHubClientError"
-              ? cause
-              : toGitHubClientError(cause)
-          )
+      const createIssue = (
+        repository: Repository,
+        issue: { readonly body: string; readonly title: string }
+      ) =>
+        HttpClientRequest.post(issuesUrl(repository)).pipe(
+          HttpClientRequest.bodyJsonUnsafe(issue),
+          client.execute,
+          Effect.flatMap(HttpClientResponse.schemaBodyJson(CreatedIssueSchema)),
+          Effect.map((created) => created.number),
+          reportFailure
+        );
+
+      const addLabels = (
+        repository: Repository,
+        number: number,
+        labels: readonly string[]
+      ) =>
+        HttpClientRequest.post(
+          `${issuesUrl(repository)}/${number}/labels`
+        ).pipe(
+          HttpClientRequest.bodyJsonUnsafe({ labels }),
+          client.execute,
+          Effect.asVoid,
+          reportFailure
         );
 
       return GitHub.of({
+        addLabels,
+        createIssue,
+        factoryRequests: (repository) =>
+          Effect.gen(function* factoryRequests() {
+            const { viewer } = yield* query(Viewer, {});
+
+            const found = yield* query(FactoryRequests, {
+              ...repository,
+              login: viewer.login,
+            });
+
+            return { ...found, viewer };
+          }),
         factoryWork: (repository) => query(FactoryWork, repository),
         workByNumber: (repository, number) =>
           query(WorkByNumber, { ...repository, number }),

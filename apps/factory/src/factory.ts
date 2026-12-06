@@ -1,13 +1,15 @@
-// Factory Worker (S23, docs/plans/software-factory/GROKBOT.md): a read-only
-// MCP server over GitHub for Grok Bot, at `POST /mcp` on its public URL.
-// Every request carries `Authorization: Bearer <FACTORY_MCP_TOKEN>`; the
-// Worker reads GitHub with a fine-grained, read-only token. Both come from the
-// root `.env` at deploy; without them the Worker answers 503.
+// Factory Worker (S23–S24, docs/plans/software-factory/GROKBOT.md): an MCP
+// server over GitHub for Grok Bot, at `POST /mcp` on its public URL. Every
+// request carries `Authorization: Bearer <FACTORY_MCP_TOKEN>`. The Worker
+// uses a fine-grained token on this repository only: read access, plus Issues
+// write to file Grok Bot's requests. Both come from the root `.env` at
+// deploy; without them the Worker answers 503.
 //
 // Grok Bot opens MCP sessions (`initialize`), so the server keeps them in the
 // isolate's memory (`McpServer.layerHttp`). A request that reaches another
 // isolate gets 404 for its session id, and the client opens a new session, as
-// the MCP spec requires. Every tool only reads, so a retry is harmless.
+// the MCP spec requires. The reads are safe to retry; the two writes (S24) are
+// idempotent by their `idempotencyKey` only, so a retry must reuse the key.
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import {
   serviceVersion,
@@ -37,6 +39,7 @@ import { FactoryOperations } from "./factory-operations";
 import { FactoryToolHandlers, FactoryTools } from "./factory-tools";
 import { GitHub } from "./github-client";
 import { bearerTokenMatches } from "./mcp-token";
+import { WorkIntake } from "./work-intake";
 
 const mcpPath = "/mcp";
 
@@ -61,7 +64,7 @@ const McpLive = McpServer.layerHttp({
   ],
   registrations: McpServer.toolkit(FactoryTools).pipe(
     Layer.provide(FactoryToolHandlers),
-    Layer.provide(FactoryOperations.layer),
+    Layer.provide([FactoryOperations.layer, WorkIntake.layer]),
     Layer.provide(GitHub.layer)
   ),
   version: "0.1.0",

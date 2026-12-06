@@ -34,7 +34,20 @@ An Effect service over GitHub, in the MCP Worker. It needs no new storage: GitHu
 | `GetWork` | `number` | One work item, plus its linked PR or issue |
 | `GetReviewQueue` | none | PRs whose review is requested from, or assigned to, the developer, with checks and verifier |
 
-**Writes (S24, `readOnlyHint: false`, an "Ask first" rule in Grok Bot):** `RequestInvestigation` and `RequestImplementation`. Each takes `idempotencyKey`, `goal`, `acceptanceCriteria[]`, `nonGoals[]` and `risk`, and returns `{ number, state: "accepted" | "queued", duplicate: boolean }` straight away.
+**Writes (S24, `readOnlyHint: false`, an "Ask first" rule in Grok Bot):** `factory_request_investigation` and `factory_request_implementation`. Each takes `idempotencyKey`, `title`, `goal`, `acceptanceCriteria[]`, `nonGoals[]` and `risk`, files an issue, and returns `{ number, state: "accepted" | "queued", duplicate: boolean }` straight away. An implementation is also labelled `ready-for-agent`, which starts the agent: the token is the developer's (developer's decision, 2026-12-06), so the label counts as the owner's.
+
+- **Access control** is the bearer token plus one rule: the Worker labels only an issue it can prove it filed (authored by the token's login, ending in the factory's footer with the same key and kind). Anyone can open a public issue carrying a guessed key; it is never labelled. Grok Bot's "Ask first" is a convenience, not a control.
+- **Idempotency** without storage: the key is in the issue's visible last line, `Filed by the factory for Grok Bot · <kind> · key <key>`. A retry finds it among the 50 newest issues the token's owner opened here and returns it, finishing the label if that call failed within 10 minutes of filing (later, a missing label means the developer took it off). A key used for one kind is refused for the other (`key_used_for_other_kind`). A retry with a new key after a lost response files a second issue.
+- **Bounds**, counted from GitHub: at most 5 requests an hour and 10 open (`too_many_requests`). If all 50 issues in the window are under an hour old, it refuses rather than count short.
+- **The body is the agent's specification**, so it comes from a fixed template with bounded fields: plain text only: no HTML (a phone hides a comment, the agent reads it), no `]:` (a Markdown link definition renders as nothing), no invisible characters (zero-width, bidi, tags) and no @mentions. An investigation says it never authorises implementation.
+- **Logged:** the issue number, the duplicate flag and any refusal. Never the request's text.
+
+**Deployed check (throwaway stage `factory-s24`, 2026-12-06, MCP 2025-11-25 sessions as Grok Bot uses):**
+
+- An investigation filed #176 as the developer, unlabelled, ending in the footer. Its retry returned #176 (`duplicate: true`); the same key as an implementation was refused (`key_used_for_other_kind`). #176 was then closed.
+- An implementation filed #177 labelled `ready-for-agent`. The `labeled` event's actor was the developer, and `agent-implement` started (run 47641062220). Of eight retries, four reached the tool and returned #177; four got a session 404 first. Nothing else was filed.
+- Text with `<` was refused before anything was filed.
+- **Session 404s:** about 4 in 10 of these sessions got 404 on the call after `initialize` (the next request reached another isolate). The driver was curl, opening a new connection per request, which may cause it; Grok Bot's own sessions showed no 404 in either tailed run. A 404 on a write files nothing. A tail during Grok Bot's own calls settles it.
 
 **A work item:** `number`, `kind` (`issue` or `pr`), `title`, `state`, `url`, `updatedAt`, and for a PR its `headSha`, `checks` (`passing`, `failing`, `pending`), `verifier` (`pass`, `fail`, `inconclusive`, `stale` or `none`) and `needsDeveloper` (a review requested or an assignment). Titles are untrusted text and are returned as data. No bodies, logs or secrets.
 
@@ -61,7 +74,7 @@ An Effect service over GitHub, in the MCP Worker. It needs no new storage: GitHu
 Measured against a throwaway stage with Grok Bot connected (2026-12-06):
 
 - **Grok Bot speaks MCP 2025-11-25 and opens a session** (`initialize`, then `mcp-session-id` on each request). It doesn't use the session-free 2026-07-28 revision, so `McpServer.layerHttpRequestScoped` (2026-07-28 only) can't serve it. It also opens a `GET` stream, which the server answers 405; Grok Bot carries on.
-- **Sessions live in the isolate's memory** (`McpServer.layerHttp`, built once per isolate). A request that reaches another isolate gets 404 for its session id and the client must open a new session, as the MCP spec requires. Every tool only reads, so a retry is harmless. Grok Bot's runs never hit one, so its reconnect is unverified. Developer's call: keep sessions in memory, no Durable Object, until a 404 causes trouble.
+- **Sessions live in the isolate's memory** (`McpServer.layerHttp`, built once per isolate). A request that reaches another isolate gets 404 for its session id and the client must open a new session, as the MCP spec requires. The reads are safe to retry; the writes (S24) only with the same `idempotencyKey`. Grok Bot's runs never hit one, so its reconnect is unverified. Developer's call: keep sessions in memory, no Durable Object, until a 404 causes trouble.
 - **CPU:** building the server on a fresh isolate takes 45–60 ms, over the Free plan's 10 ms. Warm requests take 2–25 ms. Accepted for now; #173 is to bring it down.
 
 ## Changes to the plan

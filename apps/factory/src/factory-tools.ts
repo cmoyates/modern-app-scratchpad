@@ -1,11 +1,16 @@
-// The factory's MCP tools (S23): read-only views of GitHub for Grok Bot.
-// Results are bounded and carry ids, states, SHAs and links: never issue
-// bodies, logs or secrets. Titles are untrusted text, returned as data.
+// The factory's MCP tools: read-only views of GitHub for Grok Bot (S23), and
+// two writes that file work as issues (S24). Results are bounded and carry
+// ids, states, SHAs and links: never issue bodies, logs or secrets. Titles are
+// untrusted text, returned as data.
+import { annotateWideEvent } from "@repo/observability/wide-event";
 import { Effect, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
 
 import { FactoryOperations } from "./factory-operations";
+import { WorkIntake } from "./work-intake";
 import { LifecycleStateSchema, WorkItemSchema } from "./work-item";
+import { WorkRequestSchema } from "./work-request";
+import type { WorkRequest, WorkRequestKind } from "./work-request";
 
 // The only failure a tool reports: GitHub couldn't be read. The cause stays
 // in the Worker's wide event.
@@ -74,11 +79,53 @@ const GetReviewQueue = Tool.make("factory_get_review_queue", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Idempotent, true);
 
+// The writes (S24): file a request as an issue. Not read-only, so Grok Bot
+// can put an "Ask first" rule on them; idempotent by `idempotencyKey`.
+const IntakeFailureSchema = Schema.Struct({
+  reason: Schema.Literals([
+    "github_unavailable",
+    "key_used_for_other_kind",
+    "too_many_requests",
+  ]),
+});
+
+const FiledWorkSchema = Schema.Struct({
+  duplicate: Schema.Boolean,
+  number: Schema.Int,
+  state: Schema.Literals(["accepted", "queued"]),
+});
+
+const RequestInvestigation = Tool.make("factory_request_investigation", {
+  description:
+    "File an investigation as a GitHub issue: findings only, never code. Returns the issue number at once. A retry with the same `idempotencyKey` returns the same issue. At most 5 requests an hour and 10 open (investigations included) before `too_many_requests`. Text fields are plain text: no HTML, no `]:`, no invisible characters, no @mentions.",
+  failure: IntakeFailureSchema,
+  failureMode: "error",
+  parameters: WorkRequestSchema,
+  success: FiledWorkSchema,
+})
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
+
+const RequestImplementation = Tool.make("factory_request_implementation", {
+  description:
+    "File an implementation as a GitHub issue labelled ready-for-agent, which starts the factory's agent; its PR still needs the developer's approval to merge. Returns the issue number at once. A retry with the same `idempotencyKey` returns the same issue. At most 5 requests an hour and 10 open (investigations included) before `too_many_requests`. Text fields are plain text: no HTML, no `]:`, no invisible characters, no @mentions.",
+  failure: IntakeFailureSchema,
+  failureMode: "error",
+  parameters: WorkRequestSchema,
+  success: FiledWorkSchema,
+})
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
+
 export const FactoryTools = Toolkit.make(
   GetStatus,
   ListWork,
   GetWork,
-  GetReviewQueue
+  GetReviewQueue,
+  RequestInvestigation,
+  RequestImplementation
 );
 
 const defaultPageSize = 10;
@@ -86,9 +133,35 @@ const defaultPageSize = 10;
 export const FactoryToolHandlers = FactoryTools.toLayer(
   Effect.gen(function* makeFactoryToolHandlers() {
     const operations = yield* FactoryOperations;
+    const intake = yield* WorkIntake;
     const reportUnavailable = Effect.mapError(() => unavailable);
 
+    const requestWork = (kind: WorkRequestKind, request: WorkRequest) =>
+      intake.request(kind, request).pipe(
+        reportUnavailable,
+        Effect.flatMap((outcome) =>
+          "refused" in outcome
+            ? Effect.fail({ reason: outcome.refused })
+            : Effect.succeed(outcome.filed)
+        ),
+        // Ids, flags and refusals only: never the request's text.
+        Effect.tap((filed) =>
+          annotateWideEvent({
+            "factory.duplicate": filed.duplicate,
+            "factory.issue": filed.number,
+          })
+        ),
+        Effect.tapError((failure) =>
+          annotateWideEvent({ "factory.refusal": failure.reason })
+        ),
+        Effect.withSpan("factory.request_work", { attributes: { kind } })
+      );
+
     return FactoryTools.of({
+      factory_request_implementation: (request) =>
+        requestWork("implementation", request),
+      factory_request_investigation: (request) =>
+        requestWork("investigation", request),
       factory_get_review_queue: () =>
         operations.reviewQueue.pipe(
           Effect.map((items) => ({ items })),
