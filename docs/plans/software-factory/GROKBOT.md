@@ -42,6 +42,13 @@ An Effect service over GitHub, in the MCP Worker. It needs no new storage: GitHu
 - **The body is the agent's specification**, so it comes from a fixed template with bounded fields: plain text only: no HTML (a phone hides a comment, the agent reads it), no Markdown link definitions (they render as nothing) and no @mentions. An investigation says it never authorises implementation.
 - **Logged:** the issue number, the duplicate flag and any refusal. Never the request's text.
 
+**Deployed check (throwaway stage `factory-s24`, 2026-12-06, MCP 2025-11-25 sessions as Grok Bot uses):**
+
+- An investigation filed #176 as the developer, unlabelled, ending in the footer. Its retry returned #176 (`duplicate: true`); the same key as an implementation was refused (`key_used_for_other_kind`). #176 was then closed.
+- An implementation filed #177 labelled `ready-for-agent`. The `labeled` event's actor was the developer, and `agent-implement` started (run 47641062220). Seven retries returned #177; nothing else was filed.
+- Text with `<` was refused before anything was filed.
+- **Sessions broke often:** about 4 in 10 fresh sessions got 404 on the call after `initialize`, because the next request reached another isolate. Grok Bot must reconnect for each; whether it does is still unverified. This weakens the S23 call to keep sessions in memory.
+
 **A work item:** `number`, `kind` (`issue` or `pr`), `title`, `state`, `url`, `updatedAt`, and for a PR its `headSha`, `checks` (`passing`, `failing`, `pending`), `verifier` (`pass`, `fail`, `inconclusive`, `stale` or `none`) and `needsDeveloper` (a review requested or an assignment). Titles are untrusted text and are returned as data. No bodies, logs or secrets.
 
 **Lifecycle, from GitHub:**
