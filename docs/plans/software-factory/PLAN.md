@@ -39,9 +39,9 @@ The factory owns the workflow; agents are replaceable workers.
 | S20 | Durable Effect orchestrator, only if justified | G20 | todo | decision + infra approval |
 | S21 | Factory effectiveness metrics | — | todo | starts with S14 |
 | S22 | Grok Bot: research and stable factory interface (#89) | — | in review ([GROKBOT.md](GROKBOT.md)) | S13 |
-| S23 | Read-only factory MCP Worker, connected to Grok Bot | — | todo | S22; Grok Bot setup |
-| S24 | Conversational work intake (queue investigation or implementation) | — | todo | S23, S14 |
-| S25 | Phone notifications when work needs the developer | — | todo | S23, S13 |
+| S23 | Read-only factory MCP Worker, connected to Grok Bot | — | done (#172; live) | — |
+| S24 | Conversational work intake (queue investigation or implementation) | — | done (#178; live) | — |
+| S25 | Phone notifications when work needs the developer | — | done (#181 on `main`; native GitHub signals, no webhook) | first agent PR exercises the request and fail paths |
 | S26 | Merge on the developer's GitHub approval | — | todo | S25; ruleset change |
 | S27 | Grok Bot skills and charter; MCP Apps only on evidence | — | todo | S24 |
 
@@ -232,10 +232,10 @@ Grok Bot is never a second execution path.
   - Tools: `factory_request_investigation` and `factory_request_implementation`. They create an issue from structured fields (goal, acceptance criteria, non-goals, risk) with an idempotency key, and return its number at once.
   - Implementation adds `ready-for-agent`. The agent workflow's owner-only trigger needs the label applied as the owner. Under D-017 this would be a fine-grained token on the developer's account, limited to issues on this repository, with no pull-request, contents or workflow scope. That is the developer's decision when S24 starts.
   - An investigation never authorises implementation.
-- **S25 Notifications.**
-  - A small workflow posts a minimal versioned envelope (event id, type, work-item id, time, schema version) to a Grok Bot webhook routine. Grok Bot then reads the details through MCP.
-  - Events: a PR ready for the developer (verifier `pass`, all required checks green), a decision needed, work blocked, an unexpected factory failure.
-  - Delivery retries a bounded number of times and is deduplicated by event id. The factory never depends on delivery succeeding.
+- **S25 Notifications.** Native GitHub signals, which the developer's Grok Bot watcher already follows (review requests, assignments), instead of a webhook (developer's decision, 2026-12-06).
+  - A review request (an assignment if the developer authored the PR) means ready: `Agent verify` makes it on `pass`, `inconclusive`, `blocked` or docs-only for the PR's current head, and its comment says what to check first.
+  - An assigned issue means stuck: a failed or crashed verify (any standing review request is withdrawn), or an `Agent implement` run that failed or left no open PR. A fixed comment with the run link; never model text.
+  - A stale verdict never notifies. Delivery is GitHub's; the factory never depends on it.
 - **S26 Merge on approval.**
   - When the developer approves an agent PR on GitHub, a workflow checks that, on the same head commit:
     - the approval is the owner's and is for the current head;
