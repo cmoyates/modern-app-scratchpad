@@ -84,7 +84,7 @@ export class FactoryOperations extends Context.Service<
           const issues = [
             ...found.openIssues.nodes,
             ...found.closedIssues.nodes,
-          ].map((node) => issueWorkItem(issueFacts(node)));
+          ].map((node) => issueWorkItem(issueFacts(node, developer)));
 
           return [
             ...withPullRequestStates(issues, pullRequests),
@@ -129,7 +129,7 @@ export class FactoryOperations extends Context.Service<
         }
 
         return node.__typename === "Issue"
-          ? issueWorkItem(issueFacts(node))
+          ? issueWorkItem(issueFacts(node, found.owner.login))
           : pullRequestWorkItem(pullRequestFacts(node, found.owner.login));
       });
 

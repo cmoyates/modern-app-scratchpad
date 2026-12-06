@@ -6,7 +6,7 @@ import { Schema } from "effect";
 import type { IssueFacts, PullRequestFacts } from "./work-item";
 
 const issueFields =
-  "number title url updatedAt state stateReason labels(first:20){nodes{name}} closedByPullRequestsReferences(first:5,includeClosedPrs:false){nodes{number}}";
+  "number title url updatedAt state stateReason assignees(first:20){nodes{login}} labels(first:20){nodes{name}} closedByPullRequestsReferences(first:5,includeClosedPrs:false){nodes{number}}";
 
 const pullRequestFields =
   'number title url updatedAt state headRefOid reviewRequests(first:20){nodes{requestedReviewer{__typename ... on User{login}}}} assignees(first:20){nodes{login}} commits(last:5){nodes{commit{oid status{context(name:"Agent verify"){state}} statusCheckRollup{contexts(first:50){nodes{__typename ... on CheckRun{name status conclusion} ... on StatusContext{context state}}}}}}}';
@@ -16,6 +16,9 @@ const NamesSchema = Schema.Struct({
 });
 
 const IssueNodeSchema = Schema.Struct({
+  assignees: Schema.Struct({
+    nodes: Schema.Array(Schema.Struct({ login: Schema.String })),
+  }),
   closedByPullRequestsReferences: Schema.Struct({
     nodes: Schema.Array(Schema.Struct({ number: Schema.Int })),
   }),
@@ -236,8 +239,11 @@ const verifierOutcomes = new Map<string, "pass" | "fail" | "inconclusive">([
 const verifierOutcome = (state: string | undefined) =>
   verifierOutcomes.get(state ?? "");
 
-export const issueFacts = (issue: IssueNode) =>
+export const issueFacts = (issue: IssueNode, developer: string) =>
   ({
+    assignedToDeveloper: issue.assignees.nodes.some(
+      (assignee) => assignee.login === developer
+    ),
     closedAs: (() => {
       if (issue.state === "OPEN") {
         return "open";

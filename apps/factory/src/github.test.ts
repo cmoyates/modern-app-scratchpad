@@ -161,6 +161,7 @@ describe("a pull request's lifecycle", () => {
 
 const issue = (
   overrides: {
+    readonly assignees?: readonly string[];
     readonly labels?: readonly string[];
     readonly linkedPullRequest?: number;
     readonly state?: string;
@@ -168,21 +169,27 @@ const issue = (
   } = {}
 ) =>
   issueWorkItem(
-    issueFacts({
-      closedByPullRequestsReferences: {
-        nodes:
-          overrides.linkedPullRequest === undefined
-            ? []
-            : [{ number: overrides.linkedPullRequest }],
+    issueFacts(
+      {
+        assignees: {
+          nodes: (overrides.assignees ?? []).map((login) => ({ login })),
+        },
+        closedByPullRequestsReferences: {
+          nodes:
+            overrides.linkedPullRequest === undefined
+              ? []
+              : [{ number: overrides.linkedPullRequest }],
+        },
+        labels: { nodes: (overrides.labels ?? []).map((name) => ({ name })) },
+        number: 3,
+        state: overrides.state ?? "OPEN",
+        stateReason: overrides.stateReason ?? null,
+        title: "An issue",
+        updatedAt: "2026-12-05T09:00:00Z",
+        url: "https://github.com/owner/repo/issues/3",
       },
-      labels: { nodes: (overrides.labels ?? []).map((name) => ({ name })) },
-      number: 3,
-      state: overrides.state ?? "OPEN",
-      stateReason: overrides.stateReason ?? null,
-      title: "An issue",
-      updatedAt: "2026-12-05T09:00:00Z",
-      url: "https://github.com/owner/repo/issues/3",
-    })
+      developer
+    )
   );
 
 describe("an issue's lifecycle", () => {
@@ -205,6 +212,39 @@ describe("an issue's lifecycle", () => {
       issue({ labels: ["ready-for-human"] }).state,
       issue({ labels: ["ready-for-human"] }).needsDeveloper,
     ]).toStrictEqual(["blocked", "blocked", true]);
+  });
+
+  it("is blocked and needs the developer once agent work is assigned to them", () => {
+    const stuck = issue({
+      assignees: [developer],
+      labels: ["ready-for-agent"],
+      linkedPullRequest: 7,
+    });
+
+    const theirs = issue({ assignees: [developer] });
+
+    const someoneElses = issue({
+      assignees: ["someone-else"],
+      labels: ["ready-for-agent"],
+    });
+
+    const closed = issue({
+      assignees: [developer],
+      state: "CLOSED",
+      stateReason: "COMPLETED",
+    });
+
+    expect([
+      [stuck.state, stuck.needsDeveloper],
+      [theirs.state, theirs.needsDeveloper],
+      [someoneElses.state, someoneElses.needsDeveloper],
+      [closed.state, closed.needsDeveloper],
+    ]).toStrictEqual([
+      ["blocked", true],
+      ["accepted", true],
+      ["queued", false],
+      ["completed", false],
+    ]);
   });
 
   it("is completed or cancelled by how it was closed", () => {
